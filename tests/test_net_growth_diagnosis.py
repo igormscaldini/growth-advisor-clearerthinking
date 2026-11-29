@@ -233,6 +233,23 @@ class TestLeakyListArithmetic:
     def test_projection_is_flat_at_the_equilibrium(self):
         assert az.project(400_000, 6_000, 0.015, 3) == [400_000, 400_000, 400_000]
 
+    def test_monthly_exits_by_hand(self):
+        # 100,000 x 2% + 50,000 x 1% = 2,500.
+        assert az.monthly_exits({"a": (100_000, 2.0), "b": (50_000, 1.0)}) == 2500
+        assert az.monthly_exits({}) == 0
+
+    def test_old_base_rate_by_hand(self):
+        # 4,500 exits on the whole list, 3,000 of them 2026 joiners -> 1,500 from 375,000 older subscribers
+        # in 9 days = 0.4 per 100, x 30/9 = 1.33 per 100 per 30 days.
+        assert az.old_base_rate(4500, 3000, 375_000, 9) == 1.33
+        assert az.old_base_rate(3000, 3000, 375_000, 9) == 0.0
+
+    def test_settled_net_by_hand(self):
+        # 8,000 join, a quarter leave early -> 6,000 stay; 1% of 650,000 = 6,500 leave -> -500.
+        assert az.settled_net(650_000, 8000, 0.25, 1.0) == -500
+        assert az.settled_net(650_000, 8000, 0.25, 1.4) == -3100
+        assert az.settled_net(400_000, 8000, 0.25, 1.5) == 0
+
 
 class TestInflow:
     GA4 = {"2026-05": [
@@ -256,6 +273,17 @@ class TestInflow:
     def test_funnel_paid_only(self):
         (m,) = az.funnel_by_month(self.GA4, paid=True)
         assert m["submitted"] == 999 and m["started"] == 0 and m["start_to_ask"] is None
+
+    def test_yield_per_click_by_hand(self):
+        submitted = [{"month": "2026-05", "submitted": 3400}, {"month": "2026-06", "submitted": 2500}]
+        assert az.yield_per_click({"2026-05": 5000, "2026-06": 0}, submitted, ("2026-05", "2026-06")) == {"2026-05": 0.68}
+
+    def test_new_per_submitted_leaves_the_study_out(self):
+        # 6,000 new tool subscribers from 10,000 submissions outside the study (15,000 in all, 5,000 on the study).
+        total = [{"month": "2026-10", "submitted": 15_000}, {"month": "2026-05", "submitted": 8_000}]
+        study = [{"month": "2026-10", "submitted": 5_000}]
+        assert az.new_per_submitted({"2026-10": 6000, "2026-05": 5200}, total, study, ("2026-05", "2026-10")) == \
+            {"2026-05": 0.65, "2026-10": 0.6}
 
     def test_search_clicks(self):
         gsc = {"2026-08": {"tools_clicks": 1000, "tool_pages": [

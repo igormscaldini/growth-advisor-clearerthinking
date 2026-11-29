@@ -341,6 +341,23 @@ def project(list_size: float, monthly_inflow: float, monthly_exit_rate: float, m
     return out
 
 
+def monthly_exits(groups: dict) -> int:
+    """Exits per 30 days over {name: (active subscribers, exits per 100 per 30 days)}."""
+    return round(sum(active * rate / 100 for active, rate in groups.values()))
+
+
+def old_base_rate(whole_list_exits: float, joiner_exits: int, old_base_active: int, window_days: float) -> float:
+    """Exits per 100 per 30 days among people who subscribed before 2026: the whole list's exits in the
+    window minus the 2026 joiners' exits, over the pre-2026 subscribers still active."""
+    return round(100 * (whole_list_exits - joiner_exits) / old_base_active * 30 / window_days, 2)
+
+
+def settled_net(list_size: float, routine_inflow: float, early_loss_share: float, settled_rate: float) -> int:
+    """Net change per 30 days once every cohort has settled: the routine inflow, minus the share of it
+    that leaves in its first months, minus `settled_rate` per 100 of the list."""
+    return round(routine_inflow * (1 - early_loss_share) - list_size * settled_rate / 100)
+
+
 # ---------- the inflow ----------
 
 def normalise_page(path: str) -> str:
@@ -379,6 +396,20 @@ def search_clicks_by_month(gsc: dict, page: str = None, exclude: tuple = ()) -> 
         else:
             out[month] = gsc[month]["tools_clicks"] - sum(pages.get(p, 0) for p in exclude)
     return out
+
+
+def yield_per_click(clicks: dict, submitted: list, months: tuple) -> dict:
+    """Emails submitted on a tool per Google click to it, for each of `months` ({month: ratio})."""
+    by_month = {r["month"]: r["submitted"] for r in submitted}
+    return {m: round(by_month[m] / clicks[m], 2) for m in months if clicks.get(m)}
+
+
+def new_per_submitted(tool_signups: dict, submitted: list, study_submitted: list, months: tuple) -> dict:
+    """New tool subscribers per non-paid "Submitted Email" event outside the study, per month: the
+    share of email submissions that create a NEW beehiiv record (the rest are existing readers)."""
+    total = {r["month"]: r["submitted"] for r in submitted}
+    study = {r["month"]: r["submitted"] for r in study_submitted}
+    return {m: round(tool_signups[m] / (total[m] - study.get(m, 0)), 2) for m in months}
 
 
 # ---------- run ----------
@@ -445,11 +476,53 @@ def main():
     since_oct = [d for d in days if d["date"] >= "2026-10-01" and d["recipients"] >= 200_000]
     dormant = min(since_oct, key=lambda d: d["unique_opens"] / d["recipients"])
 
+    # What the measured rates add up to. Routine inflow = organic + ads over the 28 days before the walk.
+    by_group = {g: pooled_rate(cells, window_days, group=g) for g in GROUP_LABELS}
+    active_2026 = Counter(r["group"] for r in recs if r["status"] == "active")
+    old_base = growth["active_at_walk"] - sum(active_2026.values())
+    old_rates = {k: old_base_rate(whole_list_window[k] if k != "mid" else (whole_list_window["low"] + whole_list_window["high"]) / 2,
+                                  window["exits"], old_base, window_days) for k in ("low", "mid", "high")}
+    last_28 = Counter(r["group"] for r in recs if is_subscriber(r) and as_of - r["created"] <= 28 * 86400)
+    routine_inflow = round((last_28[ORGANIC] + last_28[ADS]) * 30 / 28)
+    early_loss = early_exit_shares(exits_mature[ORGANIC])["ever"]
+    settled_low = pooled_rate(cells, window_days, tenure=TENURE_BANDS[-1][2])["rate_30d"]
+    scenarios = {
+        "old_base_active": old_base, "old_base_rate_30d": old_rates,
+        "exits_now_30d": {k: monthly_exits({**{g: (active_2026[g], by_group[g]["rate_30d"]) for g in GROUP_LABELS},
+                                            "old_base": (old_base, old_rates[k])}) for k in ("low", "mid", "high")},
+        "exits_now_by_group_30d": {g: monthly_exits({g: (active_2026[g], by_group[g]["rate_30d"])}) for g in GROUP_LABELS},
+        "routine_inflow_30d": routine_inflow,
+        "study_tail_30d": round(last_28[STUDY] * 30 / 28),
+        "early_loss_share": early_loss,
+        "settled_rates": {"low": settled_low, "mid": old_rates["mid"], "high": old_rates["high"]},
+        "settled_net_30d": {k: settled_net(growth["active_at_walk"], routine_inflow, early_loss, rate)
+                            for k, rate in (("low", settled_low), ("mid", old_rates["mid"]), ("high", old_rates["high"]))},
+        "november_pace_30d": {"unsubscribed": round(movement[-1]["unsubscribed"] * 30 / movement[-1]["days"]),
+                              "subscribed": round(movement[-1]["subscribed"] * 30 / movement[-1]["days"])},
+    }
+
+    walk_day = datetime.fromtimestamp(as_of, tz=UTC).day
+    this_month = joined[month_of(as_of)]
+    nov_unsubscribed = sum(nov[:walk_day])
+    steady_now = {"month": month_of(as_of), "through_day": walk_day, "organic": this_month.get(ORGANIC, 0),
+                  "ads": this_month.get(ADS, 0), "study": this_month.get(STUDY, 0),
+                  "batches": this_month.get(BATCHES, 0), "unsubscribed": nov_unsubscribed,
+                  "net_with_ads": this_month.get(ORGANIC, 0) + this_month.get(ADS, 0) - nov_unsubscribed}
+    funnel_all = funnel_by_month(funnel["ga4"], paid=False)
+    funnel_upt = funnel_by_month(funnel["ga4"], paid=False, page="/personality-test")
+    funnel_study = funnel_by_month(funnel["ga4"], paid=False, page="/who_attracts_you_study")
+    clicks_upt = search_clicks_by_month(funnel["gsc"], page="/personality-test")
+    bucket_months = joined_by_month(recs, key="bucket")
+    # Months with full tags on the records, GA4 recording the UPT, and no wave spilling onto other tools.
+    clean_months = ("2026-05", "2026-06", "2026-10")
+    www_file = HERE / "www_traffic.json"
+
     dp = {
         "as_of": datetime.fromtimestamp(as_of, tz=UTC).strftime("%Y-%m-%d %H:%M UTC"),
         "old_as_of": datetime.fromtimestamp(old_asof, tz=UTC).strftime("%Y-%m-%d %H:%M UTC"),
         "records": len(recs),
         "active_now": growth["active_now"],
+        "active_at_walk": growth["active_at_walk"],
         "group_labels": GROUP_LABELS,
         "list_movement": movement,
         "monthly_2025": growth["monthly_2025"],
@@ -477,16 +550,24 @@ def main():
         "exits_by_emails_received_mature": exits_mature,
         "early_exit_shares_mature": {g: early_exit_shares(v) for g, v in exits_mature.items()},
         "window": window,
-        "window_by_group": {g: pooled_rate(cells, window_days, group=g) for g in GROUP_LABELS},
+        "window_by_group": by_group,
+        "scenarios": scenarios,
         "window_by_tenure": {label: pooled_rate(cells, window_days, tenure=label) for _, _, label in TENURE_BANDS},
         "reader_yield_by_group": reader_yield(tagged, lambda r: r["group"], as_of),
         "reader_yield_by_tool": [r for r in reader_yield(
             [r for r in tagged if r["group"] == ORGANIC and r["tool"]], lambda r: r["tool"], as_of)
             if r["joined"] >= 300],
-        "funnel_not_paid": funnel_by_month(funnel["ga4"], paid=False),
-        "funnel_upt_not_paid": funnel_by_month(funnel["ga4"], paid=False, page="/personality-test"),
+        "steady_flow_now": steady_now,
+        "emails_per_subscriber_this_month": round(monthly_send_load(posts, unsub_by_month)[-1]["emails"] / growth["active_now"], 1),
+        "funnel_not_paid": funnel_all,
+        "funnel_upt_not_paid": funnel_upt,
         "search_clicks_tools_without_study": search_clicks_by_month(funnel["gsc"], exclude=("/who_attracts_you_study",)),
-        "search_clicks_upt": search_clicks_by_month(funnel["gsc"], page="/personality-test"),
+        "search_clicks_upt": clicks_upt,
+        "search_days_last_month": funnel["gsc"][max(funnel["gsc"])]["days"],
+        "upt_submitted_per_click": yield_per_click(clicks_upt, funnel_upt, ("2025-08", "2026-05", "2026-06", "2026-10", "2026-11")),
+        "new_tool_subscribers_per_submitted": new_per_submitted(
+            {m: bucket_months[m].get(rules.TOOLS, 0) for m in clean_months}, funnel_all, funnel_study, clean_months),
+        "www_traffic": json.loads(www_file.read_text())["months"] if www_file.exists() else None,
         "automation": automation,
     }
     OUT.write_text(json.dumps(dp, indent=1))
