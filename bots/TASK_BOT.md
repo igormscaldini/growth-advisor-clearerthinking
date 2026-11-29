@@ -18,7 +18,7 @@ It also works without forwarding anything ("claude, unsubscribe jane@example.com
 
 What happens next:
 
-1. Within about three minutes (once the GitHub token below is set up) the bot replies in the thread. It starts with **What I understood**, so you can check it got the task right.
+1. Within about three minutes (once the GitHub token below is set up) the bot replies in the thread. It starts with **You asked:** (so you can check it got the task right), then **I'm going to:** with the numbered changes, then asks you to reply "yes" or say what to change.
 2. A **question** is answered in that same reply, from live GA4, Stripe, beehiiv and Search Console data plus the advisor's memory (the same tools as the weekly letter's replies).
 3. A task that **changes an account** (unsubscribe, cancel, refund) is not carried out yet. The reply lists each change exactly ("Refund $45 of the $45 payment of November 3, 2026 to jane@...") and ends with "Nothing has been changed yet". The task shows as **Awaiting your OK**.
    - Reply **yes** (or "ok", "go ahead", "sim, pode") and the bot makes exactly those changes, then writes any emails it promised as drafts. Only a short yes counts: "yes but only $20" is read as a correction.

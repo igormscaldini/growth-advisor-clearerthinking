@@ -981,8 +981,8 @@ def test_a_correction_replaces_the_plan_with_a_new_one(plan_thread, monkeypatch)
     assert log.rows["m3"]["Understood"] == "You want the other address unsubscribed."
     assert calls["plans"][0]["task_key"] == "m3" and calls["plans"][0]["changes"][0]["email"] == "jane@other.example"
     report = calls["reports"][0]
-    assert report.startswith("What I understood: You want the other address unsubscribed.")
-    assert '1. Unsubscribe jane@other.example.' in report and "Nothing has been changed yet." in report
+    assert report.startswith("You asked: You want the other address unsubscribed.\n\nI'm going to:\n1. Unsubscribe jane@other.example.")
+    assert "Found her under the other address.\n\nReply \"yes\" and I'll do it, or tell me what to change." in report
 
 
 def test_derive_status_and_report_for_a_plan():
@@ -991,7 +991,7 @@ def test_derive_status_and_report_for_a_plan():
     assert tb.derive_status(ctx) == tl.AWAITING
     assert tb.derive_status({**ctx, "mode": ta.EXECUTE, "outcome": {"status": "done"}}) != tl.AWAITING
     text = tb.format_report("", ctx, tl.AWAITING, "4")
-    assert f"1. Refund $30.\n2. Then leave a draft to {JANE} for you to send: say so" in text
+    assert f"I'm going to:\n1. Refund $30.\n2. Leave a draft to {JANE} for you to send: say so" in text
     assert "What was done" not in text and "Status: Awaiting your OK | Task #4" in text
 
 

@@ -379,7 +379,10 @@ def system_prompt(contacts: list[dict], today: str, mode: str = actions.PLAN, da
         "which plan, what changed and the relevant date.\n"
         "7. When you are finished, call finish (always fill `understood`: Igor reads it first to check you got "
         "the task right), then write your report as your final message. It is emailed to Igor as is, right "
-        "after your `understood` sentence, so never repeat what that sentence already says. Plain text, no markdown. For a task, at most six short lines: what you found, what is waiting for him, any "
+        "after your `understood` sentence, so never repeat what that sentence already says. Plain text, no markdown. "
+        "When you proposed changes, the email already says what you will do, so add at most two short lines and "
+        "only what he needs to decide (a surprise, a choice you made), or nothing at all. For any other task, at "
+        "most six short lines: what you found, what is waiting for him, any "
         "question. For a question, the answer, as long as it needs and no longer. The proposed changes and the "
         "actions taken are appended automatically from the tools' own record, so do not repeat them.\n\n"
         f"{tool_bridge.tools_prompt(actions.TOOLS, tool_prefix(), 'Task tools.')}\n"
@@ -457,17 +460,17 @@ def format_report(model_text: str, ctx: dict, status: str, number: str = "", err
         parts.append(f"This task did not finish: {error}")
     understood = (ctx.get("outcome") or {}).get("understood")
     if understood and ctx.get("mode") == actions.PLAN:
-        parts.append(f"What I understood: {understood}")
-    if model_text.strip():
-        parts.append(model_text.strip())
+        parts.append(f"You asked: {understood}")
     plan = ctx.get("plan") if ctx.get("mode") == actions.PLAN else []
     if plan and not error:
         steps = [f"{i}. {c['text']}" for i, c in enumerate(plan, 1)]
-        steps += [f"{len(steps) + i}. Then leave a draft to {d['to']} for you to send: {d['purpose']}"
+        steps += [f"{len(steps) + i}. Leave a draft to {d['to']} for you to send: {d['purpose']}"
                   for i, d in enumerate(ctx.get("drafts_plan") or [], 1)]
-        parts.append("If you reply \"yes\", I will:\n" + "\n".join(steps)
-                     + "\n\nNothing has been changed yet. Reply \"yes\" to go ahead, \"no\" to drop it, or reply "
-                       "with corrections and I will send a new plan.")
+        parts.append("I'm going to:\n" + "\n".join(steps))
+    if model_text.strip():
+        parts.append(model_text.strip())
+    if plan and not error:
+        parts.append("Reply \"yes\" and I'll do it, or tell me what to change. Nothing has been changed yet.")
     lines = [f"- {a['text']}" for a in ctx.get("actions", [])]
     if lines or not plan:
         parts.append("What was done (from the bot's own record):\n" + ("\n".join(lines) or "- Nothing was changed."))

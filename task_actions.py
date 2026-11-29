@@ -898,9 +898,9 @@ TOOLS = [
             "status": {"type": "string", "description": "done = finished (a question answered, drafts written, "
                        "or changes proposed for Igor's yes); needs_you = Igor must decide or supply something "
                        "first; cannot_do = the request is outside what these tools can do."},
-            "understood": {"type": "string", "description": "What you understood Igor is asking, in one or two "
-                           "plain sentences addressed to him (\"You want me to ...\"). He reads this first to "
-                           "check you got it right."},
+            "understood": {"type": "string", "description": "Igor's request restated in one plain sentence, "
+                           "shown after \"You asked:\" and starting with a verb (\"Refund Jane Doe for her $30 "
+                           "charge and tell her.\"). He reads this first to check you got it right."},
             "about": {"type": "string", "description": "Who the task concerns: name and email, e.g. "
                       "'Jane Doe <jane@example.com>'. Empty for a question about CT."},
             "summary": {"type": "string", "description": "One sentence for the log: what was done or what is "
