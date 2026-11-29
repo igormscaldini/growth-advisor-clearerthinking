@@ -1,5 +1,5 @@
 {
-"source": "beehiiv connector get_subscriber_growth, UTC days. Jan-Oct 2026 as pulled 2026-11-18 (reports/subscribers_by_month_2026-11-18_src/beehiiv_growth.json); Nov 1-26 pulled 2026-11-27 (totals 13,213 subscribed, 13,320 unsubscribed, 145 resubscribed; active list 678,795 at pull time). monthly_2025 pulled 2026-11-27 with monthly buckets: the publication moved onto beehiiv from Jun 2025, so earlier months are empty and Jun-Oct 2025 'subscribed' are the migration imports.",
+"source": "beehiiv connector get_subscriber_growth, UTC days. Jan-Oct 2026 as pulled 2026-11-18 (reports/subscribers_by_month_2026-11-18_src/beehiiv_growth.json); Nov 1-28 pulled 2026-11-29 (totals 13,896 subscribed, 14,942 unsubscribed, 153 resubscribed; active list 677,820 at pull time). monthly_2025 pulled 2026-11-27 with monthly buckets: the publication moved onto beehiiv from Jun 2025, so earlier months are empty and Jun-Oct 2025 'subscribed' are the migration imports.",
 "subscribed_daily": {
 "2026-01": [
 2851,
@@ -351,7 +351,9 @@
 439,
 369,
 327,
-292
+292,
+323,
+360
 ]
 },
 "unsubscribed_daily": {
@@ -682,10 +684,10 @@
 "2026-11": [
 172,
 235,
-199,
+198,
 159,
 475,
-1973,
+1972,
 463,
 320,
 328,
@@ -696,7 +698,7 @@
 244,
 282,
 469,
-1876,
+1875,
 966,
 491,
 1712,
@@ -705,7 +707,9 @@
 258,
 192,
 584,
-189
+189,
+182,
+1443
 ]
 },
 "resubscribed_daily": {
@@ -715,8 +719,8 @@
 5,
 8,
 5,
-4,
-7,
+3,
+6,
 6,
 18,
 8,
@@ -728,17 +732,19 @@
 4,
 3,
 3,
+3,
 4,
-4,
-1,
-8,
+0,
+7,
 2,
 3,
 3,
-5
+5,
+6,
+7
 ]
 },
-"active_now": 678795,
+"active_now": 677820,
 "monthly_2025": {
 "2025-06": [
 49767,

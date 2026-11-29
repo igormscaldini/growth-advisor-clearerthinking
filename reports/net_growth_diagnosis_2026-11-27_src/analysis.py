@@ -428,8 +428,10 @@ def main():
     def kind(d):
         return send_kind(d, start_size[d["date"][:7]])
 
-    mature = [r for r in recs if (as_of - r["created"]) / 86400 >= MATURE_DAYS]
+    # Records created once the tools wrote their list: only for these is the source group reliable.
     tagged = [r for r in recs if r["created"] >= rules.TOOLS_FROM.timestamp()]
+    mature = [r for r in tagged if (as_of - r["created"]) / 86400 >= MATURE_DAYS]
+    last_week = [r for r in recs if is_subscriber(r) and as_of - r["created"] <= 7 * 86400]
     window = window_exits(old_status, recs, old_asof, window_days)
     cells = window["cells"]
     joined = joined_by_month(recs)
@@ -454,6 +456,8 @@ def main():
         "steady_flow_to_oct": [m for m in old_dp["steady_flow"] if m["month"] < "2026-11"],
         "joined_by_month": joined,
         "joined_by_month_bucket": joined_by_month(recs, key="bucket"),
+        "joined_last_7_days": dict(Counter(r["group"] for r in last_week)),
+        "active_2026_joiners": dict(Counter(r["group"] for r in recs if r["status"] == "active")),
         "whole_list_unsubscribes_in_window": whole_list_window,
         "least_engaged_send": {**{k: dormant[k] for k in ("date", "subject", "recipients", "unique_opens", "unsubscribes", "spam_reports")},
                                "open_rate": round(dormant["unique_opens"] / dormant["recipients"], 4),

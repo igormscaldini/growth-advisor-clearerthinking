@@ -1,0 +1,169 @@
+[
+ {
+  "check": "old snapshot ids missing from the new walk",
+  "analysis": 3,
+  "recount": 3,
+  "ok": true
+ },
+ {
+  "check": "share of the old snapshot's ids found again",
+  "value": "99.999%",
+  "ok": true
+ },
+ {
+  "check": "walk vs beehiiv subscribed, 2026-01",
+  "value": "15,269 vs 15,269 (+0.00%)",
+  "ok": true
+ },
+ {
+  "check": "walk vs beehiiv subscribed, 2026-02",
+  "value": "8,656 vs 8,656 (+0.00%)",
+  "ok": true
+ },
+ {
+  "check": "walk vs beehiiv subscribed, 2026-03",
+  "value": "12,292 vs 12,292 (+0.00%)",
+  "ok": true
+ },
+ {
+  "check": "walk vs beehiiv subscribed, 2026-04",
+  "value": "12,534 vs 12,534 (+0.00%)",
+  "ok": true
+ },
+ {
+  "check": "walk vs beehiiv subscribed, 2026-05",
+  "value": "8,253 vs 8,253 (+0.00%)",
+  "ok": true
+ },
+ {
+  "check": "walk vs beehiiv subscribed, 2026-06",
+  "value": "6,425 vs 6,425 (+0.00%)",
+  "ok": true
+ },
+ {
+  "check": "walk vs beehiiv subscribed, 2026-07",
+  "value": "6,074 vs 6,074 (+0.00%)",
+  "ok": true
+ },
+ {
+  "check": "walk vs beehiiv subscribed, 2026-08",
+  "value": "199,954 vs 199,955 (-0.00%)",
+  "ok": true
+ },
+ {
+  "check": "walk vs beehiiv subscribed, 2026-09",
+  "value": "41,057 vs 41,057 (+0.00%)",
+  "ok": true
+ },
+ {
+  "check": "walk vs beehiiv subscribed, 2026-10",
+  "value": "46,332 vs 46,334 (-0.00%)",
+  "ok": true
+ },
+ {
+  "check": "walk vs beehiiv subscribed, 2026-11",
+  "value": "13,213 vs 13,213 (+0.00%)",
+  "ok": true
+ },
+ {
+  "check": "walk within 2% of beehiiv's subscribed count every month",
+  "value": 0.0,
+  "ok": true
+ },
+ {
+  "check": "window: people at risk",
+  "analysis": 301545,
+  "recount": 301545,
+  "ok": true
+ },
+ {
+  "check": "window: exits of 2026 joiners",
+  "analysis": 3177,
+  "recount": 3177,
+  "ok": true
+ },
+ {
+  "check": "window: exits, organic",
+  "analysis": 487,
+  "recount": 487,
+  "ok": true
+ },
+ {
+  "check": "2026 joiners' exits do not exceed the whole list's unsubscribes in the window",
+  "value": [
+   3177,
+   3925,
+   5073
+  ],
+  "ok": true
+ },
+ {
+  "check": "exit share in the window, subscribed under 30 days vs 120+ days",
+  "value": "2.00% of 40,257 vs 0.41% of 53,050 (ratio 4.8, z = 23.0)",
+  "ok": true
+ },
+ {
+  "check": "unsubscribes booked on sends, 2026-08",
+  "analysis": 8963,
+  "recount": 8963,
+  "ok": true
+ },
+ {
+  "check": "unsubscribes booked on sends, 2026-09",
+  "analysis": 12336,
+  "recount": 12336,
+  "ok": true
+ },
+ {
+  "check": "unsubscribes booked on sends, 2026-10",
+  "analysis": 9000,
+  "recount": 9000,
+  "ok": true
+ },
+ {
+  "check": "unsubscribes booked on sends, 2026-11",
+  "analysis": 11276,
+  "recount": 11276,
+  "ok": true
+ },
+ {
+  "check": "editions since Oct 1, whole-list vs part of the list (medians)",
+  "value": {
+   "whole_list": {
+    "emails": 5,
+    "median_unsubscribes": 2428,
+    "median_per_1000": 3.93
+   },
+   "segment": {
+    "emails": 11,
+    "median_unsubscribes": 675,
+    "median_per_1000": 2.25
+   }
+  },
+  "ok": true
+ },
+ {
+  "check": "organic sign-ups 90+ days old",
+  "analysis": 30851,
+  "recount": 30851,
+  "ok": true
+ },
+ {
+  "check": "...still subscribed",
+  "analysis": 23497,
+  "recount": 23497,
+  "ok": true
+ },
+ {
+  "check": "...readers per 100",
+  "analysis": 20.3,
+  "recount": 20.3,
+  "ok": true
+ },
+ {
+  "check": "...never opened per 100",
+  "analysis": 27.8,
+  "recount": 27.8,
+  "ok": true
+ }
+]

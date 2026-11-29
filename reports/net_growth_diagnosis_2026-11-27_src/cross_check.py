@@ -61,6 +61,8 @@ def main():
 
     seen = set()
     per_month = Counter()
+    last_full_day = datetime.fromtimestamp(as_of, tz=UTC).day - 1  # the walk ended partway through a day
+    walk_month = datetime.fromtimestamp(as_of, tz=UTC).strftime("%Y-%m")
     exits_total, exits_organic, at_risk_total = 0, 0, 0
     young = [0, 0]    # [at risk, exits] for people subscribed under 30 days at the old snapshot
     settled = [0, 0]  # the same for 120+ days
@@ -71,8 +73,9 @@ def main():
             seen.add(row["id"])
             status = row["status"]
             is_sub = status not in ("invalid", "pending")
-            month = datetime.fromtimestamp(row["created"], tz=UTC).strftime("%Y-%m")
-            if is_sub:
+            when = datetime.fromtimestamp(row["created"], tz=UTC)
+            month = when.strftime("%Y-%m")
+            if is_sub and not (month == walk_month and when.day > last_full_day):
                 per_month[month] += 1
             b = rules.bucket(row)
             if old.get(row["id"]) == "active":
@@ -104,9 +107,12 @@ def main():
     worst = 0.0
     for m in dp["list_movement"]:
         ours = per_month.get(m["month"], 0)
-        gap = (ours - m["subscribed"]) / m["subscribed"]
+        # In the month the walk ended, compare only the days it saw in full.
+        theirs = (sum(growth["subscribed_daily"][walk_month][:last_full_day]) if m["month"] == walk_month
+                  else m["subscribed"])
+        gap = (ours - theirs) / theirs
         worst = max(worst, abs(gap))
-        note(f"walk vs beehiiv subscribed, {m['month']}", f"{ours:,} vs {m['subscribed']:,} ({100 * gap:+.2f}%)")
+        note(f"walk vs beehiiv subscribed, {m['month']}", f"{ours:,} vs {theirs:,} ({100 * gap:+.2f}%)")
     checks.append({"check": "walk within 2% of beehiiv's subscribed count every month", "value": round(worst, 4), "ok": worst <= 0.02})
     print(f"{'ok  ' if worst <= 0.02 else 'FAIL'} largest monthly gap between the walk and beehiiv: {100 * worst:.2f}%")
 
@@ -115,12 +121,12 @@ def main():
     check("window: exits of 2026 joiners", dp["window"]["exits"], exits_total)
     check("window: exits, organic", dp["window_by_group"]["organic"]["exits"], exits_organic)
     nov = growth["unsubscribed_daily"]["2026-11"]
-    whole_list_floor, whole_list_ceiling = sum(nov[18:26]), sum(nov[17:26])  # Nov 19-26, and with Nov 18
-    ok = exits_total <= whole_list_ceiling * 1.15  # Nov 27 is not in the series yet
+    whole_list_floor, whole_list_ceiling = sum(nov[18:26]), sum(nov[17:27])  # Nov 19-26, and Nov 18-27
+    ok = exits_total <= whole_list_ceiling
     checks.append({"check": "2026 joiners' exits do not exceed the whole list's unsubscribes in the window",
                    "value": [exits_total, whole_list_floor, whole_list_ceiling], "ok": ok})
     print(f"{'ok  ' if ok else 'FAIL'} window exits of 2026 joiners {exits_total:,} vs whole-list unsubscribes "
-          f"{whole_list_floor:,} (Nov 19-26) to {whole_list_ceiling:,} (Nov 18-26)")
+          f"{whole_list_floor:,} (Nov 19-26) to {whole_list_ceiling:,} (Nov 18-27)")
 
     # Simplest test of "new subscribers leave faster": two proportions, pooled z.
     p1, p2 = young[1] / young[0], settled[1] / settled[0]
