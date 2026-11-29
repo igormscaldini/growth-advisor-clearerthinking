@@ -25,6 +25,7 @@ Definitions used throughout
 """
 import importlib.util
 import json
+import re
 import sys
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
@@ -228,6 +229,59 @@ def send_rates(posts: list, key) -> list:
                     "per_1000_opens": round(1000 * a["unsubscribes"] / a["unique_opens"], 2) if a["unique_opens"] else None,
                     "unsubscribes_per_send": round(a["unsubscribes"] / a["sends"])})
     return sorted(out, key=lambda r: str(r["key"]))
+
+
+OHI_NAME = re.compile(r"^\s*(\[[^\]]*\]\s*)?one helpful idea", re.I)
+FAMILY_LABELS = {"ohi": "One Helpful Idea", "article": "Clearer Thinking: the weekly article",
+                 "promo": "Clearer Thinking: launches, workshops, coaching, debrief, tests"}
+
+
+def send_family(post: dict) -> str:
+    """ohi, article or promo. One Helpful Idea is recognised by its internal title or subject (since
+    Jul 2026 the main newsletter shares its sending domain, so the sender cannot tell them apart);
+    everything else is a Clearer Thinking email: the weekly article, or a promo by the edition rules."""
+    if OHI_NAME.search(post.get("title") or "") or OHI_NAME.search(post.get("subject") or ""):
+        return "ohi"
+    return "promo" if editions.is_promo(post.get("subject") or "", post.get("title") or "") else "article"
+
+
+def unsubscribes_by_family(posts: list, start_ts: int, end_ts: int) -> dict:
+    """For sends published in [start_ts, end_ts): per family, the number of sends of MIN_SEND+ recipients,
+    emails delivered, unsubscribes and spam reports booked on them (test sends included in the sums),
+    and unsubscribes per 1,000 emails."""
+    out = {f: {"sends": 0, "emails": 0, "unsubscribes": 0, "spam": 0} for f in FAMILY_LABELS}
+    for p in posts:
+        if not start_ts <= p["publish_ts"] < end_ts:
+            continue
+        a = out[send_family(p)]
+        a["sends"] += p["recipients"] >= MIN_SEND
+        a["emails"] += p["recipients"]
+        a["unsubscribes"] += p["unsubscribes"]
+        a["spam"] += p["spam_reports"]
+    for a in out.values():
+        a["per_1000_emails"] = round(1000 * a["unsubscribes"] / a["emails"], 2) if a["emails"] else None
+    return out
+
+
+def automation_window(email: dict, window_start: str) -> dict:
+    """How many of an automation email's all-time unsubscribes fall in the window that starts on
+    `window_start` (ISO date) and runs to the pull. beehiiv gives the unsubscribes of an automation email
+    all-time only, so the answer is exact in two cases and a range in the third:
+    - first sent inside the window: all of them (exact);
+    - last sent before the window: none (exact);
+    - otherwise between a proportional share (all-time unsubscribes x emails delivered in the last three
+      months / emails delivered all-time) and all of them. `email` carries unsubscribes, delivered,
+      delivered_3m, first_sent_at and last_sent_at (ISO strings, None when never sent)."""
+    unsub = email.get("unsubscribes") or 0
+    first, last = email.get("first_sent_at"), email.get("last_sent_at")
+    if not unsub or (last and last[:10] < window_start):
+        return {"low": 0, "high": 0, "exact": True}
+    if first and first[:10] >= window_start:
+        return {"low": unsub, "high": unsub, "exact": True}
+    delivered, recent = email.get("delivered") or 0, email.get("delivered_3m")
+    if not delivered or recent is None:
+        return {"low": 0, "high": unsub, "exact": False}
+    return {"low": round(unsub * min(recent, delivered) / delivered), "high": unsub, "exact": False}
 
 
 # ---------- who leaves ----------

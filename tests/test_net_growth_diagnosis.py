@@ -137,6 +137,96 @@ class TestSendLoad:
             ["under 10%", "under 10%", "10-20%", "20-30%", "30%+", "30%+"]
 
 
+class TestSendFamilies:
+    @pytest.mark.parametrize("subject,title,expected", [
+        ("One Helpful Idea: Beware of Genies", "One Helpful Idea: Beware of Genies", "ohi"),
+        ("Weighty Decision", "One Helpful Idea: Weighty Decision", "ohi"),          # named only in the title
+        ("Thinking about a job change? Think again", "What to Think About When You Are Thinking", "article"),
+        ("Should you take supplements?", "The Supplement Paradox: Why are so many claims", "article"),
+        ("Limited spots for the rest of 2026", "Coaching spots for the rest of 2026", "promo"),
+        ("Diets, supplements and the AI bubble", "Monthly Debrief - October", "promo"),
+        ("New Tool: Who attracts you?", "Discover who attracts you - Everyone else", "promo"),
+        ("One helpful way to decide", "A regular article", "article"),              # not the OHI name
+    ])
+    def test_family(self, subject, title, expected):
+        assert az.send_family(post(1000, 0, subject=subject, title=title)) == expected
+
+    def test_by_family_by_hand(self):
+        start, end = ts(2026, 9, 1, 0), ts(2026, 12, 1, 0)
+        posts = [post(300_000, 900, spam=9, when=ts(2026, 9, 2), subject="One Helpful Idea: A", title="One Helpful Idea: A"),
+                 post(100_000, 300, spam=1, when=ts(2026, 10, 2), subject="B", title="One Helpful Idea: B"),
+                 post(600_000, 2400, spam=30, when=ts(2026, 10, 5), subject="An article"),
+                 post(6, 0, when=ts(2026, 10, 5), subject="An article"),                       # its test send
+                 post(50_000, 100, when=ts(2026, 10, 9), subject="Limited spots for the rest of 2026"),
+                 post(500_000, 5000, when=ts(2026, 8, 20), subject="Before the window"),
+                 post(500_000, 5000, when=end, subject="At the end bound: outside")]
+        out = az.unsubscribes_by_family(posts, start, end)
+        assert out["ohi"] == {"sends": 2, "emails": 400_000, "unsubscribes": 1200, "spam": 10, "per_1000_emails": 3.0}
+        assert out["article"] == {"sends": 1, "emails": 600_006, "unsubscribes": 2400, "spam": 30, "per_1000_emails": 4.0}
+        assert out["promo"] == {"sends": 1, "emails": 50_000, "unsubscribes": 100, "spam": 0, "per_1000_emails": 2.0}
+
+    def test_by_family_empty_window(self):
+        out = az.unsubscribes_by_family([post(300_000, 900, when=ts(2026, 9, 2))], ts(2026, 1, 1), ts(2026, 2, 1))
+        assert all(v == {"sends": 0, "emails": 0, "unsubscribes": 0, "spam": 0, "per_1000_emails": None} for v in out.values())
+
+    def test_null_world_every_family_loses_at_one_rate(self):
+        rng = random.Random(11)
+        posts = []
+        for week in range(13):
+            when = ts(2026, 9, 1) + week * 7 * DAY
+            for subject, title, size in (("One Helpful Idea: x", "One Helpful Idea: x", 300_000), ("An article", "", 600_000),
+                                         ("Limited spots for the rest of 2026", "", 80_000)):
+                unsub = sum(1 for _ in range(size // 100) if rng.random() < 0.3)   # 3 per 1,000
+                posts.append(post(size, unsub, when=when, subject=subject, title=title))
+        out = az.unsubscribes_by_family(posts, ts(2026, 9, 1, 0), ts(2026, 12, 1, 0))
+        for family in out.values():
+            assert family["per_1000_emails"] == pytest.approx(3.0, abs=0.2)
+
+    def test_positive_world_promos_lose_three_times_as_many(self):
+        rng = random.Random(12)
+        posts = []
+        for week in range(13):
+            when = ts(2026, 9, 1) + week * 7 * DAY
+            for subject, size, rate in (("One Helpful Idea: x", 300_000, 0.3), ("An article", 600_000, 0.3),
+                                        ("Limited spots for the rest of 2026", 80_000, 0.9)):
+                unsub = sum(1 for _ in range(size // 100) if rng.random() < rate)
+                posts.append(post(size, unsub, when=when, subject=subject, title=subject))
+        out = az.unsubscribes_by_family(posts, ts(2026, 9, 1, 0), ts(2026, 12, 1, 0))
+        assert out["promo"]["per_1000_emails"] / out["article"]["per_1000_emails"] == pytest.approx(3.0, abs=0.3)
+        assert out["ohi"]["per_1000_emails"] == pytest.approx(out["article"]["per_1000_emails"], abs=0.25)
+
+
+class TestAutomationWindow:
+    START = "2026-08-31"
+
+    def email(self, **over):
+        e = {"unsubscribes": 1000, "delivered": 100_000, "delivered_3m": 70_000,
+             "first_sent_at": "2026-05-29T20:45:31Z", "last_sent_at": "2026-11-27T18:10:46Z"}
+        e.update(over)
+        return e
+
+    def test_straddling_email_gets_a_range(self):
+        # 70% of the emails went out in the last three months -> at least 700 of the 1,000, at most all.
+        assert az.automation_window(self.email(), self.START) == {"low": 700, "high": 1000, "exact": False}
+
+    def test_started_inside_the_window_is_exact(self):
+        assert az.automation_window(self.email(first_sent_at="2026-09-22T10:00:00Z"), self.START) == \
+            {"low": 1000, "high": 1000, "exact": True}
+
+    def test_ended_before_the_window_is_zero(self):
+        assert az.automation_window(self.email(last_sent_at="2026-08-12T14:00:00Z"), self.START) == \
+            {"low": 0, "high": 0, "exact": True}
+
+    def test_missing_recent_volume_leaves_the_whole_range(self):
+        assert az.automation_window(self.email(delivered_3m=None), self.START) == {"low": 0, "high": 1000, "exact": False}
+
+    def test_no_unsubscribes_is_zero(self):
+        assert az.automation_window(self.email(unsubscribes=0), self.START) == {"low": 0, "high": 0, "exact": True}
+
+    def test_recent_volume_cannot_exceed_the_total(self):
+        assert az.automation_window(self.email(delivered_3m=120_000), self.START)["low"] == 1000
+
+
 class TestWhoLeaves:
     def test_retention_by_hand(self):
         recs = [rec(), rec(), rec(status="inactive"), rec(status="invalid"), rec(group=az.STUDY, status="inactive")]
