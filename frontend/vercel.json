@@ -1,6 +1,7 @@
 {
   "framework": "nextjs",
   "crons": [
-    { "path": "/api/task-bot-ping", "schedule": "* * * * *" }
+    { "path": "/api/task-bot-ping", "schedule": "* * * * *" },
+    { "path": "/api/inbox-drafts-ping", "schedule": "0 9 * * *" }
   ]
 }

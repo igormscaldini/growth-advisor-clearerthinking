@@ -679,6 +679,25 @@ def tool_propose_changes(ctx, changes=None, drafts=None, **_):
             "note": "Nothing has changed. Igor gets this list and approves it by replying yes."}
 
 
+# Igor's email voice: the single source for every draft a bot writes (task_bot, inbox_drafter).
+DRAFT_VOICE = (
+    "Write in Igor's voice: first person, warm, plain and brief (three to six sentences unless the "
+    "question needs more). Open with \"Hi <first name>,\" when you know the name. Give concrete dates in "
+    "words (\"December 3, 2026\"), no marketing language, no em dashes. Sign customer emails \"Igor\" then "
+    "\"Clearer Thinking\" on the next line, and notes to colleagues, partners or friends just \"Igor\".")
+
+
+def create_gmail_draft(msg, thread_id: str | None) -> dict:
+    """Leave `msg` (a MIME message) as a Gmail draft, inside `thread_id` when given. Never sends."""
+    import advisor_inbox
+
+    message = {"raw": base64.urlsafe_b64encode(msg.as_bytes()).decode()}
+    if thread_id:
+        message["threadId"] = thread_id
+    return advisor_inbox.gmail_service().users().drafts().create(
+        userId="me", body={"message": message}).execute()
+
+
 def sender_for(ctx: dict, to: str) -> str:
     """Which of Igor's addresses a draft goes out from: the contact's own setting, else the
     address the person originally wrote to (when it is one of his), else the default."""
@@ -722,13 +741,7 @@ def tool_draft_email(ctx, to=None, subject=None, body=None, **_):
         record(ctx, "draft_email", f"Draft (dry run, not created): {line}.", changed=False,
                preview=msg.get_payload(decode=True).decode("utf-8"))
         return {"result": "drafted", "dry_run": True, "from": msg["From"], "subject": msg["Subject"]}
-    import advisor_inbox
-
-    message = {"raw": base64.urlsafe_b64encode(msg.as_bytes()).decode()}
-    if thread_id:
-        message["threadId"] = thread_id
-    draft = advisor_inbox.gmail_service().users().drafts().create(
-        userId="me", body={"message": message}).execute()
+    draft = create_gmail_draft(msg, thread_id)
     record(ctx, "draft_email", f"Email drafted in Gmail: {line}.", changed=True,
            draft={"draft_id": draft["id"], "thread_id": (draft.get("message") or {}).get("threadId"),
                   "to": to, "kind": kind, "subject": msg["Subject"], "created_ms": int(time.time() * 1000)})

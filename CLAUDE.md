@@ -102,6 +102,10 @@ discussion of goals, targets or priorities: hitting those goals is Igor's 2026 p
   never prompted for (Apple platform binary), and NOT covered by Full Disk Access given to Python.app. Fix = Igor granted Python.app
   Full Disk Access and the plist starts `Python.app/Contents/MacOS/Python` with `__PYVENV_LAUNCHER__=<venv python>`. Diagnose with
   `/usr/bin/log show --last 1m --info --predicate 'subsystem == "com.apple.TCC"'` (plain `log` is a zsh builtin).
+- `inbox_drafter.py` (2026-11-29; `bots/README.md` has the rules): 6 AM Sao Paulo (Vercel Cron `inbox-drafts-ping` -> `inbox-drafts.yml`) reply DRAFTS
+  for new mail from people, never sends, no summary email (Igor). Dedupe = hidden label "Claude drafts/Checked" set before the model runs.
+  Igor's email voice for all bot drafts lives in `task_actions.DRAFT_VOICE`. Locally, Python Google calls hang on this Mac's broken IPv6
+  route (curl is fine): force IPv4 (filter `socket.getaddrinfo` to AF_INET) for one-off local runs.
 - `stripe_navigator_subscribers.py`: Navigator subscribers -> Google Sheet, synced every
   15 min (`navigator-sheet-sync.yml`, sheet id in the `NAVIGATOR_SHEET_ID` secret and
   `.env`). The sheet write is an UPSERT matched on Subscription ID: columns right of the

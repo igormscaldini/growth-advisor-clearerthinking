@@ -10,6 +10,7 @@ Last verified: 2026-10-02 (states and last runs below are from that day).
 |---|---|---|---|---|---|
 | [Accountability partner intros](#accountability-partner-intros) | Pairs the procrastination-workshop opt-ins (Nov 30 evening ET) and emails each pair from igor@clearerthinking.org (Dec 1, from 9am ET) | Match hourly Dec 1 00:00-05:00, send hourly Dec 1 14:00-23:00 | GitHub Actions | 2026-11-26 | One round (Dec 1); cloud test passed 2026-11-26; delete after Dec 1 or extend for Jan 1 / Feb 1 |
 | [Task bot](#task-bot) | Carries out instructions Igor emails to his +claude address (beehiiv unsubscribe, Stripe cancel at period end, Gmail drafts) and logs them on /tasks | Within a minute of each task email (Vercel Cron check), plus the throttled schedule | GitHub Actions + Vercel Cron | 2026-11-18 | Live on the schedule; waiting on Igor to run `bots/set_task_bot_secrets.sh` (page password, GitHub token for the fast start, Stripe write key) |
+| [Inbox drafter](#inbox-drafter) | Leaves a reply draft in Gmail for each new email from a person that needs one (never sends) | Daily 6 AM Sao Paulo (09:00 UTC, Vercel Cron), throttled schedule as fallback | GitHub Actions + Vercel Cron | 2026-11-29 | Live |
 | [UQP researcher outreach send](#uqp-researcher-outreach-send) | Sends 10 "UQP researcher outreach" Gmail drafts per weekday (temporary) | Weekdays hourly 14:30-21:30 (sends from 9:30am ET) | GitHub Actions | 2026-11-12 | Active until the 90 remaining drafts are gone (Nov 25); delete afterwards |
 | [Daily site health check](#daily-site-health-check) | Six checks of the CT site; emails only when one does not pass | Daily 10:00 | GitHub Actions | 2026-10-01 | Active. Only run so far (manual, 2026-10-01) reported failed sign-up links on /plus and /coaching |
 | [All Articles hub sync](#all-articles-hub-sync) | Keeps the Wix "All Clearer Thinking Articles" post in step with the sitemap | Mondays 12:20 | GitHub Actions | 2026-09-30 | Active. Two manual runs passed; first scheduled run 2026-10-05 |
@@ -64,6 +65,13 @@ The Friday letter can also run as a cloud routine instead of through GitHub Acti
 - **Code:** `task_bot.py`, `task_actions.py` (actions + safety limits), `task_log.py`, workflow `task-bot.yml`, and the every-minute check `frontend/app/api/task-bot-ping` (Vercel Cron in `frontend/vercel.json`), which asks Gmail whether a task email is waiting and starts the workflow. Full guide, setup and limits: [TASK_BOT.md](TASK_BOT.md).
 - **Try it safely:** `python task_bot.py --dry-run` (reads pending task emails, looks things up for real, simulates every change, prints the report; local only).
 - **Where failures show up:** the task's row turns "Failed" or "Needs you", the bot's reply in the thread says why, and a run with a failed task ends red.
+
+### Inbox drafter
+
+- **Does:** every morning looks at the inbox mail of the last two days that a person wrote to Igor (no newsletters, automated senders, his own mail or bot mail; threads he already answered or already have a draft are skipped), gathers context (advisor memory, dashboard data tools, meeting notes, earlier emails with that person) and leaves a reply DRAFT inside the conversation, or skips mail that needs no reply. Gentle but straightforward; gaps only Igor can fill are marked `[IGOR: ...]`. It never sends anything and sends no summary (Igor's choice, 2026-11-29). Threads with a draft get the label "Claude drafts"; every message it looked at gets the hidden label "Claude drafts/Checked" BEFORE the model runs, so nothing is drafted twice. Max 30 threads a run.
+- **Code:** `inbox_drafter.py` (tests `tests/test_inbox_drafter.py`), workflow `inbox-drafts.yml`, trigger `frontend/app/api/inbox-drafts-ping` (Vercel Cron `0 9 * * *` in `frontend/vercel.json`). The email voice is `task_actions.DRAFT_VOICE`, shared with the task bot. The model has read-only tools only; the code builds every draft as a reply to the thread's latest sender.
+- **Try it safely:** `python inbox_drafter.py --dry-run` (decides and prints the drafts; labels and creates nothing; local only). To redo a thread, remove its "Claude drafts/Checked" label.
+- **Pause:** `gh workflow disable inbox-drafts.yml` (the Vercel ping then fails harmlessly).
 
 ### UQP researcher outreach send
 

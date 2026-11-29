@@ -12,12 +12,12 @@
 // set by bots/set_task_bot_secrets.sh). Until that token exists the route reports work as
 // waiting and the bot falls back to GitHub's slow schedule.
 
+import { dispatchWorkflow, githubWorkflow } from "@/lib/github-actions";
 import { googleAccessToken } from "@/lib/google";
 import { bearerOk, decideStart, DRAFTS_QUERY, pendingQuery } from "@/lib/task-ping";
 
 export const dynamic = "force-dynamic";
 
-const REPO = "igormscaldini/growth-advisor-clearerthinking";
 const WORKFLOW = "task-bot.yml";
 
 let ownAddress = ""; // per instance: the Gmail account's address never changes
@@ -36,20 +36,6 @@ async function firstMatch(query: string): Promise<string | null> {
   return ((data.messages as { id: string }[] | undefined) ?? [])[0]?.id ?? null;
 }
 
-async function github(token: string, path: string, init: RequestInit = {}): Promise<Response> {
-  return fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-      "User-Agent": "ct-task-bot-ping",
-      "Content-Type": "application/json",
-    },
-    cache: "no-store",
-  });
-}
-
 export async function GET(request: Request) {
   if (!bearerOk(request.headers.get("authorization"), process.env.CRON_SECRET)) {
     return new Response("Unauthorized", { status: 401 });
@@ -65,7 +51,7 @@ export async function GET(request: Request) {
     if (!token) {
       return Response.json({ ok: false, started: false, reason: "work is waiting, but TASK_BOT_GITHUB_TOKEN is not set" });
     }
-    const runsRes = await github(token, "/runs?per_page=1");
+    const runsRes = await githubWorkflow(token, WORKFLOW, "/runs?per_page=1");
     if (!runsRes.ok) throw new Error(`github runs: ${runsRes.status}`);
     const latest = ((await runsRes.json()).workflow_runs ?? [])[0];
     const lastRun = latest ? { status: String(latest.status), createdMs: Date.parse(latest.created_at) } : null;
@@ -73,8 +59,7 @@ export async function GET(request: Request) {
     const decision = decideStart({ nowMs: Date.now(), pendingMs, draftsWaiting, lastRun });
     if (!decision.start) return Response.json({ ok: true, started: false, reason: decision.reason });
 
-    const startRes = await github(token, "/dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) });
-    if (startRes.status !== 204) throw new Error(`github dispatch: ${startRes.status}`);
+    await dispatchWorkflow(token, WORKFLOW);
     return Response.json({ ok: true, started: true, reason: decision.reason });
   } catch (err) {
     console.error("task-bot-ping", err instanceof Error ? err.message : err);
