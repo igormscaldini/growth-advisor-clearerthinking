@@ -558,6 +558,8 @@ def main():
             [r for r in tagged if r["group"] == ORGANIC and r["tool"]], lambda r: r["tool"], as_of)
             if r["joined"] >= 300],
         "steady_flow_now": steady_now,
+        "launch": old_dp["context"]["unique_traits_launch"],
+        "study_signups_2026": sum(m.get(STUDY, 0) for m in joined.values()),
         "emails_per_subscriber_this_month": round(monthly_send_load(posts, unsub_by_month)[-1]["emails"] / growth["active_now"], 1),
         "funnel_not_paid": funnel_all,
         "funnel_upt_not_paid": funnel_upt,

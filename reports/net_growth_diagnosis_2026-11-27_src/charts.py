@@ -21,6 +21,11 @@ def compact(value: float) -> str:
     return f"{value:,.0f}" if float(value).is_integer() else f"{value:,.1f}"
 
 
+def exact(value: float) -> str:
+    """The full value for a tooltip: 8,785 or 10.2."""
+    return f"{value:,.0f}" if float(value).is_integer() else f"{value:,.1f}"
+
+
 def nice_ticks(peak: float, target: int = 4) -> list:
     """0 and up to `target` round steps that reach at least `peak`."""
     if peak <= 0:
@@ -80,7 +85,7 @@ def columns(labels: list, series: list, *, stacked: bool = False, height: int = 
                 seg_h = max(h - gap, 0.5)
                 d = _column(cx - col_w / 2, top_y + gap, col_w, seg_h, y, rounded=k == len(live) - 1)
                 out.append(f'<path d="{d}" fill="{color}" class="mark" tabindex="0" '
-                           f'data-tip="{esc(label)}|{esc(name)}: {value:,.0f}{esc(unit)}"/>')
+                           f'data-tip="{esc(label)}|{esc(name)}: {exact(value)}{esc(unit)}"/>')
                 y = top_y
             if cap == "total":
                 total = sum(v for _, v, _ in live)
@@ -91,7 +96,7 @@ def columns(labels: list, series: list, *, stacked: bool = False, height: int = 
                 x = cx - group_w / 2 + k * (col_w + 2)
                 h = max(values[i] * scale, 0.5)
                 out.append(f'<path d="{_column(x, base_y - h, col_w, h, base_y, True)}" fill="{color}" class="mark" '
-                           f'tabindex="0" data-tip="{esc(label)}|{esc(name)}: {fmt(values[i]) if cap == "all" and fmt is not compact else format(values[i], ",.0f") if float(values[i]).is_integer() else values[i]}{esc(unit)}"/>')
+                           f'tabindex="0" data-tip="{esc(label)}|{esc(name)}: {exact(values[i])}{esc(unit)}"/>')
                 if cap == "all":
                     out.append(f'<text x="{x + col_w / 2:.1f}" y="{base_y - h - 6:.1f}" class="cap" '
                                f'text-anchor="middle">{fmt(values[i])}</text>')
@@ -127,12 +132,11 @@ def lines(labels: list, series: list, *, height: int = 280, aria: str = "", subl
         out.append(f'<circle cx="{ex:.1f}" cy="{ey:.1f}" r="5" class="ring" fill="{color}"/>')
         ends.append([ey, name, values[-1], color])
     if end_labels:
-        ends.sort()
-        for k in range(1, len(ends)):  # keep the labels 30px apart, leader lines mark any that moved
-            ends[k].append(max(ends[k][0], ends[k - 1][-1] + 30) if len(ends[k - 1]) == 5 else max(ends[k][0], ends[k - 1][0] + 30))
-        if len(ends[0]) == 4:
-            ends[0].append(ends[0][0])
-        for ey, name, last, color, ly in ends:
+        ends.sort(key=lambda e: e[0])
+        label_y = []
+        for ey, *_ in ends:  # keep the labels 30px apart; a leader line marks any that had to move
+            label_y.append(ey if not label_y else max(ey, label_y[-1] + 30))
+        for (ey, name, last, color), ly in zip(ends, label_y):
             x0 = left + plot_w
             if abs(ly - ey) > 1:
                 out.append(f'<line x1="{x0 + 7}" y1="{ey:.1f}" x2="{x0 + 14}" y2="{ly - 4:.1f}" class="leader"/>')
