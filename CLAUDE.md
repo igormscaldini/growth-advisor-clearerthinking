@@ -68,7 +68,9 @@ discussion of goals, targets or priorities: hitting those goals is Igor's 2026 p
   CONFIRM FIRST since 2026-11-20 (Igor): a new task is read-only; the model proposes changes (`propose_changes`, validated live) and the
   reply opens with "What I understood" + the numbered plan; the plan rides in the `X-CT-TaskBot-Plan` header (trusted only with the SENT
   label); a plain "yes" (rule-based `reply_kind`, never the model) makes `execute_plan` call the gated tools with exactly those arguments;
-  "no" cancels, anything else re-plans, 7-day expiry. Questions about CT are answered with advisor_reply's read-only tools + memory
+  "no" cancels, anything else re-plans, 7-day expiry. Keyword shortcuts (2026-11-29; first word of the instruction): `churn` = fixed recipe
+  through the same yes (Angel draft only for Navigators, her address built in as `OVERCOME_CONTACT`), `beehiiv`/`behiiv` = unsubscribe the forwarded
+  sender at once, in code, no model and no yes (Igor's choice). Questions about CT are answered with advisor_reply's read-only tools + memory
   (`READ_ONLY_TOOLS`, `advisor_background`). Google Docs/Sheets/Slides (2026-11-22, `task_google.py`): CREATE only, into a Drive folder "Claude tasks", never
   shared, no yes needed; own token `TASKBOT_GOOGLE_TOKEN_JSON` (drive.file, `auth_taskbot_google.py --github`). drive.file is per OAuth
   client, so that token can also reach sheets other scripts made with the same client: never add a list/read/edit/share tool. The log is also the dashboard's Tasks tab (`#tasks`, `/api/tasks`, same password; cookie

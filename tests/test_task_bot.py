@@ -1010,3 +1010,97 @@ def test_tool_mode_reaches_the_advisor_data_tools(ctx_file, monkeypatch, capsys)
     monkeypatch.setattr(tb.sys, "argv", ["task_bot.py", "--tool", "beehiiv_metrics", '{"start": "2026-11-01"}'])
     assert tb.main() == 0
     assert json.loads(capsys.readouterr().out) == {"subs": 1, "start": "2026-11-01"}
+
+
+# --- keyword shortcuts: churn, beehiiv ------------------------------------------------------------
+@pytest.mark.parametrize("instruction,expected", [
+    ("churn", ("churn", "")), ("Churn.", ("churn", "")), ("CHURN: she was unhappy with her coach", ("churn", "she was unhappy with her coach")),
+    ("beehiiv", ("beehiiv", "")), ("behiiv", ("beehiiv", "")), ("beehiiv jane@x.org", ("beehiiv", "jane@x.org")),
+    ("claude, remove from CT beehiiv", (None, "")), ("churned users report please", (None, "")), ("", (None, "")),
+])
+def test_shortcut_of_only_matches_the_first_word(instruction, expected):
+    assert tb.shortcut_of(instruction) == expected
+
+
+def test_expand_instruction_spells_out_churn_and_leaves_the_rest_alone():
+    full = tb.expand_instruction("churn she said the price")
+    assert full.startswith("CHURN (Igor's keyword shortcut)") and full.endswith("Igor added: she said the price")
+    assert "ONLY if the subscription is a Navigator plan" in full and "angel@overcome.org.uk" in full
+    assert tb.expand_instruction("refund Jane") == "refund Jane"
+    assert tb.expand_instruction("beehiiv") == "beehiiv"
+
+
+def test_angel_joins_the_contacts_only_in_a_churn_thread():
+    churn, other = task_item("churn\n\n" + GMAIL_FORWARD), task_item()
+    assert tb.with_shortcut_contacts([], churn, []) == [tb.OVERCOME_CONTACT]
+    assert tb.with_shortcut_contacts([], other, []) == []
+    # the yes that follows a churn plan still may draft to her (the churn is an earlier instruction)
+    yes = task_item("yes")
+    assert tb.with_shortcut_contacts([], yes, [{"kind": "task", "instruction": "churn", "quoted": ""}]) == [tb.OVERCOME_CONTACT]
+    saved = [{"name": "Angel", "email": "angel@overcome.org.uk", "send_from": "", "notes": ""}]
+    assert tb.with_shortcut_contacts(saved, churn, []) == saved
+
+
+def test_beehiiv_target_is_the_forwarded_sender_or_a_typed_address_never_igor():
+    assert tb.beehiiv_target(task_item("beehiiv\n\n" + GMAIL_FORWARD), [OWN]) == JANE
+    assert tb.beehiiv_target(task_item("beehiiv other@x.org\n\n" + GMAIL_FORWARD), [OWN]) == "other@x.org"
+    assert tb.beehiiv_target(task_item("beehiiv"), [OWN]) == ""
+    mine = f"beehiiv\n\n---------- Forwarded message ---------\nFrom: Me <{OWN}>\n\nhi"
+    assert tb.beehiiv_target(task_item(mine), [OWN]) == ""
+
+
+def shortcut_msg(instruction):
+    return gmail_msg("m1", ["SENT"], {"To": TASK, "Subject": "Fwd: please unsubscribe me", "Message-ID": "<m1@x>"},
+                     GMAIL_FORWARD.replace("claude, remove from CT beehiiv", instruction), internal=200)
+
+
+def test_beehiiv_shortcut_unsubscribes_at_once_without_the_model(wired, monkeypatch, fake_beehiiv):
+    thread, calls = wired
+    monkeypatch.setattr(tb, "run_model", lambda *a: pytest.fail("the model must not run"))
+    log = FakeLog()
+    status = tb.process(object(), shortcut_msg("beehiiv"), {tb.LABEL_TAKEN: "L1", tb.LABEL_DRAFTS: "L2"}, log, [], dry_run=False)
+    assert status == tl.DONE
+    assert fake_beehiiv["puts"] == [("PUT", "https://api.example/subs/sub_abc", {"unsubscribe": True})]
+    report = calls["reports"][0]
+    assert report.startswith(f"You asked: unsubscribe {JANE}")
+    assert f"- beehiiv: {JANE} unsubscribed from the newsletter (confirmed)." in report
+    assert calls["plans"] == [None] and "Reply \"yes\"" not in report
+    assert log.rows["m1"]["Status"] == tl.DONE
+
+
+def test_beehiiv_shortcut_already_out_or_no_sender_needs_igor(wired, monkeypatch, fake_beehiiv):
+    thread, calls = wired
+    monkeypatch.setattr(tb, "run_model", lambda *a: pytest.fail("the model must not run"))
+    fake_beehiiv["sub"]["status"] = "inactive"
+    labels = {tb.LABEL_TAKEN: "L1", tb.LABEL_DRAFTS: "L2"}
+    assert tb.process(object(), shortcut_msg("beehiiv"), labels, FakeLog(), [], dry_run=False) == tl.NEEDS_YOU
+    assert "already unsubscribed" in calls["reports"][0] and fake_beehiiv["puts"] == []
+    bare = gmail_msg("m1", ["SENT"], {"To": TASK, "Subject": "x"}, "beehiiv", internal=200)
+    assert tb.process(object(), bare, labels, FakeLog(), [], dry_run=False) == tl.NEEDS_YOU
+    assert "found no sender" in calls["reports"][1]
+
+
+def test_churn_shortcut_sends_the_full_recipe_to_the_model_and_waits_for_yes(wired, monkeypatch):
+    thread, calls = wired
+    seen = {}
+
+    def model(system, user):
+        seen["user"], seen["system"] = user, system
+        ctx = ta.load_context()
+        seen["contacts"] = [c["email"] for c in ctx["contacts"]]
+        ctx["plan"] = [{"kind": "cancel_subscription", "email": JANE, "subscription_id": "sub_1",
+                        "text": "Set Navigator for jane to cancel."}]
+        ctx["drafts_plan"] = [{"to": "angel@overcome.org.uk", "purpose": "tell her"}]
+        ctx["outcome"] = {"status": "done", "understood": "Cancel Jane and tell her and Angel.", "about": JANE}
+        ta.save_context(ctx)
+        return ""
+
+    monkeypatch.setattr(tb, "run_model", model)
+    monkeypatch.setattr(tb, "data_tools", lambda: ([], {}))
+    monkeypatch.setattr(tb, "background", lambda: "")
+    status = tb.process(object(), shortcut_msg("churn"), {tb.LABEL_TAKEN: "L1", tb.LABEL_DRAFTS: "L2"}, FakeLog(), [], dry_run=False)
+    assert status == tl.AWAITING
+    assert "IGOR'S INSTRUCTION\nCHURN (Igor's keyword shortcut)" in seen["user"]
+    assert "angel@overcome.org.uk" in seen["system"] and seen["contacts"] == ["angel@overcome.org.uk"]
+    assert calls["plans"][0]["changes"][0]["kind"] == "cancel_subscription"
+    assert "Reply \"yes\"" in calls["reports"][0]

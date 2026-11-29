@@ -16,6 +16,15 @@ Write the instruction above the forwarded email, in plain words:
 
 It also works without forwarding anything ("claude, unsubscribe jane@example.com from beehiiv"): the person only has to be named in what you send.
 
+### Keyword shortcuts (2026-11-29)
+
+Forward the person's email with just one word on the first line:
+
+- **churn**: cancels their Stripe subscription at the end of the billing period, drafts a reply telling them (with one gentle, optional question about why, if their email does not say), and, only for a Navigator plan, drafts a note to Angel at Overcome (name, email, last day of coaching, reason if given). It still sends you the plan first: reply "yes" to go ahead. Anything you type after the word is passed on ("churn she said the coach kept cancelling").
+- **beehiiv** (also "behiiv"): unsubscribes the sender of the forwarded email right away, no "yes" needed, and replies with what was done. To remove a different address, type it after the word ("beehiiv jane@example.com").
+
+The keyword must be the first word. "claude, remove from CT beehiiv" is an ordinary instruction and goes through the plan-and-yes flow. The recipes live in `task_bot.py` (`CHURN_INSTRUCTION`, `beehiiv_target`); Angel's address is built in, so she does not need to be in the Contacts tab.
+
 What happens next:
 
 1. Within about three minutes (once the GitHub token below is set up) the bot replies in the thread. It starts with **You asked:** (so you can check it got the task right), then **I'm going to:** with the numbered changes, then asks you to reply "yes" or say what to change.
