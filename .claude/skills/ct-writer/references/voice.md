@@ -65,6 +65,7 @@ See section 4.
 ### Plain words for a smart outsider
 
 - Prefer the word a person would say across a table: "use", not "utilize"; "about", not "approximately"; "shows", not "demonstrates".
+- Use contractions the way a person does when talking ("you're", "it's", "don't", "we'll"). Copy with none reads stiff and a little official, which is the opposite of pleasant. (In the first test of this skill, the drafts copied the contraction-free examples and came out stiff: "You know which task you are putting off", "we will send you".) The calibration sample has none only because none of its sentences called for one.
 - One idea per sentence. If a sentence needs two commas and a semicolon, it is two sentences.
 - A term of art appears once, with its meaning attached: "the planning fallacy: we picture the project going well and forget how the last ones went."
 - Numbers beat adjectives. "Takes about 10 minutes" beats "quick".
@@ -96,7 +97,7 @@ A beat is one sentence, occasionally two, where the copy steps back from the fac
 
 **Where the beat comes from.** Three reliable sources, in order of safety:
 
-1. *The reader's own situation*, stated plainly. For a procrastination tool: "You already know what the task is. You have probably known for days." No research claim, nothing to doubt, and the reader feels seen.
+1. *The reader's own situation*, stated plainly. For a procrastination tool: "You already know what the task is. You've probably known for days." No research claim, nothing to doubt, and the reader feels seen.
 2. *The finding, compressed into an image.* The calibration sample does this.
 3. *The long view.* "For thousands of years people have looked at the sky and found their own lives written there." Use sparingly: it is the easiest kind to overdo.
 
@@ -142,7 +143,7 @@ Before:
 After:
 
 > **Stuck on a task? Start with ten minutes.**
-> You already know what the task is. You have probably known for days.
+> You already know what the task is. You've probably known for days.
 >
 > Unstuck asks what is in the way (anxiety, low motivation, tiredness or trouble focusing) and gives you one short technique for that. Then you choose a step small enough to start, and a 10-minute timer runs while you do it.
 >
@@ -159,7 +160,7 @@ Before:
 After:
 
 > **Your results are ready.**
-> Enter your email to see them. We will also send you [fact needed: which newsletter and how often], and you can unsubscribe at any time.
+> Enter your email to see them. We'll also send you [fact needed: which newsletter and how often], and you can unsubscribe at any time.
 >
 > [See my results]
 

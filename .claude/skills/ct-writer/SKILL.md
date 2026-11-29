@@ -54,7 +54,7 @@ All three are at least as smart as a college undergraduate and have no technical
 1. **Start from something only this piece could say.** Generic copy is what gets written before the writer knows anything specific. Lead with a finding, a number, what happens on the screen, or the reader's problem in the words they would use.
 2. **Show the reasoning.** Each claim comes with its because: a mechanism, a result, or what the tool does. Claim, because, so what. The reader is being shown how to think about it, not told what to think.
 3. **Be exactly as confident as the evidence.** Confidence comes from precision, not volume: who was studied, what was measured, how big the difference was, and the limit when it matters. Describe what a tool *does* freely; claim what it *achieves* only with evidence you can link.
-4. **Use plain words a smart outsider reads without effort.** Short sentences, concrete nouns, active voice, "you". Name a technical term once, in the same breath as what it means.
+4. **Use plain words a smart outsider reads without effort.** Short sentences, concrete nouns, active voice, "you", and the contractions a person would use when talking. Name a technical term once, in the same breath as what it means.
 5. **Make it usable.** In anything that wants an action, the ask arrives in the first or second paragraph, and it is small and specific: what to do, how long it takes, what the reader gets, what it costs. The reader's self-interest is stated honestly.
 6. **One lyrical beat.** Once per piece, usually in the opening line, the writing steps back and says something true about being a person, in plain concrete words. Then it goes straight to the evidence and the point. One beat, not a mood. If no honest one comes, write none: plain is always acceptable, forced never is.
 
@@ -109,11 +109,13 @@ You wrote it, so you cannot read it fresh. Spawn one subagent, give it only the 
 Revise once on what it finds, rerun the checker, and stop. Skip the cold read for short items (headlines, buttons, a single caption), where steps 5 and 6 are enough.
 
 ### 8. Hand it over
-Start with one line naming the audience ("Written for: first-time visitors to the tool page, from search"). Then the copy, ready to paste. Then short notes:
+Start with one line naming the audience ("Written for: first-time visitors to the tool page, from search"). Then the copy, ready to paste. Then notes, in this order:
 
-- **Sources:** each fact used and where it came from.
-- **Open:** every `[fact needed]`, and anything the team should confirm before it ships.
-- **Checks:** checker result (and any tell you kept, with the reason); cold read done or skipped.
+- **Decide or confirm:** at most five items, most important first: every `[fact needed]`, any promise the copy makes that someone must stand behind, and anything you found that changes the brief (for example, that an "email gate" does not actually require the email).
+- **Sources:** one line per fact used, with where it came from.
+- **Checks:** two lines. The checker result (and any tell you kept, with the reason), and the cold read: done or skipped, plus the one or two changes it caused.
+
+Keep the notes to about 25 lines. Igor reads the copy first and the notes second, and in the first test of this skill the notes ran to 70 to 95 lines, longer than he needs. Alternates belong with short copy only (headlines, buttons, hooks). If you learned more that is worth knowing, say so in one line and offer it; do not append it.
 
 Deliverable files go where the owning skill or CLAUDE.md says (`~/Downloads` by default).
 
