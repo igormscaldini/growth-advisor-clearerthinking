@@ -80,7 +80,14 @@
     top:24px;
   }
   .owl-card .owl-svg-holder{height:150px;margin:2px auto 10px;display:flex;align-items:flex-end;justify-content:center;animation:gentle-bob 3.2s ease-in-out infinite;}
-  .owl-card .owl-svg-holder img{height:100%;width:auto;display:block;}
+  .owl-card .owl-svg-holder img{width:auto;display:block;}
+  .owl-card .owl-svg-holder img.s0{height:72px;}
+  .owl-card .owl-svg-holder img.s1{height:80px;}
+  .owl-card .owl-svg-holder img.s2{height:92px;}
+  .owl-card .owl-svg-holder img.s3{height:106px;}
+  .owl-card .owl-svg-holder img.s4{height:120px;}
+  .owl-card .owl-svg-holder img.s5{height:136px;}
+  .owl-card .owl-svg-holder img.s6{height:150px;}
   @keyframes gentle-bob{
     0%,100%{transform:translateY(0);}
     50%{transform:translateY(-5px);}
@@ -116,7 +123,7 @@
   .task-recap b{color:var(--ct-text);}
 
   .owl-shelf{margin-top:14px;font-size:12.5px;color:var(--ct-text-mid);}
-  .owl-shelf img{height:30px;width:auto;display:inline-block;vertical-align:middle;margin:6px 1px 0;}
+  .owl-shelf img.owl-mini{height:30px !important;width:auto;display:inline-block;vertical-align:middle;margin:6px 1px 0;}
   .completed-log{
     font-size:13.5px;color:var(--ct-text-mid);background:var(--ct-grey-bg);
     border-radius:12px;padding:10px 14px;margin-top:22px;
@@ -864,11 +871,12 @@
   }
 
   // ---------- owl rendering ----------
-  // Seven flat illustrations cut from one Recraft sheet at the same scale (assets/owl-N.svg,
-  // split by assets/split_sheets.py), so every stage is visibly bigger than the last.
+  // Seven flat illustrations cut from one Recraft sheet (assets/owl-N.svg, split by
+  // assets/split_sheets.py), shown at growing heights (.owl-img.sN) so every stage is
+  // visibly bigger than the last.
   var OWL_IMGS = [1, 2, 3, 4, 5, 6, 7].map(function(n){ return 'assets/owl-' + n + '.svg'; });
   function owlImg(idx, cls){
-    return '<img class="' + cls + '" src="' + OWL_IMGS[idx] + '" alt="' + OWL_STAGES[idx] + '">';
+    return '<img class="' + cls + ' s' + idx + '" src="' + OWL_IMGS[idx] + '" alt="' + OWL_STAGES[idx] + '">';
   }
 
   // Owls fully grown today: the ones already swapped for a new egg, plus the current one if it

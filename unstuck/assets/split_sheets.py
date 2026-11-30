@@ -1,7 +1,7 @@
 """Split the two Recraft sheets in unstuck/assets/src into one SVG per item.
 
-owl-sequence.svg (7 stages in a row) -> owl-1.svg .. owl-7.svg, all at the SAME scale and
-bottom-aligned (so showing them at one height shows the owl growing).
+owl-sequence.svg (7 stages in a row) -> owl-1.svg .. owl-7.svg, each in its own tight box;
+the cards show them at growing heights (OWL_HEIGHTS in unstuck/index.html, .uo.sN in the GT owl).
 cause-icons.svg (2 columns x 3 rows) -> cause-<key>.svg, each a square box.
 Each output keeps the whole drawing and only changes the root viewBox (crops are cheap and
 exact). Rerun after regenerating a sheet: python unstuck/assets/split_sheets.py
@@ -88,11 +88,12 @@ def split_owls():
     for x0, x1 in rs:
         ys = [y for y in range(h) if any(m[y][x] for x in range(x0, x1 + 1))]
         items.append((x0, x1, min(ys), max(ys)))
-    bottom = max(i[3] for i in items); top = min(i[2] for i in items)
-    pad = int(w * 0.012); H = bottom - top + 2 * pad
+    # Each stage in its own tight box; the card gives each stage its own height (72 px for
+    # the egg up to 150 px for the full owl), so the owl still grows and the egg stays readable.
+    pad = int(w * 0.006)
     svg = (SRC / "owl-sequence.svg").read_text()
     for n, (x0, x1, y0, y1) in enumerate(items, 1):
-        write_crop(svg, vb, (x0 - pad, bottom + pad - H, x1 + pad, bottom + pad), scale,
+        write_crop(svg, vb, (x0 - pad, y0 - pad, x1 + pad, y1 + pad), scale,
                    HERE / f"owl-{n}.svg", f"Owl stage {n} of 7")
 
 CAUSES = ["anxiety", "motivation", "fatigue", "distraction", "uncertain", "unsure"]

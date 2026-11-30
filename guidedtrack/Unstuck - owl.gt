@@ -5,7 +5,7 @@
 -- owlsGrownToday, owlsDate and owlFullDate from the caller, and is the one place where a
 -- new day starts the "Owls grown today" count again (so every page shows today's count).
 -- The owl is a flat illustration in the Clearer Thinking style (Recraft, 2026-11-30): seven
--- SVGs cut from one sheet at the same scale, so each stage is visibly bigger than the last.
+-- SVGs cut from one sheet, shown at growing heights so each stage is visibly bigger.
 -- They are served by the team repo next to the page (programs.clearerthinking.org/unstuck/
 -- img/, source in the Growth Advisor repo under unstuck/assets/). GuidedTrack strips <img>
 -- and data: URLs, so each stage is a CSS background-image with an https URL.
@@ -53,15 +53,15 @@
 *html
 	<style>
 		.uo-card { text-align: center; background: #f9f1e3; border-radius: 18px; padding: 20px 18px 16px; margin: 0 0 20px 0; }
-		.uo { position: relative; height: 150px; margin: 4px auto 10px; }
-		.uo-img { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background-repeat: no-repeat; background-position: center bottom; background-size: auto 100%; }
-		.uo.s0 .uo-img { background-image: url(https://programs.clearerthinking.org/unstuck/img/owl-1.svg); }
-		.uo.s1 .uo-img { background-image: url(https://programs.clearerthinking.org/unstuck/img/owl-2.svg); }
-		.uo.s2 .uo-img { background-image: url(https://programs.clearerthinking.org/unstuck/img/owl-3.svg); }
-		.uo.s3 .uo-img { background-image: url(https://programs.clearerthinking.org/unstuck/img/owl-4.svg); }
-		.uo.s4 .uo-img { background-image: url(https://programs.clearerthinking.org/unstuck/img/owl-5.svg); }
-		.uo.s5 .uo-img { background-image: url(https://programs.clearerthinking.org/unstuck/img/owl-6.svg); }
-		.uo.s6 .uo-img { background-image: url(https://programs.clearerthinking.org/unstuck/img/owl-7.svg); }
+		.uo { display: flex; align-items: flex-end; justify-content: center; height: 150px; margin: 4px auto 10px; }
+		.uo-img { width: 100%; background-repeat: no-repeat; background-position: center bottom; background-size: contain; }
+		.uo.s0 .uo-img { height: 72px; background-image: url(https://programs.clearerthinking.org/unstuck/img/owl-1.svg); }
+		.uo.s1 .uo-img { height: 80px; background-image: url(https://programs.clearerthinking.org/unstuck/img/owl-2.svg); }
+		.uo.s2 .uo-img { height: 92px; background-image: url(https://programs.clearerthinking.org/unstuck/img/owl-3.svg); }
+		.uo.s3 .uo-img { height: 106px; background-image: url(https://programs.clearerthinking.org/unstuck/img/owl-4.svg); }
+		.uo.s4 .uo-img { height: 120px; background-image: url(https://programs.clearerthinking.org/unstuck/img/owl-5.svg); }
+		.uo.s5 .uo-img { height: 136px; background-image: url(https://programs.clearerthinking.org/unstuck/img/owl-6.svg); }
+		.uo.s6 .uo-img { height: 150px; background-image: url(https://programs.clearerthinking.org/unstuck/img/owl-7.svg); }
 		.uo-label { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #a6a6a6; }
 		.uo-cap { font-size: 14px; font-weight: 600; color: #233b47; margin: 4px 0 10px; }
 		.uo-msg { font-size: 14px; line-height: 1.5; color: #303030; background: #fff; border-radius: 12px; padding: 12px 14px; }
