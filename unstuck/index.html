@@ -171,6 +171,9 @@
   .cause-card-wide{grid-column:1 / -1;flex-direction:row;padding:16px 14px;}
   .cause-card-wide .cause-icon{width:36px;height:36px;}
   .unsure-list{display:flex;flex-direction:column;gap:10px;}
+  .cause-grid .cause-card-span{grid-column:1 / -1;}
+  .tip-list{margin:10px 0 0 0;padding-left:20px;color:var(--ct-text-mid);font-size:14.5px;line-height:1.5;}
+  .tip-list li{margin-bottom:6px;}
   .unsure-option{text-align:left;align-items:flex-start;flex-direction:column;gap:2px;}
   .unsure-option .unsure-desc{font-size:13.5px;color:var(--ct-text-mid);font-weight:400;line-height:1.4;}
 
@@ -278,6 +281,9 @@
         <h1 class="step-title">What's keeping you stuck right now?</h1>
         <div class="task-recap" id="causeTaskRecap" style="margin-bottom:16px;"></div>
         <div class="cause-grid" id="causeGrid"></div>
+        <div style="text-align:center;margin-top:14px;">
+          <button class="link-btn" id="notProcLink">Maybe this isn't procrastination</button>
+        </div>
         <div class="btn-row">
           <button class="link-btn" id="causeBack">← back</button>
           <span></span>
@@ -295,6 +301,34 @@
         <div class="btn-row">
           <button class="link-btn" id="unsureBack">← back</button>
           <span></span>
+        </div>
+      </div>
+
+      <!-- STEP: IS IT REALLY PROCRASTINATION? (Spencer's workshop, Nov 2026: step 0 and overload) -->
+      <div class="step" id="step-notproc">
+        <h1 class="step-title">Is it really procrastination?</h1>
+        <p class="step-help">Putting something off isn't always procrastination. It probably isn't if:</p>
+        <ul class="tip-list">
+          <li>You're waiting on information you need before you can start.</li>
+          <li>You're doing something more important instead.</li>
+          <li>You've decided it isn't worth doing. Then you can drop it.</li>
+          <li>You have more on your plate each week than you can realistically get done. That's overload, and trying harder won't fix it. Ask yourself: What should I say no to? What can I hand to someone else? What can I stop doing to make room?</li>
+        </ul>
+        <div class="btn-row">
+          <button class="link-btn" id="notProcNewTask">Start a different task</button>
+          <button class="btn btn-primary" id="notProcBack">Yes, it's procrastination →</button>
+        </div>
+      </div>
+
+      <!-- STEP: TECHNIQUE — DON'T KNOW WHERE TO START (plan the smallest step) -->
+      <div class="step" id="step-technique-uncertain">
+        <h1 class="step-title">Don't know where to start: a quick technique</h1>
+        <div class="task-recap" id="uncertainTaskRecap"></div>
+        <p class="step-help" style="margin-top:16px;">A foggy task gets clearer once the first step is concrete. Picture the very first physical action, like opening the file or writing one sentence.</p>
+        <p class="step-help">Still unsure? Ask someone who has done this kind of task, or tap Suggest with AI on the next screen and judge its ideas yourself.</p>
+        <div class="btn-row">
+          <button class="link-btn" id="uncertainBack">← back</button>
+          <button class="btn btn-primary" id="uncertainContinue">Okay, I'm ready →</button>
         </div>
       </div>
 
@@ -323,6 +357,7 @@
             <button type="button" class="chip" data-choice="unsure">Not sure</button>
           </div>
           <div class="ai-suggest-note" id="fearReflectionNote" style="display:none;"></div>
+          <p class="step-help" id="fearUnhookNote" style="display:none;margin-top:12px;">If the thought comes back, try saying to yourself: "I'm having the thought that..." It's a thought, not an order, and you can start anyway.</p>
           <div class="btn-row">
             <button class="link-btn" id="fearStage2Back">← back</button>
             <button class="btn btn-primary" id="fearStage2Continue" disabled>Okay, I'm ready →</button>
@@ -377,6 +412,13 @@
             <button type="button" class="chip" data-choice="no">Not really sure</button>
           </div>
           <div class="ai-suggest-note" id="motivationReflectionNote" style="display:none;"></div>
+          <div id="motivationTips" style="display:none;margin-top:12px;">
+            <p class="step-help" style="margin-bottom:0;">Two ways to make starting easier:</p>
+            <ul class="tip-list">
+              <li>Just 3 minutes: give yourself permission to stop after 3 minutes. Once you've started, you'll often keep going.</li>
+              <li>Temptation bundling: pair the task with something you enjoy, like a favorite drink or playlist.</li>
+            </ul>
+          </div>
           <div class="btn-row">
             <button class="link-btn" id="motivationStage2Back">← back</button>
             <button class="btn btn-primary" id="motivationStage2Continue" disabled>Okay, I'm ready →</button>
@@ -478,7 +520,7 @@
           </label>
           <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;">
             <input type="checkbox" id="distractionCheck4" style="margin-top:3px;width:18px;height:18px;flex:none;">
-            <span>If music helps you with this kind of task, put some on (many people focus best with no lyrics). If it doesn't, keep it quiet.</span>
+            <span>Pick a sound that helps you with this kind of task: music without lyrics, pink or white noise, or quiet. What works differs from person to person, so experiment.</span>
           </label>
           <label style="display:flex;align-items:flex-start;gap:10px;margin-top:12px;cursor:pointer;">
             <input type="checkbox" id="distractionCheck5" style="margin-top:3px;width:18px;height:18px;flex:none;">
@@ -554,8 +596,9 @@
           </div>
         </div>
         <p class="fine-print" id="timerTaskLine"></p>
-        <div class="btn-row" style="justify-content:center;margin-top:10px;">
+        <div class="btn-row" style="justify-content:center;margin-top:10px;gap:10px;flex-wrap:wrap;">
           <button class="restart-btn" id="finishedEarly">I've finished this task</button>
+          <button class="restart-btn" id="gotStuck">I got stuck</button>
         </div>
         <div class="btn-row" style="justify-content:center;margin-top:6px;">
           <button class="link-btn" id="timerSkip">Skip timer →</button>
@@ -572,7 +615,49 @@
           <button class="link-btn" id="cycleNewTask">Start a different task</button>
           <button class="btn btn-primary" id="cycleContinue">What's next? →</button>
         </div>
+        <div class="btn-row" style="justify-content:center;margin-top:8px;">
+          <button class="link-btn" id="cycleStop">I'm stopping for now</button>
+        </div>
       </div>
+
+      <!-- STEP: GOT STUCK (Spencer's workshop: getting unstuck; coaching after the 2nd time on a task) -->
+      <div class="step" id="step-stuck">
+        <h1 class="step-title">Getting unstuck</h1>
+        <p class="step-help">Try one of these:</p>
+        <ul class="tip-list">
+          <li>Explain it: describe what has you stuck below, as if to someone who knows nothing about the task. Many people find that explaining it is enough to get unstuck.</li>
+          <li>Brainstorm: list ideas for 3 minutes without judging them, then pick one.</li>
+          <li>Ask: talk to someone who has done this kind of task, or use Suggest with AI on the next screen.</li>
+        </ul>
+        <label for="stuckInput" style="font-size:14px;color:var(--ct-text-mid);display:block;margin:14px 0 8px;">What has you stuck? (optional)</label>
+        <textarea id="stuckInput" placeholder="e.g. I don't know which section to write first..."></textarea>
+        <div class="ai-suggest-note" id="stuckCoachNote" style="display:none;">Stuck on this kind of task again and again? A coach can help you work out why it keeps happening and build the skills to get past it. Clearer Thinking offers paid coaching: <a href="https://www.clearerthinking.org/coaching?utm_source=unstuck&amp;utm_medium=tool&amp;utm_campaign=unstuck_stuck" target="_blank" rel="noopener">see the coaching options</a></div>
+        <div class="btn-row">
+          <span></span>
+          <button class="btn btn-primary" id="stuckContinue">Pick my next step →</button>
+        </div>
+      </div>
+
+      <!-- STEP: STOPPING FOR NOW (Spencer's workshop: set yourself up for next time) -->
+      <div class="step" id="step-stopping">
+        <div id="stoppingAsk">
+          <h1 class="step-title">Before you go: what's the very next step on this task?</h1>
+          <p class="step-help">Write it down while it's fresh, so starting again is easy. It will be waiting here as your next step.</p>
+          <textarea id="nextNoteInput" placeholder="e.g. Write the intro paragraph of section 2..."></textarea>
+          <div class="btn-row">
+            <button class="link-btn" id="stoppingBack">← back</button>
+            <button class="btn btn-primary" id="stoppingSave" disabled>Save →</button>
+          </div>
+        </div>
+        <div id="stoppingSaved" style="display:none;">
+          <div class="task-recap"><b>Saved. Next time, start here:</b> <span id="nextNoteShown"></span></div>
+          <div class="btn-row">
+            <button class="link-btn" id="stoppingNewTask">Start a different task</button>
+            <button class="btn btn-primary" id="stoppingResume">Use that step now →</button>
+          </div>
+        </div>
+      </div>
+
 
     </div>
 
@@ -639,6 +724,11 @@
       transitionPhrase: "🎯 Losing focus isn't a failure. Let's clear the way so it's easier to stay with this."
     },
     {
+      key: 'uncertain',
+      label: "Don't know where to start",
+      icon: '<svg viewBox="0 0 64 64"><line x1="32" y1="8" x2="32" y2="58" stroke="#233b47" stroke-width="4" stroke-linecap="round"/><path d="M32 14 H49 L56 21 L49 28 H32 Z" fill="none" stroke="#233b47" stroke-width="4" stroke-linejoin="round"/><path d="M32 33 H15 L8 40 L15 47 H32 Z" fill="none" stroke="#0885f8" stroke-width="4" stroke-linejoin="round"/></svg>'
+    },
+    {
       key: 'unsure',
       label: "Not sure",
       icon: '<svg viewBox="0 0 64 64"><path d="M32 8 C20 8 12 20 12 32 C12 44 20 54 32 54 C44 54 52 44 52 32 C52 20 44 8 32 8 Z" fill="none" stroke="#233b47" stroke-width="4"/><path d="M26 24 a6 6 0 1 1 9 5 c-3 2 -3 4 -3 6" fill="none" stroke="#0885f8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="42" r="2.4" fill="#0885f8"/></svg>'
@@ -670,6 +760,7 @@
   var LS_TASK = 'unstuck_task';
   var LS_ACTION = 'unstuck_action';
   var LS_HISTORY = 'unstuck_history';
+  var LS_NEXT = 'unstuck_nextStep'; // "set yourself up for next time" note
 
   var state = {
     task: '',
@@ -713,7 +804,7 @@
   function currentStageIndex(){ return Math.min(totalCycles(), MAX_STAGE); }
 
   // ---------- steps ----------
-  var steps = ['cause','unsure','technique-fear','technique-motivation','technique-fatigue','technique-distraction','task','action','confirm','timer','cycledone'];
+  var steps = ['cause','unsure','notproc','technique-uncertain','stuck','stopping','technique-fear','technique-motivation','technique-fatigue','technique-distraction','task','action','confirm','timer','cycledone'];
   var OWL_VISIBLE_STEPS = ['action','confirm','timer','cycledone'];
   var layoutEl = document.querySelector('.layout');
   function showStep(name){
@@ -889,7 +980,7 @@
   CAUSES.forEach(function(c){
     var card = document.createElement('button');
     card.type = 'button';
-    card.className = 'cause-card' + (c.key === 'unsure' ? ' cause-card-wide' : '');
+    card.className = 'cause-card' + (c.key === 'unsure' ? ' cause-card-wide' : '') + (c.key === 'uncertain' ? ' cause-card-span' : '');
     card.innerHTML = '<span class="cause-icon">' + c.icon + '</span><span class="cause-label">' + c.label + '</span>';
     card.addEventListener('click', function(){
       goToTechniqueStep(c);
@@ -903,7 +994,8 @@
     { key: 'fear', label: 'Anxiety', desc: "Name the feeling, check whether it's a fact, then breathe." },
     { key: 'motivation', label: 'Low motivation', desc: 'Picture the task done and decide whether a little progress is worth it.' },
     { key: 'fatigue', label: 'Tiredness', desc: 'A quick stretch, jumping jacks or fast breathing.' },
-    { key: 'distraction', label: 'Difficulty focusing', desc: 'Clear away distractions before you start.' }
+    { key: 'distraction', label: 'Difficulty focusing', desc: 'Clear away distractions before you start.' },
+    { key: 'uncertain', label: "Don't know where to start", desc: 'Name the smallest first step, with AI ideas if you want.' }
   ];
   var unsureList = document.getElementById('unsureList');
   UNSURE_OPTIONS.forEach(function(o){
@@ -934,6 +1026,11 @@
     if (cause.key === 'fatigue'){
       resetFatigueFlow();
       showStep('technique-fatigue');
+      return;
+    }
+    if (cause.key === 'uncertain'){
+      document.getElementById('uncertainTaskRecap').innerHTML = '<b>Task:</b> ' + escapeHtml(state.task);
+      showStep('technique-uncertain');
       return;
     }
     if (cause.key === 'distraction'){
@@ -1336,6 +1433,7 @@
   actionContinue.addEventListener('click', function(){
     state.action = actionInput.value.trim();
     localStorage.setItem(LS_ACTION, state.action);
+    localStorage.removeItem(LS_NEXT); // the saved "next time, start here" step is used once
     showConfirm();
   });
 
@@ -1346,6 +1444,8 @@
   var confirmAvoidRow = document.getElementById('confirmAvoidRow');
   var confirmAvoidNote = document.getElementById('confirmAvoidNote');
 
+  // Spencer's workshop: "I only have 10 minutes, that's not enough" is a common excuse.
+  var TEN_MINUTES_NOTE = "Only have 10 minutes? That's enough for one tiny step.";
   function showConfirm(){
     var anxious = state.cause === 'fear';
     confirmTitle.textContent = anxious
@@ -1354,6 +1454,7 @@
     confirmHelp.textContent = anxious
       ? "Will you work on this task now? If yes, a 10-minute timer will start. Leave this tab open, go do it, and you'll hear a soft chime when time's up."
       : "A 10-minute timer will start. Leave this tab open, go do it, and you'll hear a soft chime when time's up.";
+    confirmHelp.textContent += " " + TEN_MINUTES_NOTE;
     confirmStartBtn.textContent = anxious ? "Yes, start the 10-minute timer →" : "Yes, let's go →";
     confirmAvoidRow.style.display = anxious ? 'flex' : 'none';
     confirmAvoidNote.style.display = 'none';
@@ -1375,8 +1476,9 @@
     document.getElementById('actionTitle').textContent = isFirstCycleForThisTask
       ? "What's one tiny step you could take right now that's on the path toward getting this done?"
       : "What's the next easy thing you can do in 10 minutes?";
-    actionInput.value = '';
-    actionContinue.disabled = true;
+    // A next step written down when stopping ("set yourself up for next time") comes back here.
+    actionInput.value = localStorage.getItem(LS_NEXT) || '';
+    actionContinue.disabled = !actionInput.value.trim();
     resetAiNotices();
     renderHistoryLog();
     showStep('action');
@@ -1454,15 +1556,60 @@
   document.getElementById('cycleContinue').addEventListener('click', function(){
     goToActionStep(false);
   });
-  document.getElementById('cycleNewTask').addEventListener('click', function(){
+  function startNewTask(){
     localStorage.removeItem(LS_TASK);
     localStorage.removeItem(LS_ACTION);
-    state.task = ''; state.action = ''; state.cause = null;
+    localStorage.removeItem(LS_NEXT);
+    state.task = ''; state.action = ''; state.cause = null; state.stuckCount = 0;
     clearHistory();
     taskInput.value = '';
     taskContinue.disabled = true;
     showStep('task');
+  }
+  document.getElementById('cycleNewTask').addEventListener('click', startNewTask);
+
+
+  // ---------- don't know where to start / is it procrastination? ----------
+  document.getElementById('uncertainBack').addEventListener('click', function(){ showStep('cause'); });
+  document.getElementById('uncertainContinue').addEventListener('click', function(){ goToActionStep(true); });
+  document.getElementById('notProcLink').addEventListener('click', function(){ showStep('notproc'); });
+  document.getElementById('notProcBack').addEventListener('click', function(){ showStep('cause'); });
+  document.getElementById('notProcNewTask').addEventListener('click', function(){ startNewTask(); });
+
+  // ---------- got stuck during a round (not credited; coaching note from the 2nd time on a task) ----------
+  var stuckInput = document.getElementById('stuckInput');
+  document.getElementById('gotStuck').addEventListener('click', function(){
+    if (state.tickHandle){ clearInterval(state.tickHandle); state.tickHandle = null; }
+    localStorage.removeItem(LS_ENDS_AT);
+    state.stuckCount = (state.stuckCount || 0) + 1;
+    stuckInput.value = '';
+    document.getElementById('stuckCoachNote').style.display = state.stuckCount >= 2 ? 'block' : 'none';
+    showStep('stuck');
   });
+  document.getElementById('stuckContinue').addEventListener('click', function(){
+    goToActionStep(state.history.length === 0);
+  });
+
+  // ---------- stopping for now: write down the next step ----------
+  var nextNoteInput = document.getElementById('nextNoteInput');
+  var stoppingSave = document.getElementById('stoppingSave');
+  nextNoteInput.addEventListener('input', function(){ stoppingSave.disabled = !nextNoteInput.value.trim(); });
+  document.getElementById('cycleStop').addEventListener('click', function(){
+    nextNoteInput.value = localStorage.getItem(LS_NEXT) || '';
+    stoppingSave.disabled = !nextNoteInput.value.trim();
+    document.getElementById('stoppingAsk').style.display = 'block';
+    document.getElementById('stoppingSaved').style.display = 'none';
+    showStep('stopping');
+  });
+  document.getElementById('stoppingBack').addEventListener('click', function(){ showStep('cycledone'); });
+  stoppingSave.addEventListener('click', function(){
+    localStorage.setItem(LS_NEXT, nextNoteInput.value.trim());
+    document.getElementById('nextNoteShown').textContent = nextNoteInput.value.trim();
+    document.getElementById('stoppingAsk').style.display = 'none';
+    document.getElementById('stoppingSaved').style.display = 'block';
+  });
+  document.getElementById('stoppingResume').addEventListener('click', function(){ goToActionStep(false); });
+  document.getElementById('stoppingNewTask').addEventListener('click', function(){ startNewTask(); });
 
   // ---------- restart everything ----------
   document.getElementById('restartAll').addEventListener('click', function(){

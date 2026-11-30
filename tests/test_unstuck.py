@@ -298,8 +298,10 @@ def test_encouragement_messages_match():
 def test_causes_match():
     causes = re.search(r"var CAUSES = \[(.*?)\n  \];", WEB, flags=re.S).group(1)
     web = [m[1] for m in re.findall(r"label:\s*(['\"])(.*?)\1", causes)]
-    assert gt_options(GT_MAIN, "*question: What's keeping you stuck right now?") == web
-    assert web == ["Anxiety", "Low motivation", "Tiredness", "Difficulty focusing", "Not sure"]
+    # GuidedTrack has no link under the cards, so "Maybe this isn't procrastination" is its last option.
+    assert gt_options(GT_MAIN, "*question: What's keeping you stuck right now?") == web + ["Maybe this isn't procrastination"]
+    assert web == ["Anxiety", "Low motivation", "Tiredness", "Difficulty focusing", "Don't know where to start", "Not sure"]
+    assert "Maybe this isn't procrastination" in WEB
 
 
 def test_anxiety_presets_match():
@@ -349,16 +351,17 @@ def test_tiredness_offers_three_timed_resets_to_pick_from():
         assert 'fatigueActivities.count("%s")' % choice in gt_block
 
 
-def test_not_sure_offers_the_four_techniques_in_both_versions():
+def test_not_sure_offers_every_technique_in_both_versions():
     """Spencer 26: 'Not sure' asks which technique would help most."""
     body = re.search(r"var UNSURE_OPTIONS = \[(.*?)\n  \];", WEB, flags=re.S).group(1)
-    web = re.findall(r"key: '(\w+)', label: '([^']*)', desc: (['\"])(.*?)\3", body)
-    expected = ["%s: %s%s" % (label, desc[0].lower(), desc[1:]) for _, label, _, desc in web]
+    web = re.findall(r"key: '(\w+)', label: (['\"])(.*?)\2, desc: (['\"])(.*?)\4", body)
+    web = [(k, None, label, desc) for k, _, label, _, desc in web]
+    expected = ["%s: %s%s" % (label, desc[0].lower(), desc[1:]) for _, _, label, desc in web]
     question = "*question: Which of these do you think would help most now?"
     options = gt_options(GT_MAIN, question)
-    assert options[:4] == expected
-    assert options[4] == "None of these, go straight to a tiny step."
-    assert [k for k, _, _, _ in web] == ["fear", "motivation", "fatigue", "distraction"]
+    assert options[:-1] == expected
+    assert options[-1] == "None of these, go straight to a tiny step."
+    assert [k for k, _, _, _ in web] == ["fear", "motivation", "fatigue", "distraction", "uncertain"]
     picker = section(GT_MAIN, question, "-- TECHNIQUE: ANXIETY OR FEAR")
     assert re.findall(r'>> cause = "(\w+)"', picker) == [k for k, _, _, _ in web]
 
@@ -436,13 +439,13 @@ def test_browser_task_comes_first_then_cause_then_technique(page):
     page.click("#actionBack")
     assert _step(page) == "step-cause"
 
-    page.click(".cause-card:nth-child(5)")  # Not sure opens the technique picker
+    page.click(".cause-card:nth-child(6)")  # Not sure opens the technique picker
     assert _step(page) == "step-unsure"
-    assert page.locator("#unsureList .unsure-option").count() == 4
+    assert page.locator("#unsureList .unsure-option").count() == 5
     page.click("#unsureList .unsure-option:nth-child(4)")  # Difficulty focusing
     assert _step(page) == "step-technique-distraction"
     page.click("#distractionBack")
-    page.click(".cause-card:nth-child(5)")
+    page.click(".cause-card:nth-child(6)")
     page.click("#unsureSkip")
     assert _step(page) == "step-action"
     assert page.errors == []
@@ -488,7 +491,7 @@ def test_browser_owl_grows_in_seven_distinct_stages_and_can_be_hatched_again(pag
     _open(page)
     page.fill("#taskInput", "Study for the exam")
     page.click("#taskContinue")
-    page.click(".cause-card:nth-child(5)")
+    page.click(".cause-card:nth-child(6)")
     page.click("#unsureSkip")
     drawings, feet = [], []
     for stage in range(7):
@@ -520,7 +523,7 @@ def test_browser_ai_suggestion_fills_the_step_and_failure_says_try_again(page):
     _open(page, '{"suggestion": "Open the doc and write three bullet points.", "tooBroad": false}')
     page.fill("#taskInput", "Write the report")
     page.click("#taskContinue")
-    page.click(".cause-card:nth-child(5)")
+    page.click(".cause-card:nth-child(6)")
     page.click("#unsureSkip")
     page.click("#aiSuggestBtn")
     page.wait_for_function("document.getElementById('actionInput').value.length > 0")
@@ -537,7 +540,7 @@ def test_browser_ai_suggestion_fills_the_step_and_failure_says_try_again(page):
         _open(page, '{"error": "AI suggestion failed (Gemini 503 UNAVAILABLE)"}', status)
         page.fill("#taskInput", "Write the report")
         page.click("#taskContinue")
-        page.click(".cause-card:nth-child(5)")
+        page.click(".cause-card:nth-child(6)")
         page.click("#unsureSkip")
         page.click("#aiSuggestBtn")
         page.wait_for_selector("#aiErrorNote", state="visible")
@@ -548,7 +551,7 @@ def test_browser_too_broad_note_does_not_send_people_to_the_back_button(page):
     _open(page, '{"suggestion": "Open your task list and pick the first item.", "tooBroad": true}')
     page.fill("#taskInput", "work")
     page.click("#taskContinue")
-    page.click(".cause-card:nth-child(5)")
+    page.click(".cause-card:nth-child(6)")
     page.click("#unsureSkip")
     page.click("#aiSuggestBtn")
     page.wait_for_selector("#tooBroadNotice", state="visible")
@@ -564,7 +567,7 @@ def test_browser_reload_resumes_at_the_technique_before_the_first_round(page):
     page.reload()
     assert _step(page) == "step-cause"
     assert "Call the landlord" in page.inner_text("#causeTaskRecap")
-    page.click(".cause-card:nth-child(5)")
+    page.click(".cause-card:nth-child(6)")
     page.click("#unsureSkip")
     page.fill("#actionInput", "Find the number")
     page.click("#actionContinue")
@@ -600,9 +603,127 @@ def test_browser_an_owl_grown_yesterday_does_not_count_today(page):
     page.reload()
     page.fill("#taskInput", "Write the report")
     page.click("#taskContinue")
-    page.click(".cause-card:nth-child(5)")
+    page.click(".cause-card:nth-child(6)")
     page.click("#unsureSkip")
     assert page.is_visible("#hatchNewOwl")
     assert page.is_hidden("#owlShelf")
     page.click("#hatchNewOwl")
     assert page.is_hidden("#owlShelf"), "hatching yesterday's owl does not add to today's count"
+
+
+# ---------- Spencer's procrastination workshop (2026-11-24), applied 2026-11-30 ----------
+COACH_LINK = "https://www.clearerthinking.org/coaching?utm_source=unstuck&amp;utm_medium=tool&amp;utm_campaign=unstuck_stuck"
+SHARED_LINES = [
+    # don't know where to start (uncertainty)
+    "A foggy task gets clearer once the first step is concrete. Picture the very first physical action, like opening the file or writing one sentence.",
+    "Still unsure? Ask someone who has done this kind of task, or tap Suggest with AI on the next screen and judge its ideas yourself.",
+    # low motivation (unpleasantness)
+    "Just 3 minutes: give yourself permission to stop after 3 minutes. Once you've started, you'll often keep going.",
+    "Temptation bundling: pair the task with something you enjoy, like a favorite drink or playlist.",
+    # anxiety (unhook)
+    'If the thought comes back, try saying to yourself: "I\'m having the thought that..." It\'s a thought, not an order, and you can start anyway.',
+    # ten minutes is enough
+    "Only have 10 minutes? That's enough for one tiny step.",
+    # got stuck
+    "Explain it: describe what has you stuck below, as if to someone who knows nothing about the task. Many people find that explaining it is enough to get unstuck.",
+    "Brainstorm: list ideas for 3 minutes without judging them, then pick one.",
+    "Ask: talk to someone who has done this kind of task, or use Suggest with AI on the next screen.",
+    "Stuck on this kind of task again and again? A coach can help you work out why it keeps happening and build the skills to get past it. Clearer Thinking offers paid coaching:",
+    # stopping for now
+    "Before you go: what's the very next step on this task?",
+    "Write it down while it's fresh, so starting again is easy. It will be waiting here as your next step.",
+    # is it really procrastination?
+    "Putting something off isn't always procrastination. It probably isn't if:",
+    "You have more on your plate each week than you can realistically get done. That's overload, and trying harder won't fix it.",
+]
+
+
+@pytest.mark.parametrize("line", SHARED_LINES)
+def test_workshop_lines_are_in_both_versions(line):
+    assert line in WEB, line
+    assert line in GT_MAIN, line
+
+
+def test_coaching_note_only_from_the_second_stuck_and_tagged():
+    assert WEB.count(COACH_LINK) == 1 and GT_MAIN.count(COACH_LINK) == 1
+    stuck = section(GT_MAIN, "*label: gotStuck", "*goto: askAction")
+    assert stuck.index("*if: stuckCount > 1") < stuck.index(COACH_LINK)
+    assert "state.stuckCount >= 2" in WEB
+
+
+def test_stuck_and_stopping_are_wired_in_guidedtrack():
+    timer_options = gt_options(GT_MAIN, "*question: Go do it.")
+    assert "I got stuck" in timer_options
+    stuck_branch = section(GT_MAIN, "\tI got stuck", "\tPick a different step")
+    assert ">> roundPending = 0" in stuck_branch and "*goto: gotStuck" in stuck_branch
+    assert GT_MAIN.count("*goto: stopping") == 2  # both round-done menus
+    assert ">> stuckCount = 0" in section(GT_MAIN, "*save: taskName", "*label: pickCause")
+    assert ">> nextNote = \"\"" in section(GT_MAIN, "*save: taskName", "*label: pickCause")
+
+
+def test_browser_dont_know_where_to_start_and_not_procrastination(page):
+    _open(page)
+    page.fill("#taskInput", "Plan the offsite")
+    page.click("#taskContinue")
+    page.click(".cause-card:nth-child(5)")  # Don't know where to start
+    assert _step(page) == "step-technique-uncertain"
+    page.click("#uncertainContinue")
+    assert _step(page) == "step-action" and page.is_visible("#aiSuggestBtn")
+    page.click("#actionBack")
+    page.click("#notProcLink")
+    assert _step(page) == "step-notproc"
+    page.click("#notProcBack")
+    assert _step(page) == "step-cause"
+    page.click("#notProcLink")
+    page.click("#notProcNewTask")
+    assert _step(page) == "step-task"
+    assert page.errors == []
+
+
+def test_browser_got_stuck_shows_coaching_the_second_time(page):
+    _open(page)
+    page.fill("#taskInput", "Write the grant report")
+    page.click("#taskContinue")
+    page.click(".cause-card:nth-child(6)")
+    page.click("#unsureSkip")
+    page.fill("#actionInput", "Draft the budget table")
+    page.click("#actionContinue")
+    page.click("#confirmStart")
+    page.click("#gotStuck")
+    assert _step(page) == "step-stuck"
+    assert page.is_hidden("#stuckCoachNote")
+    assert page.evaluate("localStorage.getItem('unstuck_totalCycles')") in (None, "0")  # not credited
+    page.click("#stuckContinue")
+    assert _step(page) == "step-action"
+    page.fill("#actionInput", "List the budget lines")
+    page.click("#actionContinue")
+    page.click("#confirmStart")
+    page.click("#gotStuck")
+    assert page.is_visible("#stuckCoachNote")
+    assert page.errors == []
+
+
+def test_browser_stopping_saves_the_next_step_for_once(page):
+    _open(page)
+    page.fill("#taskInput", "Clean the garage")
+    page.click("#taskContinue")
+    page.click(".cause-card:nth-child(6)")
+    page.click("#unsureSkip")
+    page.fill("#actionInput", "Clear one shelf")
+    page.click("#actionContinue")
+    page.click("#confirmStart")
+    page.click("#timerSkip")
+    page.click("#cycleStop")
+    assert _step(page) == "step-stopping"
+    page.fill("#nextNoteInput", "Sort the paint cans")
+    page.click("#stoppingSave")
+    assert "Sort the paint cans" in page.inner_text("#nextNoteShown")
+    page.reload()  # a return visit finds the note as the next step
+    assert _step(page) == "step-action"
+    assert page.input_value("#actionInput") == "Sort the paint cans"
+    page.click("#actionContinue")
+    page.click("#confirmStart")
+    page.click("#timerSkip")
+    page.click("#cycleContinue")
+    assert page.input_value("#actionInput") == ""  # used once
+    assert page.errors == []

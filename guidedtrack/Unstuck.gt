@@ -82,6 +82,10 @@
 	>> aiCallsDate = calendar::date
 *if: not actionDefault
 	>> actionDefault = ""
+*if: not stuckCount
+	>> stuckCount = 0
+*if: not nextNote
+	>> nextNote = ""
 *if: not aiClientId
 	>> idChars = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
 	>> idChars.shuffle
@@ -126,6 +130,8 @@
 >> roundOfTask = 0
 >> taskFinished = 0
 >> actionDefault = ""
+>> stuckCount = 0
+>> nextNote = ""
 
 ---------------------------------------------------------------------------------
 -- CAUSE
@@ -142,8 +148,12 @@
 		>> cause = "fatigue"
 	Difficulty focusing
 		>> cause = "distraction"
+	Don't know where to start
+		>> cause = "uncertain"
 	Not sure
 		>> cause = "unsure"
+	Maybe this isn't procrastination
+		>> cause = "notproc"
 
 -- Invisible marker: makes this page start with content (see the header, back arrow).
 *html
@@ -165,7 +175,39 @@
 			>> cause = "fatigue"
 		Difficulty focusing: clear away distractions before you start.
 			>> cause = "distraction"
+		Don't know where to start: name the smallest first step, with AI ideas if you want.
+			>> cause = "uncertain"
 		None of these, go straight to a tiny step.
+
+---------------------------------------------------------------------------------
+-- IS IT REALLY PROCRASTINATION? (Spencer's workshop, Nov 2026: step 0 and overload)
+---------------------------------------------------------------------------------
+*if: cause = "notproc"
+	*header: Is it really procrastination?
+	Putting something off isn't always procrastination. It probably isn't if:
+	*html
+		<ul>
+			<li>You're waiting on information you need before you can start.</li>
+			<li>You're doing something more important instead.</li>
+			<li>You've decided it isn't worth doing. Then you can drop it.</li>
+			<li>You have more on your plate each week than you can realistically get done. That's overload, and trying harder won't fix it. Ask yourself: What should I say no to? What can I hand to someone else? What can I stop doing to make room?</li>
+		</ul>
+
+	*question: Where does that leave this task?
+		Yes, it's procrastination
+			*goto: pickCause
+		Start a different task
+			*goto: newTask
+
+---------------------------------------------------------------------------------
+-- TECHNIQUE: DON'T KNOW WHERE TO START (plan the smallest step; the AI box follows)
+---------------------------------------------------------------------------------
+*if: cause = "uncertain"
+	*header: Don't know where to start: a quick technique
+	Task: {taskName}
+	A foggy task gets clearer once the first step is concrete. Picture the very first physical action, like opening the file or writing one sentence.
+	Still unsure? Ask someone who has done this kind of task, or tap Suggest with AI on the next screen and judge its ideas yourself.
+	*button: Okay, I'm ready
 
 ---------------------------------------------------------------------------------
 -- TECHNIQUE: ANXIETY OR FEAR
@@ -200,6 +242,7 @@
 
 	-- A question (not a *button) so it can take *back: no: the next page has a countdown.
 	*question: {fearReflection}
+		*tip: If the thought comes back, try saying to yourself: "I'm having the thought that..." It's a thought, not an order, and you can start anyway.
 		*back: no
 		Okay, I'm ready
 
@@ -240,6 +283,12 @@
 
 	*header: Low motivation: a quick technique
 	{motivationReflection}
+	Two ways to make starting easier:
+	*html
+		<ul>
+			<li>Just 3 minutes: give yourself permission to stop after 3 minutes. Once you've started, you'll often keep going.</li>
+			<li>Temptation bundling: pair the task with something you enjoy, like a favorite drink or playlist.</li>
+		</ul>
 	*button: Okay, I'm ready
 
 ---------------------------------------------------------------------------------
@@ -334,7 +383,7 @@
 		Put your phone in another room.
 		Close extra tabs and silence notifications.
 		Let people know you'll be heads-down for a few minutes.
-		If music helps you with this kind of task, put some on (many people focus best with no lyrics). If it doesn't, keep it quiet.
+		Pick a sound that helps you with this kind of task: music without lyrics, pink or white noise, or quiet. What works differs from person to person, so experiment.
 		Try temptation bundling: pair the task with a small treat you only allow yourself while working on it, like a favorite drink or snack.
 		*save: distractionPrep
 
@@ -435,6 +484,50 @@ Task: {taskName}
 *goto: askAction
 
 ---------------------------------------------------------------------------------
+-- GOT STUCK during a round (Spencer's workshop: getting unstuck). The round is not
+-- credited. From the 2nd time on one task, a note points to paid coaching.
+---------------------------------------------------------------------------------
+*label: gotStuck
+*header: Getting unstuck
+Try one of these:
+*html
+	<ul>
+		<li>Explain it: describe what has you stuck below, as if to someone who knows nothing about the task. Many people find that explaining it is enough to get unstuck.</li>
+		<li>Brainstorm: list ideas for 3 minutes without judging them, then pick one.</li>
+		<li>Ask: talk to someone who has done this kind of task, or use Suggest with AI on the next screen.</li>
+	</ul>
+*if: stuckCount > 1
+	*html
+		<p>Stuck on this kind of task again and again? A coach can help you work out why it keeps happening and build the skills to get past it. Clearer Thinking offers paid coaching: <a href="https://www.clearerthinking.org/coaching?utm_source=unstuck&amp;utm_medium=tool&amp;utm_campaign=unstuck_stuck" target="_blank" rel="noopener">see the coaching options</a></p>
+
+*question: What has you stuck?
+	*tip: Optional. Type it out as if to someone who knows nothing about the task.
+	*type: paragraph
+	*blank
+	*save: stuckNote
+
+*goto: askAction
+
+---------------------------------------------------------------------------------
+-- STOPPING FOR NOW (Spencer's workshop: set yourself up for next time). The note
+-- comes back as the pre-filled next step.
+---------------------------------------------------------------------------------
+*label: stopping
+*question: Before you go: what's the very next step on this task?
+	*tip: Write it down while it's fresh, so starting again is easy. It will be waiting here as your next step.
+	*type: paragraph
+	*default: nextNote
+	*save: nextNote
+
+*question: Saved. Next time, start here: {nextNote}
+	Use that step now
+		>> actionDefault = nextNote
+		>> nextNote = ""
+		*goto: askAction
+	Start a different task
+		*goto: newTask
+
+---------------------------------------------------------------------------------
 -- CONFIRM (the anxiety path gets a commitment framing)
 -- Every question here leads to the timer, so each has *back: no (see the header).
 ---------------------------------------------------------------------------------
@@ -450,7 +543,7 @@ Next 10 minutes: {action}
 
 *if: cause = "fear"
 	*question: You can start on the task even though it makes you anxious. Will you work on this task now?
-		*tip: If yes, a 10-minute timer will start. Leave this tab open, go do it, and come back when the time is up.
+		*tip: If yes, a 10-minute timer will start. Leave this tab open, go do it, and come back when the time is up. Only have 10 minutes? That's enough for one tiny step.
 		*back: no
 		Yes, start the 10-minute timer
 		No, I'm going to keep avoiding it
@@ -464,7 +557,7 @@ Next 10 minutes: {action}
 
 *if: not (cause = "fear")
 	*question: Ready to start?
-		*tip: A 10-minute timer will start. Leave this tab open, go do it, and come back when the time is up.
+		*tip: A 10-minute timer will start. Leave this tab open, go do it, and come back when the time is up. Only have 10 minutes? That's enough for one tiny step.
 		*back: no
 		Yes, let's go
 		Pick a different step
@@ -495,6 +588,10 @@ This round: {action}
 		>> taskFinished = 0
 	I've finished the whole task
 		>> taskFinished = 1
+	I got stuck
+		>> roundPending = 0
+		>> stuckCount = stuckCount + 1
+		*goto: gotStuck
 	Pick a different step
 		>> roundPending = 0
 		*goto: askAction
@@ -533,6 +630,8 @@ This round: {action}
 			*goto: askAction
 		Start a different task
 			*goto: newTask
+		I'm stopping for now
+			*goto: stopping
 
 *if: owlStage = 6
 	*question: What now?
@@ -540,6 +639,8 @@ This round: {action}
 			*goto: askAction
 		Start a different task
 			*goto: newTask
+		I'm stopping for now
+			*goto: stopping
 		🥚 Hatch a new owl
 			-- It counts as grown today only if it finished growing today.
 			>> todayDate = calendar::date
