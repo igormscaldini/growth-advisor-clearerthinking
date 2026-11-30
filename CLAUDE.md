@@ -385,6 +385,18 @@ discussion of goals, targets or priorities: hitting those goals is Igor's 2026 p
   `unstuckSuggest` (Settings -> Services, headers `X-Unstuck-Key` + `X-Proto-Token`, added server-side); `?fast=1` shortens every
   timer and the AI cap. Page `/unstuck/` = team repo PR #14 (noindex + out of the sitemap while in tester review). The web and GT
   versions share their copy: `tests/test_unstuck.py` keeps them in step, so change both. Test runs carry `fast = 1` / `src = qa`.
+  Design (2026-11-30, CT Visual Design Guidelines: Avenir/Inter, blue #0885f8, gold, orange, dark accent #233b47, cream #f9f1e3):
+  `unstuck/assets/` is the single source: the Recraft sheets in `src/` (owl growth sequence, six cause icons; 4 credits per vector
+  generation, 52 left on the free plan) are cut by `assets/split_sheets.py` into `owl-1..7.svg` + `cause-<key>.svg` (metadata and the
+  white canvas stripped, paths outside each box dropped); `assets/host/template.liquid` + `style.css` are the /unstuck/ page in the
+  team repo (a standalone template like the UPT's, restyling GuidedTrack's DOM; main.css there uses `!important` and id-heavy
+  selectors, so overrides carry `.ut-body` + `!important` and one more id). `unstuck/sync_host.sh` copies template, CSS and images
+  into the team repo's `src/data/programs/unstuck/`; commit and push there on the feature branch, never edit the copies. The GT
+  programs load the images from `https://programs.clearerthinking.org/unstuck/img/` (owl card = background-image per stage in
+  "Unstuck - owl"; the cause page's icon grid is a page-local `*html <style>` keyed by answer position), so DEPLOY ORDER is team
+  repo first, GT push second. Preview GT styling before a push by injecting the CSS into the live run (scratch script idea:
+  `add_style_tag` + swap `.uo` innerHTML). The team repo build needs many secrets locally; use the branch's Vercel preview URL
+  (`...-git-<branch>-sparkwave-team.vercel.app`, from the Vercel bot's PR comment) instead.
 - `reports/thoughtsaver_retention_cohorts_2026-11-11_src/`: Thought Saver (Samar's app, GA4 property 253193728) day-by-day sign-up cohorts
   (`fetch_data.py` -> `data/ga4_pull.json`, `analysis.py` -> `datapoints.json`, `build_report.py`). Igor's scope (2026-11-11): ONLY the 13
   events in Samar's sheet 13UFJobdGF4_Wex55sPZF4gOtohCGXE0_J_pVhh3mT1M, data from Oct 11, 2026, one cohort per day; report filtered to ad users
