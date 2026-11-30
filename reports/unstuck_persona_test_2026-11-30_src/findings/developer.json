@@ -1,0 +1,222 @@
+[
+ {
+  "id": "developer-1",
+  "type": "bug",
+  "severity": "medium",
+  "where": "Tiny-step screen, Suggest with AI -> I'll write my own",
+  "steps": "Reach the tiny-step screen, type a step in the box (e.g. 'run settle test 200x with -count to repro'), click 'Suggest with AI', then click 'I'll write my own'.",
+  "expected": "Back on the tiny-step screen with my own draft still in the box.",
+  "actual": "The box is empty: the draft I typed before asking the AI is gone.",
+  "persona_voice": "I typed the actual repro command, asked the AI out of curiosity, and it ate my text.",
+  "screenshot": null
+ },
+ {
+  "id": "developer-2",
+  "type": "suggestion",
+  "severity": "medium",
+  "where": "Suggest with AI result",
+  "steps": "Task 'Reproduce the flaky test in OrderService.settle() and add logging around the mutex', path Don't know where to start, Suggest with AI three times.",
+  "expected": "One tiny, concrete first action (e.g. 'run the test in a loop with -count=200 -race and save the output').",
+  "actual": "Suggestions bundle three actions each ('Open the test code..., insert logging before and after the mutex acquisition and release points, then rerun the test once') and two of three were near-identical rephrasings of the task itself. 'Insert logging in the test code' is also technically wrong: the mutex lives in the service, not the test. Rerunning once will not reproduce a flaky race.",
+  "persona_voice": "That's my task description reworded with 'then' between the parts, not a tiny step; and running a flaky test once proves nothing.",
+  "screenshot": "runs/developer/04_dev_ai1.png"
+ },
+ {
+  "id": "developer-3",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Tiny-step screen, Submit with empty box",
+  "steps": "On the tiny-step screen leave the box empty and press Submit.",
+  "expected": "Either the button is disabled (like Start on the task screen) or a short message says a step is needed.",
+  "actual": "The Submit button looks enabled, nothing happens and no message appears. The task screen handles the same case by greying out Start, so the two screens behave differently. Same on the Anxiety feeling screen: Next with no feeling picked and nothing typed does nothing and shows no message. (Whitespace-only task text also enables Start but is silently rejected.)",
+  "persona_voice": "Button looks live, click does nothing, no error. Is it broken or waiting on something?",
+  "screenshot": "runs/developer/07_dev_empty_step.png"
+ },
+ {
+  "id": "developer-4",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Tiny-step screen after the AI cap",
+  "steps": "Use 'Suggest with AI' three times in a run, then look at the tiny-step screen again; also reach 'Getting unstuck' after the cap.",
+  "expected": "Once the cap is hit, the button is hidden or marked as used up, and other screens stop pointing to it.",
+  "actual": "'Suggest with AI' stays on screen and only tells you it is used up after you click. 'Getting unstuck' and 'Don't know where to start' still say 'use Suggest with AI on the next screen'. The cap message 'Describe the step yourself, it works just as well.' is a comma splice and an unsupported claim.",
+  "persona_voice": "Don't advertise a button you've already disabled.",
+  "screenshot": "runs/developer/06_dev_ai_cap.png"
+ },
+ {
+  "id": "developer-5",
+  "type": "confusion",
+  "severity": "medium",
+  "where": "Time's up -> I've finished the whole task -> What now?",
+  "steps": "Finish a round, choose 'I've finished the whole task'.",
+  "expected": "Options for a finished task: start a different task or stop.",
+  "actual": "The page says 'That task is done. Nice work!' and still offers 'What's next? Another 10 minutes on this task' first; clicking it opens a new round on the finished task with 'Completed so far'.",
+  "persona_voice": "You just told me it's done, why is 'another 10 minutes on this task' the top option?",
+  "screenshot": "runs/developer/23_dev_whole_task.png"
+ },
+ {
+  "id": "developer-6",
+  "type": "bug",
+  "severity": "low",
+  "where": "Difficulty focusing checklist (desktop hover)",
+  "steps": "Choose 'Difficulty focusing'; the mouse rests over one checklist row after the click.",
+  "expected": "Hover shows a light highlight only; a tick appears only when the box is checked.",
+  "actual": "The hovered row turns blue with a tick in its box, so it looks checked though input.checked is false. Easy to think you ticked something you did not (and on touch screens hover can stick after a tap).",
+  "persona_voice": "I hadn't touched it and it already shows a checkmark: is that state or styling?",
+  "screenshot": "runs/developer/21_dev_focus.png"
+ },
+ {
+  "id": "developer-7",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Getting unstuck -> 'What has you stuck?'",
+  "steps": "Choose 'I got stuck', type an explanation, Submit.",
+  "expected": "What I wrote is used somewhere: shown above the next step box or fed to Suggest with AI.",
+  "actual": "The text vanishes; the next screen is the generic tiny-step screen with no trace of it.",
+  "persona_voice": "You asked me to explain the blocker, then threw it away. Pipe it into the AI prompt at least.",
+  "screenshot": null
+ },
+ {
+  "id": "developer-8",
+  "type": "confusion",
+  "severity": "medium",
+  "where": "Low motivation tips vs the timer",
+  "steps": "Choose Low motivation, answer the slider and 'Yes, worth it' (or 'Not really sure'); read 'Just 3 minutes: give yourself permission to stop after 3 minutes.' Then start the timer.",
+  "expected": "If the tool tells me I may stop after 3 minutes, the timer screen offers a way to stop early.",
+  "actual": "The timer screen shows no options at all until the full 10 minutes are up ('A few options will appear below once the timer is over'), so the advice and the UI contradict each other.",
+  "persona_voice": "You told me I could quit at 3 minutes and then locked the UI for 10.",
+  "screenshot": "runs/developer/34_dev_lowmot_yes.png"
+ },
+ {
+  "id": "developer-9",
+  "type": "confusion",
+  "severity": "medium",
+  "where": "Anxiety path: 'No, I'm going to keep avoiding it'",
+  "steps": "Anxiety path, write a step, on 'Will you work on this task now?' choose 'No, I'm going to keep avoiding it'.",
+  "expected": "Since the copy says 'Avoiding it is a choice too, and you can come back any time', there is a way to stop or switch task.",
+  "actual": "The only two options are 'Start the 10-minute timer' and 'Pick a smaller step'. Someone who honestly said no has no exit except closing the tab.",
+  "persona_voice": "You accepted my 'no' and then offered me two flavours of 'yes'.",
+  "screenshot": "runs/developer/45_dev_avoid.png"
+ },
+ {
+  "id": "developer-10",
+  "type": "bug",
+  "severity": "low",
+  "where": "Back arrow on technique pages reached via 'Not sure'",
+  "steps": "Task -> 'Not sure' -> pick e.g. 'Don't know where to start: ...' (or 'Difficulty focusing: ...'). Press the back arrow once, then again.",
+  "expected": "First press returns to the 'Which of these do you think would help most now?' picker.",
+  "actual": "First press re-shows the same technique page (nothing visibly changes); the second press skips the picker and lands on 'What's keeping you stuck right now?'. Reached directly from that screen, one press works.",
+  "persona_voice": "Back button that needs a double click and then overshoots. Classic history-stack bug.",
+  "screenshot": null
+ },
+ {
+  "id": "developer-11",
+  "type": "bug",
+  "severity": "low",
+  "where": "After 'Hatch a new owl'",
+  "steps": "Finish 6 rounds, click '🥚 Hatch a new owl'. A back arrow appears; click it.",
+  "expected": "Either no back arrow, or it goes somewhere meaningful.",
+  "actual": "The page re-renders identically with the arrow gone; the arrow did nothing.",
+  "persona_voice": "Dead control.",
+  "screenshot": "runs/developer/37_dev_back_after_hatch.png"
+ },
+ {
+  "id": "developer-12",
+  "type": "confusion",
+  "severity": "low",
+  "where": "'I'm stopping for now' -> 'Saved...'",
+  "steps": "What now? -> I'm stopping for now -> write a next step -> Submit.",
+  "expected": "A clear ending (e.g. a done-for-today message) besides the two continue options.",
+  "actual": "The page offers only 'Use that step now' and 'Start a different task'; a person who said they are stopping gets no ending screen. It is also unclear whether 'It will be waiting here as your next step' survives a new visit or starting a different task.",
+  "persona_voice": "I said I'm stopping. Both buttons start something.",
+  "screenshot": "runs/developer/27_dev_saved.png"
+ },
+ {
+  "id": "developer-13",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Anxiety feeling screen",
+  "steps": "Choose Anxiety, click a preset feeling.",
+  "expected": "Like every other single-choice screen, clicking an answer moves on.",
+  "actual": "Clicking a preset only marks it; a separate Next button is needed. The 'Other (please specify)' box and the Next button are square-cornered while every other control is rounded. The next screen says 'You wrote: Fear of making a mistake' although I picked it, not wrote it.",
+  "persona_voice": "Inconsistent interaction model: sometimes a click submits, sometimes it doesn't.",
+  "screenshot": "runs/developer/39_dev_anx2.png"
+ },
+ {
+  "id": "developer-14",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Tiredness -> 'Are you feeling a little better...?'",
+  "steps": "Choose Tiredness, tick no resets, Next, tick no pick-me-ups, Next.",
+  "expected": "Skip the 'feeling better?' question when nothing was done, or phrase it differently.",
+  "actual": "It asks 'Are you feeling a little better and more ready to take this on?' right after I skipped everything.",
+  "persona_voice": "Better than what? I did nothing.",
+  "screenshot": "runs/developer/49_dev_tired_better.png"
+ },
+ {
+  "id": "developer-15",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "Owl after it is fully grown",
+  "steps": "Grow a full owl, keep finishing rounds without clicking 'Hatch a new owl'.",
+  "expected": "Rounds after the full owl count toward the next owl, or a new egg starts on its own.",
+  "actual": "Rounds finished while the owl is full do not count for anything until you click Hatch. The stage-5 ('Almost fully grown') and full owl drawings look almost identical, so the final reward barely registers.",
+  "persona_voice": "Progress counter that silently drops increments.",
+  "screenshot": "runs/developer/30_dev_round5.png"
+ },
+ {
+  "id": "developer-16",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "Copy tone across screens",
+  "steps": "Use any path; read the owl-card messages and the post-round lines.",
+  "expected": "Terse, concrete guidance for people who just want a step and a timer.",
+  "actual": "Each screen carries a motivational line ('you're capable of doing this anyway. Take a deep breath and go for it', 'Great, that's exactly the kind of small win that builds momentum' after merely answering yes, 'one more round in the books' on the very first round, 'just like Odysseus did'). For a technical user this reads as filler; the focus checklist also says 'Close extra tabs' while the tool needs its tab open.",
+  "persona_voice": "Less pep talk, more signal.",
+  "screenshot": null
+ },
+ {
+  "id": "developer-17",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Ready to start? / commit question",
+  "steps": "Write a tiny step and Submit.",
+  "expected": "Copy that matches the flow.",
+  "actual": "'Only have 10 minutes? That's enough for one tiny step.' is shown although the timer is always 10 minutes, so the sentence reads as a non sequitur.",
+  "persona_voice": "The timer is 10 minutes. Why ask if I only have 10 minutes?",
+  "screenshot": "runs/developer/08_dev_ready.png"
+ },
+ {
+  "id": "developer-18",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Back arrow on the if-then plan screen",
+  "steps": "After a finished round choose 'Next time I catch myself putting something off', then press the back arrow.",
+  "expected": "Back to 'When will you use Unstuck next?' so I can change my answer.",
+  "actual": "It goes to a bare 'What now?' page: the if-then plan and bookmark link disappear and the 'When will you use Unstuck next?' question cannot be answered again.",
+  "persona_voice": "Back should undo my last choice, not drop the screen I was reading.",
+  "screenshot": "runs/developer/08_m_ifthen.png"
+ },
+ {
+  "id": "developer-19",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "Phone width (390): tiny-step screen",
+  "steps": "At 390 px reach the tiny-step screen.",
+  "expected": "The step box near the top on a phone.",
+  "actual": "The owl card (about 380 px tall) plus the task text push the text box and 'Suggest with AI' below the first screen; you must scroll to do the one thing the page asks. Layout otherwise clean, no overflow.",
+  "persona_voice": "On my phone the input is below the fold behind a cartoon egg.",
+  "screenshot": "runs/developer/03_m_step.png"
+ },
+ {
+  "id": "developer-20",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "'I got stuck' twice -> coaching note",
+  "steps": "Pick 'I got stuck' twice on the same task.",
+  "expected": "A note that fits the kind of block.",
+  "actual": "The paid-coaching pitch appears regardless of what the task is; for a technical blocker (a race condition) a coach is not what helps, so it reads as an upsell. Link and UTM tags are correct and it opens www.clearerthinking.org/coaching in a new tab.",
+  "persona_voice": "A life coach isn't going to find my deadlock.",
+  "screenshot": "runs/developer/09_m_stuck2.png"
+ }
+]

@@ -1,0 +1,211 @@
+[
+ {
+  "id": "thesis-1",
+  "type": "confusion",
+  "severity": "medium",
+  "where": "Anxiety path: fact/interpretation answer 'It's a fact' -> response, then the timer screen",
+  "steps": "Task -> Anxiety -> 'Fear of not being good enough' -> Next -> 'It's a fact' -> ... -> start the timer",
+  "expected": "Messages after the user said the fear is a fact stay consistent with that answer (and do not confirm a self-critical belief as fact)",
+  "actual": "After 'It's a fact' the tool says 'Then the worry makes sense. Some outcomes really can go badly.' A minute later the timer card says 'That voice telling you that you can't or shouldn't? It's just a thought, not a fact.' The two contradict each other, and for 'Fear of not being good enough' the first one reads as agreeing that I am not good enough",
+  "persona_voice": "So which is it: you just told me my fear of not being good enough 'makes sense', and now it's 'just a thought, not a fact'?",
+  "screenshot": null
+ },
+ {
+  "id": "thesis-2",
+  "type": "bug",
+  "severity": "medium",
+  "where": "Timer (K7)",
+  "steps": "Start the 10-minute timer, wait a few seconds, reload the page",
+  "expected": "The countdown continues from where it was (or the page says the timer restarted)",
+  "actual": "The timer restarts from the full duration (fast mode: 00:20 again, shown 00:17 three seconds after reload); time already worked is silently lost. The encouragement line also changes. With the real 10-minute timer a reload at minute 9 would add another 10 minutes",
+  "persona_voice": "I refreshed by accident and it quietly gave me another full ten minutes; now I don't trust the timer.",
+  "screenshot": null
+ },
+ {
+  "id": "thesis-3",
+  "type": "bug",
+  "severity": "medium",
+  "where": "'Time's up. How did it go?' page, back arrow",
+  "steps": "Let the timer run out -> on 'Time's up. How did it go?' press the back arrow",
+  "expected": "No back arrow here, or back goes to something meaningful",
+  "actual": "The back arrow is shown and pressing it starts a brand-new full timer for the same round (00:19 counting down) with no explanation",
+  "persona_voice": "I just wanted to re-read my step, and suddenly I'm in another ten-minute countdown.",
+  "screenshot": null
+ },
+ {
+  "id": "thesis-4",
+  "type": "confusion",
+  "severity": "medium",
+  "where": "'What now?' after 'I've finished the whole task'",
+  "steps": "Any task -> round -> timer runs out -> 'I've finished the whole task'",
+  "expected": "Options that fit a finished task (start a different task, stop), no 'Another 10 minutes on this task'",
+  "actual": "Page says '🎉 That task is done. Nice work!' but still offers 'What's next? Another 10 minutes on this task' and 'I'm stopping for now' (which then asks for 'the very next step on this task'). Clicking 'Another 10 minutes on this task' really reopens the finished task with 'What's the next easy thing you can do in 10 minutes?'",
+  "persona_voice": "I just told you it's done; why are you asking me for the next step on it?",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/thesis/17_whole_task_done.png"
+ },
+ {
+  "id": "thesis-5",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Owl caption before and after the first round",
+  "steps": "New run -> any path to the tiny-step screen (caption 'Finish one round and see what hatches 🐣') -> finish one round",
+  "expected": "After one finished round something hatches, as promised",
+  "actual": "After round 1 the caption is 'It's starting to crack. One more round to go.'; it hatches only after round 2",
+  "persona_voice": "You said finish one round and see what hatches; I finished one and got a crack and homework.",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/thesis/08_round1_done.png"
+ },
+ {
+  "id": "thesis-6",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Anxiety feeling question -> next screen",
+  "steps": "Anxiety -> click a preset like 'Fear of not being good enough' -> Next",
+  "expected": "'You picked:' or just the feeling",
+  "actual": "Next screen says 'You wrote: Fear of not being good enough' although I picked a preset and wrote nothing",
+  "persona_voice": "I didn't write anything, I clicked a button.",
+  "screenshot": null
+ },
+ {
+  "id": "thesis-7",
+  "type": "suggestion",
+  "severity": "medium",
+  "where": "Tiny-step screen, 'Suggest with AI' for a long academic task",
+  "steps": "Task = 352-character lit-review description -> Anxiety -> ... -> Suggest with AI (twice)",
+  "expected": "One genuinely tiny first step (e.g. 'Open the doc and write the heading and one sentence')",
+  "actual": "Suggestions were multi-part and not tiny: 'Start by opening a blank document and write a rough 3-4 sentence paragraph summarizing ... citing Portes and Castells (1989), then briefly note the critiques by Chen and WIEGO afterward as a first draft introduction.' and 'write a rough 200-word first draft paragraph summarizing ...'. It also says 'opening a blank document' when the user already has a thesis document",
+  "persona_voice": "A 200-word paragraph on Portes and Castells is exactly the thing I've been unable to do all day; that isn't tiny.",
+  "screenshot": null
+ },
+ {
+  "id": "thesis-8",
+  "type": "bug",
+  "severity": "low",
+  "where": "Tiny-step screen, empty submit (I2)",
+  "steps": "Tiny-step screen -> leave the box empty -> press Submit",
+  "expected": "Either the button is disabled (as on the task screen) or a short message says a step is needed",
+  "actual": "The Submit button is enabled, pressing it just re-shows the same page with no message. The task screen, by contrast, disables its Start button when empty",
+  "persona_voice": "I clicked Submit and nothing happened; did it break?",
+  "screenshot": null
+ },
+ {
+  "id": "thesis-9",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "Tiny-step screen after the AI cap",
+  "steps": "Use Suggest with AI 3 times -> OK on the cap message",
+  "expected": "The button is hidden or marked as used up",
+  "actual": "'✨ Suggest with AI' stays on every later tiny-step screen and only leads to the cap message again. The 'I got stuck' page also still says 'use Suggest with AI on the next screen' after the cap",
+  "persona_voice": "Why offer me a button that only tells me no?",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/thesis/05_ai_cap.png"
+ },
+ {
+  "id": "thesis-10",
+  "type": "bug",
+  "severity": "low",
+  "where": "Calendar links (Google + .ics)",
+  "steps": "Long task (352 chars) -> finish a round -> Tomorrow, at a time I pick -> Next -> Add to Google Calendar / .ics",
+  "expected": "A tidy event title, shortened with an ellipsis if needed",
+  "actual": "The title is cut mid-sentence at ~200 characters with a trailing space and no ellipsis: 'Unstuck: Write the 1,500-word ... by Chen and the WIEGO '. Date, time (Dec 1 4:56 PM local), 10-minute length and alarm are correct",
+  "persona_voice": "The calendar event ends with 'the WIEGO' and then nothing, which looks broken.",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/thesis/11_calendar.png"
+ },
+ {
+  "id": "thesis-11",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "'I got stuck' -> 'What has you stuck?'",
+  "steps": "Time's up -> I got stuck -> type an explanation -> Submit",
+  "expected": "What I typed is used somewhere (shown back, or fed to Suggest with AI)",
+  "actual": "The text disappears; the next screen is the generic tiny-step question with no reference to it",
+  "persona_voice": "I just explained exactly why I'm stuck and it went into a void.",
+  "screenshot": null
+ },
+ {
+  "id": "thesis-12",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Anxiety path commit question on later rounds",
+  "steps": "Anxiety task -> finish a round -> 'Another 10 minutes on this task' -> type step",
+  "expected": "Softer wording once the person has already worked",
+  "actual": "Same choice every round: 'No, I'm going to keep avoiding it', even right after a finished round",
+  "persona_voice": "I've already done two rounds, and the only alternative you give me is 'keep avoiding it'?",
+  "screenshot": null
+ },
+ {
+  "id": "thesis-13",
+  "type": "bug",
+  "severity": "medium",
+  "where": "Calendar links after 'Tomorrow, at a time I pick' (M2/M3)",
+  "steps": "New run -> task 'Read Portes & Castells #1 chapter' -> Don't know where to start -> finish a round -> Tomorrow, at a time I pick -> Next -> Add to Google Calendar, and the .ics link",
+  "expected": "Event title 'Unstuck: Read Portes & Castells #1 chapter'",
+  "actual": "The task is put into the link unencoded (…&task=Read%20Portes%20&%20Castells%20#1%20chapter), so '&' starts a new parameter and '#' starts a fragment. Google Calendar opens with 'Unstuck: Read Portes' and the .ics has SUMMARY:Unstuck: Read Portes. Any task with &, # or + loses its text. The task must be encodeURIComponent'ed",
+  "persona_voice": "My calendar now says 'Read Portes', which is half an author and none of the task.",
+  "screenshot": null
+ },
+ {
+  "id": "thesis-14",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "Low motivation: 'From 1 to 10, how good would that feel?' slider",
+  "steps": "Low motivation -> set the slider to 2 (0.2) -> Next -> 'Yes, worth it'",
+  "expected": "The rating changes something (e.g. a low rating gets a different nudge)",
+  "actual": "The answer is never used: a 2 and a 7 lead to the same screens; with 2/10 the reply is still 'Great, that's exactly the kind of small win that builds momentum'. The slider also has no 1 / 10 end labels and Next stays disabled until it is moved, so someone happy with the middle has to drag it anyway",
+  "persona_voice": "I rated it 2 and you said 'Great'; this felt like busywork.",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/thesis/15_slider.png"
+ },
+ {
+  "id": "thesis-15",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Answer options (cause picker, feeling presets): hover style",
+  "steps": "Desktop: press Start on the task screen and leave the mouse where it is; 390 px: tap Start",
+  "expected": "No option looks chosen until the person picks one",
+  "actual": "The option that ends up under the pointer is drawn with the same light-blue fill and border as a selected answer (e.g. 'Difficulty focusing' at 390 px, 'Fear of not being good enough' on desktop), so it looks pre-selected. On touch screens the sticky hover after a tap makes this likely",
+  "persona_voice": "Why is 'Difficulty focusing' already highlighted? I didn't choose that.",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/thesis/02_m_stuck.png"
+ },
+ {
+  "id": "thesis-16",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Anxiety feeling question: preset plus typed text",
+  "steps": "Anxiety -> click 'Anxious about the outcome' -> also type 'also my stomach is in knots' in Other -> Next",
+  "expected": "Both are kept, or the page makes clear one replaces the other",
+  "actual": "Only the typed text is kept ('You wrote: also my stomach is in knots'); the clicked preset is dropped silently",
+  "persona_voice": "I picked one and added a detail, and it threw away the main part.",
+  "screenshot": null
+ },
+ {
+  "id": "thesis-17",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "Owl after it is fully grown",
+  "steps": "Grow a full owl (6 finished rounds) -> do not press 'Hatch a new owl' -> Start a different task -> finish another round",
+  "expected": "The extra round counts toward the next owl (or a new egg starts automatically)",
+  "actual": "The owl stays 'Fully grown', 'Owls grown today' stays the same, and the round counts for nothing unless the person noticed the 'Hatch a new owl' button first",
+  "persona_voice": "I did another round and nothing moved; was that one wasted?",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/thesis/21_full_owl.png"
+ },
+ {
+  "id": "thesis-18",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Low motivation tips",
+  "steps": "Low motivation -> any answer -> tips screen",
+  "expected": "Tips consistent with the tool's timer",
+  "actual": "Tip says 'Just 3 minutes: give yourself permission to stop after 3 minutes', but the next screen starts a 10-minute timer with no 3-minute option",
+  "persona_voice": "So is it 3 minutes or 10?",
+  "screenshot": null
+ },
+ {
+  "id": "thesis-19",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "Tiny-step screen at 390 px",
+  "steps": "390 px width -> any path to the tiny-step question",
+  "expected": "The question and text box visible without scrolling",
+  "actual": "The owl card, encouragement and task take the first screen; the question starts around y=790 and the text box and Submit are below the fold of a 900 px phone viewport. With the 352-character task at 1200 px the box is also below the fold",
+  "persona_voice": "I had to scroll to find where to type, which is one more excuse to wander off.",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/thesis/05_m_tinystep.png"
+ }
+]

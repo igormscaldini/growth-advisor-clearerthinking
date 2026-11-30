@@ -1,0 +1,233 @@
+[
+ {
+  "id": "translator-1",
+  "type": "bug",
+  "severity": "medium",
+  "where": "Time's up -> 'I've finished the whole task' -> What now?",
+  "steps": "Any task, timer, 'Time's up' -> 'I've finished the whole task'.",
+  "expected": "Since the task is done, offer only 'Start a different task' / 'I'm stopping for now' (or ask whether there is more to do).",
+  "actual": "'🎉 That task is done' is followed by 'What's next? Another 10 minutes on this task' as the first option.",
+  "persona_voice": "I just told you I finished it, why are you offering me ten more minutes on it?",
+  "screenshot": null
+ },
+ {
+  "id": "translator-2",
+  "type": "bug",
+  "severity": "medium",
+  "where": "Finished whole task -> 'I'm stopping for now' -> next-step box",
+  "steps": "Finish the whole task, then 'I'm stopping for now'.",
+  "expected": "No next-step question for a finished task (or allow skipping).",
+  "actual": "Asks 'what's the very next step on this task?' for a task the user just marked finished, and the box cannot be left empty (Submit does nothing), so I had to type 'Nada, já terminei' to get out.",
+  "persona_voice": "There is no next step, the task is finished, but it won't let me leave without inventing one.",
+  "screenshot": null
+ },
+ {
+  "id": "translator-3",
+  "type": "confusion",
+  "severity": "medium",
+  "where": "Every required text box (task box, tiny-step box, 'Before you go' next-step box)",
+  "steps": "On the tiny-step screen (or the next-step box after 'I'm stopping for now') press Submit with the box empty.",
+  "expected": "A short message such as 'Please write a step first (or use Suggest with AI)'.",
+  "actual": "Nothing happens at all: no message, no shake, no highlight. It looks like the button is broken. By contrast the first screen disables its Start button when the box is empty (clear), so the two boxes behave differently.",
+  "persona_voice": "I clicked Submit twice and nothing moved, I thought the site had frozen.",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/translator/09_empty_step.png"
+ },
+ {
+  "id": "translator-4",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Round finished message",
+  "steps": "Finish any step: '🔔 Nice work! You did the hard part. That's one more round in the books.'",
+  "expected": "Plain wording, e.g. 'That's one more round done.'",
+  "actual": "'in the books' is an English idiom a non-native reader can misread literally (books? accounting books?). I do invoices, so 'books' made me think of bookkeeping.",
+  "persona_voice": "'In the books'? I thought for a second it was talking about my accounting books.",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/translator/05_round1_done.png"
+ },
+ {
+  "id": "translator-5",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "Calendar step (after 'Tomorrow, at a time I pick')",
+  "steps": "Pick 'Tomorrow, at a time I pick', accept a time.",
+  "expected": "Time picker and confirmation in the visitor's locale (24-hour clock and day-month order for Brazil), or at least an unambiguous format.",
+  "actual": "Picker is 12-hour with an AM/PM toggle and the confirmation reads 'December 1st, 2026, 4:53 PM' (US style, ordinal 'st'). It is readable, but in Brazil we use 16:53 and 01/12/2026; a 12-hour picker makes it easy to set 4 AM by mistake. The default time is the current minute (e.g. 4:53), not a round time. The .ics and Google links correctly use floating local time (DTSTART:20261201T165300, 10 minutes, SUMMARY 'Unstuck: <task>'), so the event itself is right.",
+  "persona_voice": "I always read times in 24 hours; with the AM/PM button I'm afraid I'll book 4 in the morning.",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/translator/07_timepicker2.png"
+ },
+ {
+  "id": "translator-6",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Calendar step heading",
+  "steps": "Pick 'Tomorrow, at a time I pick' and set a time.",
+  "expected": "Literal heading such as 'Add it to your calendar so you get a reminder tomorrow.'",
+  "actual": "'Put it in your calendar, so tomorrow it finds you.' is poetic; a non-native reader has to stop and decode who 'it' is and how it 'finds' me.",
+  "persona_voice": "'It finds you'? The calendar finds me? I understood after reading twice.",
+  "screenshot": null
+ },
+ {
+  "id": "translator-7",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Back arrow on 'Time's up. How did it go?'",
+  "steps": "Let the 10-minute timer run out, then press the back arrow on 'Time's up'.",
+  "expected": "Either no back arrow on this page, or it goes back to the step question.",
+  "actual": "The back arrow restarts the whole timer from 00:20 (full 10 minutes in real mode), with a new owl tip. Easy to hit by accident and lose 10 minutes of waiting.",
+  "persona_voice": "I pressed back to change my answer and the clock started again from the beginning.",
+  "screenshot": null
+ },
+ {
+  "id": "translator-8",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "Anxiety feeling screen",
+  "steps": "Anxiety -> pick a preset feeling (e.g. 'Fear of bad news') -> Next.",
+  "expected": "'You picked: Fear of bad news' when a preset was chosen.",
+  "actual": "The next screen says 'You wrote: Fear of bad news' even though I only clicked a ready-made option. Also the free-text 'Other (please specify)' box is square and unstyled under the rounded option cards.",
+  "persona_voice": "I didn't write anything, I clicked it, so 'you wrote' confused me for a second.",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/translator/02_anx_after_pick.png"
+ },
+ {
+  "id": "translator-9",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "Tiny-step screen after the AI cap",
+  "steps": "Use 'Suggest with AI' until 'You've used today's AI suggestions...' appears, press OK.",
+  "expected": "Hide or disable the 'Suggest with AI' button for the rest of the day, and drop 'or use Suggest with AI on the next screen' from the 'Getting unstuck' tips when the cap is reached.",
+  "actual": "The button stays visible and clickable, and the 'I got stuck' screen still tells me to use Suggest with AI, which only leads to the cap message again.",
+  "persona_voice": "It told me to use the AI and then the AI said I had used it all.",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/translator/10_ai_cap.png"
+ },
+ {
+  "id": "translator-10",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "'What has you stuck?' box",
+  "steps": "Second 'I got stuck' on the same task, type a reason, Submit.",
+  "expected": "What I typed is shown back or used (e.g. fed to Suggest with AI, or shown above the step box).",
+  "actual": "The text disappears; the next screen is the usual step question with no trace of it. Fine for the 'explain it' technique, but it feels like the answer went nowhere. ('What has you stuck?' is also an unusual construction for non-native readers; 'What is blocking you?' is clearer.)",
+  "persona_voice": "I explained my problem carefully and then it just vanished.",
+  "screenshot": null
+ },
+ {
+  "id": "translator-11",
+  "type": "bug",
+  "severity": "medium",
+  "where": "'What now?' screen after '🥚 Hatch a new owl' (Owls grown today counter)",
+  "steps": "Grow a full owl (6 finished rounds) -> '🥚 Hatch a new owl' (counter shows 1) -> 'Start a different task' -> press the back arrow on 'What are you procrastinating on?'. Repeat, or reload the page on that 'What now?' screen.",
+  "expected": "'Owls grown today' only goes up when an owl is actually fully grown.",
+  "actual": "Every back-arrow return to that 'What now?' page and every page reload there adds one: after growing 2 real owls the counter read 'Owls grown today: 6' (1 -> 2 via back, 3 after the second real owl, then 4, 5 via back, 6 via reload). The increment seems to re-run when GuidedTrack restarts that page.",
+  "persona_voice": "I grew two owls and it says six; now I don't trust the number at all.",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/translator/18_owl_counter_4.png"
+ },
+ {
+  "id": "translator-12",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Back arrow on technique pages reached from the 'Not sure' picker",
+  "steps": "'What's keeping you stuck?' -> 'Not sure' -> pick e.g. 'Don't know where to start: ...' (or Difficulty focusing / Low motivation) -> press the back arrow.",
+  "expected": "One press returns to the 'Not sure' picker.",
+  "actual": "The first press does nothing visible (same technique page stays), the second press jumps to 'What's keeping you stuck right now?', skipping the picker. From the slider page of Low motivation one press also skips the picker.",
+  "persona_voice": "I pressed back and nothing happened, so I pressed again and lost the list I wanted to see.",
+  "screenshot": null
+ },
+ {
+  "id": "translator-13",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Back arrow after a tiredness reset timer",
+  "steps": "Tiredness -> tick any reset -> let its timer run -> 'A few more quick pick-me-ups' page.",
+  "expected": "A consistent back arrow (or none on any page of this technique).",
+  "actual": "The pick-me-ups page has no back arrow after a reset (and none when nothing was ticked either), while the reset timer page itself showed one at least once and the 'Are you feeling a little better' page has one that leads back to a page with none. Navigation feels random.",
+  "persona_voice": "Sometimes there is a back arrow, sometimes not; I can't predict it.",
+  "screenshot": null
+ },
+ {
+  "id": "translator-14",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Tiredness: 'A few more quick pick-me-ups.'",
+  "steps": "Tiredness -> any choice -> Next.",
+  "expected": "Plain wording, e.g. 'A few more quick ways to get some energy.'",
+  "actual": "'pick-me-ups' is an informal idiom many non-native readers don't know (I first read it as 'things to pick up'). The items explain it, but the heading is the first thing read.",
+  "persona_voice": "Pick-me-ups? Pick up what? Ah, it means things to give energy.",
+  "screenshot": null
+ },
+ {
+  "id": "translator-15",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Difficulty focusing screen",
+  "steps": "'What's keeping you stuck?' -> 'Difficulty focusing'.",
+  "expected": "Plain wording and a one-line explanation of the reference.",
+  "actual": "'just like Odysseus did' assumes the reader knows the story of Odysseus tied to the mast (nothing explains it), and 'Let people know you'll be heads-down for a few minutes' uses the idiom 'heads-down' that a non-native reader can take literally (head on the desk? sleeping?).",
+  "persona_voice": "Odysseus did what exactly? And 'heads-down' made me picture someone sleeping on the table.",
+  "screenshot": null
+ },
+ {
+  "id": "translator-16",
+  "type": "confusion",
+  "severity": "low",
+  "where": "'Don't know where to start' screen",
+  "steps": "'What's keeping you stuck?' -> 'Don't know where to start' (on desktop).",
+  "expected": "Literal wording such as 'A vague task becomes clearer...', and 'click' on desktop.",
+  "actual": "'A foggy task gets clearer' is a metaphor that needs decoding in a second language ('vague' or 'unclear' is the same idea, plainer). 'tap Suggest with AI' on a desktop is odd. The screen also points to Suggest with AI even when today's AI suggestions are used up.",
+  "persona_voice": "Foggy task? I understood it eventually, but 'unclear' would have been instant.",
+  "screenshot": null
+ },
+ {
+  "id": "translator-17",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "Anxiety 'Not sure' answer and similar soft phrasing",
+  "steps": "Anxiety -> any feeling -> 'Is what you're fearing ... a fact?' -> 'Not sure'.",
+  "expected": "Literal wording.",
+  "actual": "'you can hold it lightly and still take one small step' and 'set it down' are figurative; for a non-native reader they are pretty but vague (hold what? set it down where?). Not wrong, just slower to parse.",
+  "persona_voice": "Hold it lightly... I think I get it, but I had to translate it in my head.",
+  "screenshot": null
+ },
+ {
+  "id": "translator-18",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "Suggest with AI on a short Portuguese task (positive note)",
+  "steps": "Type the task in Portuguese ('Traduzir o sample do cliente novo') and use 'Suggest with AI'.",
+  "expected": "AI answers in the language of the task.",
+  "actual": "Works well: the AI answered in natural Brazilian Portuguese ('Abra o documento com o sample do cliente e traduza o primeiro parágrafo inteiro...'), kept 'sample' as I wrote it, and later suggestions built on my completed steps. Only nit: the interface around it stays English, so a mixed-language page; maybe say once 'The AI replies in the language you write in'. Recorded as a positive note.",
+  "persona_voice": "I loved that it answered me in Portuguese without me asking.",
+  "screenshot": null
+ },
+ {
+  "id": "translator-19",
+  "type": "suggestion",
+  "severity": "medium",
+  "where": "Suggest with AI: size and language of the suggestion",
+  "steps": "Run at 390 px: task = a 408-character mostly-Portuguese description that ends in English ('...which is next Friday, and I keep opening the file and closing it again.') -> Difficulty focusing -> Suggest with AI. Also task 'Traduzir o sample' -> Suggest with AI.",
+  "expected": "A genuinely tiny 10-minute step, in the language the task is mostly written in.",
+  "actual": "For the long task the AI answered in English (the task is ~85% Portuguese) and proposed a multi-part step: 'Open the spreadsheet and focus on just one client or one month; copy all invoices for that client or month into a new sheet, then start converting the first 5-10 values from dollar and euro to real...'. For 'Traduzir o sample' it proposed translating 'os primeiros 3-4 parágrafos', more than 10 minutes for a professional sample. Short Portuguese tasks got Portuguese answers, so language choice seems to follow the last words typed.",
+  "persona_voice": "I asked for one tiny step and it gave me three jobs, and suddenly in English.",
+  "screenshot": null
+ },
+ {
+  "id": "translator-20",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Task screen: spaces only",
+  "steps": "Type only spaces in 'What are you procrastinating on?' and press Start.",
+  "expected": "Either the Start button stays disabled (as it is for an empty box) or a short message asks for the task.",
+  "actual": "The Start button turns active, but pressing it does nothing and shows no message.",
+  "persona_voice": "The button looked ready, I pressed it, and nothing happened.",
+  "screenshot": null
+ },
+ {
+  "id": "translator-21",
+  "type": "confusion",
+  "severity": "low",
+  "where": "If-then plan ('Next time I catch myself putting something off')",
+  "steps": "Finish a round -> 'Next time I catch myself putting something off'.",
+  "expected": "Plain verbs, e.g. 'Next time I notice I am avoiding a task' / 'If I notice I am delaying something, then I open Unstuck and do one round.'",
+  "actual": "The option and the plan use the phrasal verbs 'catch myself' and 'putting something off'; common for natives, but a non-native reader can misread 'put off' (turn off? take off?) and 'catch myself'. The bookmark link itself is correct (https://programs.clearerthinking.org/unstuck/?src=bookmark).",
+  "persona_voice": "Putting something off, I know it now, but it is the kind of English I had to learn separately.",
+  "screenshot": null
+ }
+]

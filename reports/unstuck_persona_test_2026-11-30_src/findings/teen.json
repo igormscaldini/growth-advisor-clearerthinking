@@ -1,0 +1,178 @@
+[
+ {
+  "id": "teen-1",
+  "type": "bug",
+  "severity": "medium",
+  "where": "Calendar box after 'Tomorrow, at a time I pick' (390 px)",
+  "steps": "Width 390. Finish a round, pick 'Tomorrow, at a time I pick', accept the time. Look at the 'Put it in your calendar' box.",
+  "expected": "Both calendar buttons fit inside the beige box and the card.",
+  "actual": "The outlined 'Apple, Outlook or other calendars (.ics)' button runs past the beige box AND past the white card's right edge (to about x=405 on a 390 px screen), so its right side is clipped/off-screen on a phone. Measured: at 390 px the button spans x=47..405; at 360 px it spans 47..405 and the page scrollWidth is 413, so the whole page scrolls sideways (screenshot 02_w360_cal.png). Likely the button has a fixed/min width or white-space:nowrap.",
+  "persona_voice": "the apple button is literally hanging off the side of my screen lol",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/teen/22_cal.png"
+ },
+ {
+  "id": "teen-2",
+  "type": "bug",
+  "severity": "medium",
+  "where": "Timer page: reload",
+  "steps": "Start any timer (fast mode, 20 s). After a few seconds, reload the page.",
+  "expected": "The countdown continues from where it was (or the page says time already elapsed).",
+  "actual": "The countdown restarts from the full length (showed 00:18 right after a reload, twice in a row). With the real 10-minute timer, an accidental refresh (common on phones: pull-to-refresh, switching back from Instagram and the tab reloading) throws away the elapsed minutes.",
+  "persona_voice": "i switched back from insta and the timer started over?? not doing another 10 min",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/teen/16_timer.png"
+ },
+ {
+  "id": "teen-3",
+  "type": "bug",
+  "severity": "medium",
+  "where": "Time's up page: back arrow",
+  "steps": "Let the timer run out. On 'Time's up. How did it go?' tap the back arrow (top left).",
+  "expected": "Either no back arrow here, or it goes back without re-running the timer.",
+  "actual": "The back arrow is shown and tapping it restarts the whole timer (00:18 counting down again); the options disappear until it runs out. On a real run that is another 10 minutes of waiting for a fat-finger tap.",
+  "persona_voice": "i tapped the arrow by accident and now i have to wait AGAIN",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/teen/17_timesup.png"
+ },
+ {
+  "id": "teen-4",
+  "type": "confusion",
+  "severity": "medium",
+  "where": "'What now?' after 'I've finished the whole task'",
+  "steps": "Run a round, at Time's up pick 'I've finished the whole task'. Then pick 'I'm stopping for now'.",
+  "expected": "After the whole task is done, the menu offers a new task or stopping, and stopping does not ask for a next step on the finished task.",
+  "actual": "The page says '🎉 That task is done' but still offers 'What's next? Another 10 minutes on this task', and 'I'm stopping for now' asks 'what's the very next step on this task?' for the task just declared done.",
+  "persona_voice": "bro i literally just said im done with it, why is it asking my next step",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/teen/32_whole.png"
+ },
+ {
+  "id": "teen-5",
+  "type": "confusion",
+  "severity": "medium",
+  "where": "Difficulty focusing checklist",
+  "steps": "Pick 'Difficulty focusing'. Read the first item.",
+  "expected": "Advice that fits someone using the tool on a phone.",
+  "actual": "First item is 'Put your phone in another room.' while the tool itself tells you to 'Leave this tab open' and come back when the timer ends. On a phone (where a teen is using it) this is contradictory: if the phone goes away, so does the timer and the owl.",
+  "persona_voice": "wait if i put my phone away how do i see the timer",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/teen/42_focus.png"
+ },
+ {
+  "id": "teen-6",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Owl caption on first screen",
+  "steps": "Start, pick any cause, reach the tiny-step screen: caption says 'Finish one round and see what hatches 🐣'. Finish one round.",
+  "expected": "One round hatches the egg, as promised.",
+  "actual": "After one round the caption says 'It's starting to crack. One more round to go.' It only hatches after round 2, so the first promise feels broken.",
+  "persona_voice": "it said one round and it'll hatch. it didnt hatch",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/teen/20_after_round1.png"
+ },
+ {
+  "id": "teen-7",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Tiny-step screen: empty submit",
+  "steps": "On 'What's one tiny step...' leave the box empty and press Submit.",
+  "expected": "Either a greyed-out button (like Start on the first screen) or a short 'type a step first' message.",
+  "actual": "The Submit button looks fully active (bright blue) but nothing happens and no message appears. The first screen greys its button out instead, so behaviour is inconsistent.",
+  "persona_voice": "i pressed submit and nothing happened, is it broken?",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/teen/13_empty_step.png"
+ },
+ {
+  "id": "teen-8",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Anxiety: after picking a preset feeling",
+  "steps": "Anxiety, tap 'Fear of failing', press Next.",
+  "expected": "Wording that fits a tapped choice ('You picked: ...').",
+  "actual": "Next page says 'You wrote: Fear of failing' though nothing was written.",
+  "persona_voice": "i didnt write anything i just tapped it",
+  "screenshot": null
+ },
+ {
+  "id": "teen-9",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Anxiety feelings: two-tap selection",
+  "steps": "Anxiety screen: tap 'Fear of failing'.",
+  "expected": "Tapping an answer moves on, like on every other choice screen.",
+  "actual": "Tapping only ticks it; you must also find and press 'Next' under the 'Other (please specify)' box. Every other choice screen advances on tap, so a fast tapper sits waiting. The Other box and Next button are also square-cornered while everything else is rounded.",
+  "persona_voice": "tapped it and nothing happened, oh theres a next button down there",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/teen/05_anx2.png"
+ },
+ {
+  "id": "teen-10",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Got stuck: 'What has you stuck?' answer goes nowhere",
+  "steps": "Time's up, 'I got stuck', type a reason, Submit.",
+  "expected": "Something reflects what was typed (or the AI suggestion uses it).",
+  "actual": "The next screen is the plain tiny-step screen; the typed text is never shown or used, so typing it felt pointless. The same screen also says 'use Suggest with AI on the next screen' even when the AI cap is already used up.",
+  "persona_voice": "why did i type all that if it just ignores it",
+  "screenshot": null
+ },
+ {
+  "id": "teen-11",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "'No, I'm going to keep avoiding it' follow-up",
+  "steps": "Anxiety commit question, pick 'No, I'm going to keep avoiding it'.",
+  "expected": "An honest way out (e.g. 'Stop for now') next to the two options.",
+  "actual": "Both options ('Start the 10-minute timer', 'Pick a smaller step') keep you in; the only exit is closing the tab. Same for the 'Saved.' screen after 'I'm stopping for now' (only 'Use that step now' and 'Start a different task').",
+  "persona_voice": "i said no and it still only lets me say yes basically",
+  "screenshot": null
+ },
+ {
+  "id": "teen-12",
+  "type": "confusion",
+  "severity": "low",
+  "where": "Low motivation tips",
+  "steps": "Low motivation, 'Not really sure'.",
+  "expected": "Tip consistent with the 10-minute timer that follows.",
+  "actual": "Tip says 'give yourself permission to stop after 3 minutes', then the next screen starts a 10-minute timer with no 3-minute option.",
+  "persona_voice": "so is it 3 minutes or 10",
+  "screenshot": null
+ },
+ {
+  "id": "teen-13",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "Paid coaching note shown to a student",
+  "steps": "Get stuck twice on the same task.",
+  "expected": "n/a",
+  "actual": "The coaching note ('Clearer Thinking offers paid coaching') is shown regardless of who the user is; for a 16-year-old revising for a test it is irrelevant. Link works: https://www.clearerthinking.org/coaching?utm_source=unstuck&utm_medium=tool&utm_campaign=unstuck_stuck.",
+  "persona_voice": "paid coaching?? im 16, skip",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/teen/19_stuck2.png"
+ },
+ {
+  "id": "teen-14",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "Tiny-step screen on a phone",
+  "steps": "Width 390: reach the tiny-step screen.",
+  "expected": "The question and box are the first thing you see.",
+  "actual": "The owl card (egg, caption, tip, dots) takes the first ~420 px of the card; the actual question starts about 740 px down, so on a phone with browser bars the text box is at or below the fold. A skimming teen sees an egg and a pep talk, not what to do.",
+  "persona_voice": "where do i type? oh you have to scroll",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/teen/09_commit.png"
+ },
+ {
+  "id": "teen-15",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "AI suggestion length",
+  "steps": "Tiny-step screen, 'Suggest with AI' for 'chem revision'.",
+  "expected": "One very short step.",
+  "actual": "The suggestion was a 30-word sentence with two actions ('Open your chemistry notes ... skim the first two pages, jotting down any formulas or key terms...'). It pre-fills fine, but it is not 'tiny' for a skimmer.",
+  "persona_voice": "thats like 3 steps not 1 tiny step",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/teen/10_ai1.png"
+ },
+ {
+  "id": "teen-16",
+  "type": "suggestion",
+  "severity": "low",
+  "where": "Answer lists right after a tap (390 and 360 px)",
+  "steps": "Tap an answer; look at the next screen.",
+  "expected": "No option looks pre-selected on a fresh screen.",
+  "actual": "The option sitting under the spot you just tapped shows the light-blue hover/selected style on the next screen (e.g. 'Difficulty focusing' after pressing Start, 'No, I'm going to keep avoiding it' on the commit screen, 'I'm stopping for now' on the calendar screen). Seen in headless Chrome with a mouse pointer; touch browsers keep :hover sticky after a tap the same way, so on a phone it can look like an answer is already chosen. Wrap hover styles in @media (hover: hover).",
+  "persona_voice": "why is 'keep avoiding it' already picked lol",
+  "screenshot": "/private/tmp/claude-501/-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking/dcac6e63-1321-4f6d-b3cd-9843a0908efe/scratchpad/personas/runs/teen/02_w360_commit.png"
+ }
+]
