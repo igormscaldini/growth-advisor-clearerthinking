@@ -383,8 +383,18 @@ discussion of goals, targets or priorities: hitting those goals is Igor's 2026 p
   GuidedTrack version (2026-11-10): `guidedtrack/Unstuck.gt` (GT 39188, key `qupjhe3`) calls the subprogram
   `guidedtrack/Unstuck - owl.gt` (GT 39187, owl card drawn in CSS). "Suggest with AI" goes through the GT service
   `unstuckSuggest` (Settings -> Services, headers `X-Unstuck-Key` + `X-Proto-Token`, added server-side); `?fast=1` shortens every
-  timer and the AI cap. Page `/unstuck/` = team repo PR #14 (noindex + out of the sitemap while in tester review). The web and GT
-  versions share their copy: `tests/test_unstuck.py` keeps them in step, so change both. Test runs carry `fast = 1` / `src = qa`.
+  timer and the AI cap. Page `/unstuck/` = team repo PR #14 (noindex + out of the sitemap while in tester review). IMPORTANT: since
+  2026-11-30 the GT program is the ONLY version (Igor): every change goes to `guidedtrack/Unstuck.gt` (+ the owl subprogram);
+  `unstuck/index.html` is retired history and `tests/test_unstuck.py` tests the GT source only. Test runs carry `fast = 1` / `src = qa`.
+  Plan-the-next-round (2026-11-30, implementation intention): once a day after a finished round the program asks when the person
+  will use Unstuck next; a picked time (`*type: calendar` + `*time: yes`, added to `calendar::date + 1.days`) becomes links to the
+  team repo endpoint `api/program-helpers/unstuck-calendar.mjs` (`to=google` 302 to a Google Calendar template, `to=ics` an .ics
+  file; it parses the text GuidedTrack prints for a datetime, "December 1st, 2026, 3:24 PM"; vitest unit test beside it, run with
+  `node node_modules/vitest/vitest.mjs run api/program-helpers/unstuck-calendar.test.mjs`). Links back carry `src=calendar` /
+  `src=bookmark`, so returns are countable in the run export (`src` is read from the URL). GT facts verified 2026-11-30 in a scratch
+  program (created with `POST /programs`, deleted with `DELETE /programs/{id}`, both basic auth): a datetime prints as "December 1st,
+  2026, 3:24 PM" in the visitor's local time, `"{d}".split(" ")` works on it, a date plus a time-only answer adds up, `.encode("URL")`
+  exists, and the calendar widget is bootstrap-datetimepicker with no text input (automate it by clicking Next for the default).
   Design (2026-11-30, CT Visual Design Guidelines: Avenir/Inter, blue #0885f8, gold, orange, dark accent #233b47, cream #f9f1e3):
   `unstuck/assets/` is the single source: the Recraft sheets in `src/` (owl growth sequence, six cause icons; 4 credits per vector
   generation, 52 left on the free plan) are cut by `assets/split_sheets.py` into `owl-1..7.svg` + `cause-<key>.svg` (metadata and the
