@@ -117,17 +117,11 @@
 	<style>
 		.program_container .unstuck-brand { font-size: 30px !important; font-weight: 700 !important; color: #233b47 !important; text-align: center; letter-spacing: -0.01em; margin: 8px 0 2px 0 !important; }
 		.program_container .unstuck-sub { font-size: 15px !important; color: #737373 !important; text-align: center; margin: 0 0 28px 0 !important; }
+		.program_container .main .answer_submit.textbox { font-size: 0 !important; }
+		.program_container .main .answer_submit.textbox::after { content: "Start"; font-size: 16px; }
 	</style>
 	<p class="unstuck-brand">Unstuck</p>
 	<p class="unstuck-sub">Research-backed techniques to help you overcome procrastination, 10 minutes at a time</p>
-
--- What is stored (Igor, 2026-11-30, before tester invites): GuidedTrack keeps the run; the AI
--- button sends the task text to OpenAI (unstuck/unstuck-suggest-api).
-*html
-	<style>
-		.program_container .ut-privacy { font-size: 13px !important; line-height: 1.45 !important; color: #737373 !important; background: #f5f5f5; border-radius: 10px; padding: 9px 12px; margin: 0 0 14px 0 !important; }
-	</style>
-	<p class="ut-privacy">What you type is saved with your answers so we can improve this prototype. If you use Suggest with AI, your task description is sent to OpenAI to write the suggestion.</p>
 
 *question: What are you procrastinating on?
 	*tip: Briefly explain the task. If you're not sure, something general is enough: a work task, a chore or errand, a hard conversation, something creative, studying, admin or paperwork.
@@ -164,8 +158,6 @@
 		.program_container .main ul.question_multiple_choice li.answer:nth-child(4)::before { background-image: url(https://programs.clearerthinking.org/unstuck/img/cause-distraction.svg); }
 		.program_container .main ul.question_multiple_choice li.answer:nth-child(5)::before { background-image: url(https://programs.clearerthinking.org/unstuck/img/cause-uncertain.svg); }
 		.program_container .main ul.question_multiple_choice li.answer:nth-child(6)::before { background-image: url(https://programs.clearerthinking.org/unstuck/img/cause-unsure.svg); }
-		.program_container .main ul.question_multiple_choice li.answer:nth-child(7) { grid-column: 1 / -1; flex-direction: row; padding: 12px; font-weight: 500; font-size: 14.5px; color: #737373; border-style: dashed; }
-		.program_container .main ul.question_multiple_choice li.answer:nth-child(7)::before { display: none; }
 		@media (max-width: 420px) { .program_container .main ul.question_multiple_choice { grid-template-columns: 1fr; } .program_container .main ul.question_multiple_choice li.answer { flex-direction: row; justify-content: flex-start; text-align: left; padding: 12px 14px; } .program_container .main ul.question_multiple_choice li.answer::before { width: 40px; height: 36px; } }
 	</style>
 
@@ -183,8 +175,6 @@
 		>> cause = "uncertain"
 	Not sure
 		>> cause = "unsure"
-	Maybe this isn't procrastination
-		>> cause = "notproc"
 
 -- Invisible marker: makes this page start with content (see the header, back arrow).
 *html
@@ -209,26 +199,6 @@
 		Don't know where to start: name the smallest first step, with AI ideas if you want.
 			>> cause = "uncertain"
 		None of these, go straight to a tiny step.
-
----------------------------------------------------------------------------------
--- IS IT REALLY PROCRASTINATION? (Spencer's workshop, Nov 2026: step 0 and overload)
----------------------------------------------------------------------------------
-*if: cause = "notproc"
-	*header: Is it really procrastination?
-	Putting something off isn't always procrastination. It probably isn't if:
-	*html
-		<ul>
-			<li>You're waiting on information you need before you can start.</li>
-			<li>You're doing something more important instead.</li>
-			<li>You've decided it isn't worth doing. Then you can drop it.</li>
-			<li>You have more on your plate each week than you can realistically get done. That's overload, and trying harder won't fix it. Ask yourself: What should I say no to? What can I hand to someone else? What can I stop doing to make room?</li>
-		</ul>
-
-	*question: Where does that leave this task?
-		Yes, it's procrastination
-			*goto: pickCause
-		Start a different task
-			*goto: newTask
 
 ---------------------------------------------------------------------------------
 -- TECHNIQUE: DON'T KNOW WHERE TO START (plan the smallest step; the AI box follows)
@@ -422,6 +392,17 @@
 -- ONE TINY STEP (asked once per round)
 ---------------------------------------------------------------------------------
 *label: askAction
+-- "Suggest with AI" sits under the text box: GuidedTrack puts anything written after a question
+-- on the next page, so the box and the question are flattened into one column and reordered.
+*html
+	<style>
+		.program_container .main { display: flex; flex-direction: column; }
+		.program_container .main > .question, .program_container .main form.answer_textbox { display: contents; }
+		.program_container .main .prompt, .program_container .main .tip, .program_container .main textarea { order: 1; }
+		.program_container .main .component.clickable { order: 2; align-self: flex-start; margin-top: 10px !important; }
+		.program_container .main .answer_submit { order: 3; align-self: flex-start; }
+	</style>
+
 >> actionQuestion = "What's one tiny step you could take right now that's on the path toward getting this done?"
 *if: roundOfTask > 0
 	>> actionQuestion = "What's the next easy thing you can do in 10 minutes?"
@@ -606,14 +587,31 @@ Next 10 minutes: {action}
 
 *html
 	<div class="ut-anchor"></div>
+	<style>
+		.program_container .main ul.answers { display: none !important; }
+	</style>
 
 *program: Unstuck - owl
 
 Working on: {taskName}
 This round: {action}
 
-*question: Go do it. Come back here when the timer ends.
+-- The one answer is hidden (style above): the page moves on by itself when the countdown ends.
+*question: Go do it. A few options will appear below once the timer is over.
 	*countdown: timerLength
+	*back: no
+	Continue
+
+-- Time is up: the chime, then the options. This page starts with content (the style block),
+-- and the countdown question above has *back: no, so it has no back arrow.
+*html
+	<style>
+		.program_container audio { display: none; }
+	</style>
+*audio: https://programs.clearerthinking.org/unstuck/chime.mp3
+	*start: yes
+
+*question: Time's up. How did it go?
 	*back: no
 	I've finished this step
 		>> taskFinished = 0
@@ -628,7 +626,8 @@ This round: {action}
 		*goto: askAction
 
 ---------------------------------------------------------------------------------
--- ROUND DONE: the owl grows one stage (once per round, see roundPending above)
+-- ROUND DONE: the owl grows one stage (once per round, see roundPending above). The chime
+-- now plays when the time is up, on the options page.
 ---------------------------------------------------------------------------------
 *if: roundPending = 1
 	>> roundPending = 0
@@ -638,8 +637,6 @@ This round: {action}
 		>> owlStage = owlStage + 1
 		*if: owlStage = 6
 			>> owlFullDate = calendar::date
-	*audio: https://programs.clearerthinking.org/unstuck/chime.mp3
-		*start: yes
 
 *label: roundDone
 
@@ -674,7 +671,9 @@ This round: {action}
 			>> planKind = "time"
 		Next time I catch myself putting something off
 			>> planKind = "cue"
-		Not now
+		Right now
+			>> planDate = planToday
+			*goto: askAction
 	>> planDate = planToday
 
 *if: planKind = "time"

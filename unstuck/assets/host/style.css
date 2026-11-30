@@ -21,7 +21,9 @@
   --ct-text: #303030;
   --ct-mid: #737373;
   --ct-light: #a6a6a6;
-  --ut-font: "Avenir Next", Avenir, Inter, "Helvetica Neue", Arial, sans-serif;
+  /* the original prototype's fonts (Igor 2026-11-30): Inter for text, Outfit for the title */
+  --ut-font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  --ut-title: Outfit, Inter, sans-serif;
   --ut-radius: 16px;
 }
 
@@ -40,11 +42,11 @@ body.ut-body .brand-and-share-buttons-container { display: none; }
 
 /* ---------- page chrome ---------- */
 .ut-top {
-  display: flex; align-items: center; justify-content: space-between;
+  display: flex; align-items: center; justify-content: center;
   max-width: 1040px; margin: 0 auto; padding: 18px 20px 0;
 }
 .ut-top a.ut-logo { display: inline-flex; align-items: center; line-height: 0; }
-.ut-top a.ut-logo img { height: 34px; width: auto; display: block; }
+.ut-top a.ut-logo img { height: 27px; width: auto; display: block; } /* 80% of 34px, Igor 2026-11-30 */
 .ut-top .ut-pill {
   font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
   color: var(--ct-mid); border: 1.5px solid var(--ct-line); border-radius: 999px; padding: 5px 12px;
@@ -52,7 +54,7 @@ body.ut-body .brand-and-share-buttons-container { display: none; }
 .ut-hero { text-align: center; padding: 26px 20px 6px; }
 .ut-hero .ut-mark { height: 64px; width: auto; display: block; margin: 0 auto 8px; }
 .ut-hero h1 {
-  font-size: 34px; font-weight: 800; letter-spacing: -.01em; color: var(--ct-dark); margin: 0 0 6px;
+  font-family: var(--ut-title); font-size: 34px; font-weight: 700; letter-spacing: -.01em; color: var(--ct-dark); margin: 0 0 6px;
 }
 .ut-hero p { font-size: 16px; color: var(--ct-mid); margin: 0 auto; max-width: 520px; line-height: 1.45; }
 
@@ -87,6 +89,8 @@ body.ut-body .brand-and-share-buttons-container { display: none; }
 .ut-body .program_container #program_navigation #navigation_spacer { flex-grow: 1; }
 .program_container #program_navigation #back-button:empty { display: none; }
 .program_container #program_navigation .points { display: none; }
+/* the three-dot run menu showed nothing useful here (Igor 2026-11-30) */
+.ut-body .program_container #program_navigation #run-menu { display: none !important; }
 .program_container .main { padding: 0; }
 .program_container .maintain { margin: 0; }
 .program_container .main .ut-anchor { display: none; }
@@ -167,6 +171,12 @@ a[href*="guidedtrack.com"].powered_by, .powered_by { opacity: .75; }
 .program_container .main ul.question_checkbox li.answer label {
   margin: 0; font-weight: 500; cursor: pointer; color: var(--ct-dark);
 }
+/* checkbox centred on its text: GuidedTrack's own css places the box on its own */
+.ut-body .program_container .main ul.question_checkbox li.answer { display: flex !important; align-items: center !important; }
+.ut-body .program_container .main ul.question_checkbox li.answer span[role="checkbox"] {
+  position: relative !important; top: auto !important; left: auto !important; margin: 0 !important; transform: none !important;
+}
+.ut-body .program_container .main ul.question_checkbox li.answer label { padding: 0 !important; line-height: 1.35 !important; }
 .program_container .main .answer:has(*[role="checkbox"][aria-checked="true"]) {
   border-color: var(--ct-blue); background: var(--ct-blue-tint);
 }
@@ -206,7 +216,7 @@ a[href*="guidedtrack.com"].powered_by, .powered_by { opacity: .75; }
 .program_container .main form.answer_textbox { display: block; margin: 0; }
 .program_container .main .answer_input { display: block; }
 .program_container .main .form-control {
-  font-family: var(--ut-font); font-size: 16px; line-height: 1.45; color: var(--ct-text);
+  font-family: var(--ut-font); font-size: 16px; line-height: 1.45; color: #000 !important; font-weight: 400 !important;
   width: 100%; height: auto; min-height: 48px; padding: 13px 16px; border-radius: 12px;
   border: 1.5px solid var(--ct-line); box-shadow: none; background: #fff; transition: .15s;
 }

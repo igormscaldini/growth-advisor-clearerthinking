@@ -155,8 +155,11 @@ def test_owl_subprogram_covers_all_seven_stages():
         assert f".uo.s{stage} " in GT_OWL, f"no CSS for stage {stage}"
         assert f"{IMG}owl-{stage + 1}.svg" in GT_OWL
     assert 'class="uo s{owlStage}"' in GT_OWL
-    heights = [int(h) for h in re.findall(r"\.uo\.s\d \.uo-img \{ height: (\d+)px", GT_OWL)]
-    assert len(heights) == 7 and heights == sorted(heights) and len(set(heights)) == 7, "each stage is taller"
+    # the original prototype's drawings: one 200x200 square each, the owl grows inside it
+    for n in range(1, 8):
+        svg = (ROOT / "unstuck" / "assets" / f"owl-{n}.svg").read_text()
+        assert 'viewBox="0 0 200 200"' in svg
+    assert len({(ROOT / "unstuck" / "assets" / f"owl-{n}.svg").read_text() for n in range(1, 8)}) == 7
 
 
 def test_illustrations_exist_and_the_cause_icons_follow_the_answer_order():
@@ -173,9 +176,9 @@ def test_illustrations_exist_and_the_cause_icons_follow_the_answer_order():
     assert [int(n) for n, _ in gt_icons] == list(range(1, 7))
     answers = gt_options(GT_MAIN, "*question: What's keeping you stuck right now?")
     assert answers == ["Anxiety", "Low motivation", "Tiredness", "Difficulty focusing",
-                       "Don't know where to start", "Not sure", "Maybe this isn't procrastination"]
+                       "Don't know where to start", "Not sure"]  # "Maybe this isn't procrastination" removed, Igor 2026-11-30
     assert re.findall(r'>> cause = "(\w+)"', "\n".join(block_under(GT_MAIN, "*question: What's keeping you stuck right now?"))) == \
-        ["fear", "motivation", "fatigue", "distraction", "uncertain", "unsure", "notproc"]
+        ["fear", "motivation", "fatigue", "distraction", "uncertain", "unsure"]
 
 
 # Review 2026-11-11, back arrow: GuidedTrack's back arrow does not cancel a running countdown,
@@ -190,7 +193,8 @@ QUESTIONS_BEFORE_A_COUNTDOWN = [
     "*question: You can start on the task even though",  # -> timer
     "*question: What would you like to do?",             # -> timer
     "*question: Ready to start?",                        # -> timer
-    "*question: Go do it.",                              # timer -> round done
+    "*question: Go do it.",                              # timer -> time's up options
+    "*question: Time's up. How did it go?",              # options -> round done
 ]
 
 
@@ -209,7 +213,7 @@ def test_every_countdown_question_is_in_the_protected_list():
 def test_pages_with_a_back_setting_start_with_content():
     """The per-question back setting is looked up under the page's restart node but stored
     under its first content node; a page that starts with *if/*program needs the marker."""
-    after_cause = section(GT_MAIN, '>> cause = "notproc"', '*if: cause = "notproc"')
+    after_cause = section(GT_MAIN, '>> cause = "unsure"', '*if: cause = "unsure"')
     assert 'class="ut-anchor"' in after_cause
     confirm = section(GT_MAIN, "*label: confirmStep", "*program: Unstuck - owl")
     assert 'class="ut-anchor"' in confirm
@@ -227,11 +231,10 @@ def test_a_round_is_credited_once():
     # set before the page's restart point (the marker), so a revisit or reload skips it
     assert timer.index(">> roundPending = 1") < timer.index('class="ut-anchor"')
     credit = block_under(GT_MAIN, "*if: roundPending = 1")
-    for line in (">> roundPending = 0", ">> stepsDone.add(action)", ">> owlStage = owlStage + 1",
-                 "*audio: https://programs.clearerthinking.org/unstuck/chime.mp3"):
+    for line in (">> roundPending = 0", ">> stepsDone.add(action)", ">> owlStage = owlStage + 1"):
         assert line in credit, line
     assert GT_MAIN.count(">> stepsDone.add(action)") == 1
-    timer_q = block_under(GT_MAIN, "*question: Go do it.")
+    timer_q = block_under(GT_MAIN, "*question: Time's up. How did it go?")
     i = timer_q.index("Pick a different step")
     assert timer_q[i + 1:i + 3] == [">> roundPending = 0", "*goto: askAction"]
 
@@ -340,7 +343,7 @@ def test_not_sure_offers_every_technique():
     options = gt_options(GT_MAIN, question)
     assert [o.split(":")[0] for o in options[:-1]] == ["Anxiety", "Low motivation", "Tiredness", "Difficulty focusing", "Don't know where to start"]
     assert options[-1] == "None of these, go straight to a tiny step."
-    picker = section(GT_MAIN, question, "-- IS IT REALLY PROCRASTINATION?")
+    picker = section(GT_MAIN, question, "-- TECHNIQUE: DON'T KNOW WHERE TO START")
     assert re.findall(r'>> cause = "(\w+)"', picker) == ["fear", "motivation", "fatigue", "distraction", "uncertain"]
 
 
@@ -355,8 +358,6 @@ WORKSHOP_LINES = [
     "Explain it: describe what has you stuck below, as if to someone who knows nothing about the task. Many people find that explaining it is enough to get unstuck.",
     "Stuck on this kind of task again and again? A coach can help you work out why it keeps happening and build the skills to get past it. Clearer Thinking offers paid coaching:",
     "Before you go: what's the very next step on this task?",
-    "Putting something off isn't always procrastination. It probably isn't if:",
-    "That's overload, and trying harder won't fix it.",
 ]
 
 
@@ -372,8 +373,8 @@ def test_coaching_note_only_from_the_second_stuck_and_tagged():
 
 
 def test_stuck_and_stopping_are_wired():
-    timer_options = gt_options(GT_MAIN, "*question: Go do it.")
-    assert "I got stuck" in timer_options
+    timer_options = gt_options(GT_MAIN, "*question: Time's up. How did it go?")
+    assert timer_options == ["I've finished this step", "I've finished the whole task", "I got stuck", "Pick a different step"]
     stuck_branch = section(GT_MAIN, "\tI got stuck", "\tPick a different step")
     assert ">> roundPending = 0" in stuck_branch and "*goto: gotStuck" in stuck_branch
     assert GT_MAIN.count("*goto: stopping") == 2  # both round-done menus
@@ -391,7 +392,8 @@ def test_plan_next_round_is_asked_once_a_day_after_a_finished_round():
     assert question[0] == "*question: When will you use Unstuck next?"
     assert ">> planDate = planToday" in question, "answered once per day, whichever option"
     assert gt_options(GT_MAIN, "*question: When will you use Unstuck next?") == [
-        "Tomorrow, at a time I pick", "Next time I catch myself putting something off", "Not now"]
+        "Tomorrow, at a time I pick", "Next time I catch myself putting something off", "Right now"]
+    assert gt_children(GT_MAIN, "Right now") == [">> planDate = planToday", "*goto: askAction"]
     # it sits between the round's praise and "What now?", and only once in the program
     assert GT_MAIN.index("That's one more round in the books.") < GT_MAIN.index("-- PLAN THE NEXT ROUND") < GT_MAIN.index("*question: What now?")
     assert GT_MAIN.count("*question: When will you use Unstuck next?") == 1
@@ -432,11 +434,31 @@ def test_suggest_api_node_tests_pass():
     assert result.returncode == 0, result.stdout[-2000:] + result.stderr[-2000:]
 
 
-def test_first_screen_says_what_is_stored():
-    first = section(GT_MAIN, "*label: newTask", "*question: What are you procrastinating on?")
-    assert "What you type is saved with your answers so we can improve this prototype." in first
-    assert "your task description is sent to OpenAI" in first
+def test_first_screen_has_no_privacy_box():
+    """Removed by Igor 2026-11-30: testers are told in the invite instead."""
+    assert "ut-privacy" not in GT_MAIN
 
 
 def test_ai_daily_cap_is_100_per_person_and_3_in_fast_mode():
     assert re.findall(r"^\t*>> aiDailyLimit = (\d+)$", GT_MAIN, flags=re.M) == ["100", "3"]
+
+
+def test_timer_hides_its_answer_and_the_options_follow_with_the_chime():
+    timer_page = section(GT_MAIN, ">> roundPending = 1", "*question: Go do it.")
+    assert "ul.answers { display: none !important; }" in timer_page
+    assert gt_options(GT_MAIN, "*question: Go do it. A few options will appear below once the timer is over.") == ["Continue"]
+    options_page = section(GT_MAIN, "*question: Go do it.", "*question: Time's up. How did it go?")
+    assert "*audio: https://programs.clearerthinking.org/unstuck/chime.mp3" in options_page
+    assert GT_MAIN.count("*audio:") == 1
+
+
+def test_suggest_with_ai_is_reordered_under_the_text_box_on_the_step_page_only():
+    step_page = section(GT_MAIN, "*label: askAction", "*program: Unstuck - owl")
+    assert ".component.clickable { order: 2;" in step_page and ".answer_submit { order: 3;" in step_page
+    assert GT_MAIN.count("form.answer_textbox { display: contents; }") == 1
+
+
+def test_task_page_button_reads_start_and_owl_hides_the_stage_name():
+    task_page = section(GT_MAIN, "*label: newTask", "*question: What are you procrastinating on?")
+    assert '.answer_submit.textbox::after { content: "Start";' in task_page
+    assert ".uo-label { display: none; }" in GT_OWL

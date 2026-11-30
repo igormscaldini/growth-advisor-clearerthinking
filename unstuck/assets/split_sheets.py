@@ -1,8 +1,14 @@
-"""Split the two Recraft sheets in unstuck/assets/src into one SVG per item.
+"""RETIRED 2026-11-30: the owl stages and the cause icons are now the original prototype's
+drawings (copied from igormscaldini.github.io/unstuck-prototype, see unstuck/assets/), so this
+script must NOT be run (it would overwrite owl-1..7.svg with the Recraft set). Kept as history.
+
+Split the two Recraft sheets in unstuck/assets/src into one SVG per item.
 
 owl-sequence.svg (7 stages in a row) -> owl-1.svg .. owl-7.svg, each in its own tight box;
 the cards show them at growing heights (OWL_HEIGHTS in unstuck/index.html, .uo.sN in the GT owl).
-cause-icons.svg (2 columns x 3 rows) -> cause-<key>.svg, each a square box.
+cause-icons.svg (2 columns x 3 rows) is NOT used any more: since 2026-11-30 (Igor) the cause
+icons are the line icons of the original prototype (cause-<key>.svg, hand-kept), so
+split_icons() is not called. Running this script only rewrites owl-1..7.svg.
 Each output keeps the whole drawing and only changes the root viewBox (crops are cheap and
 exact). Rerun after regenerating a sheet: python unstuck/assets/split_sheets.py
 """
@@ -117,4 +123,4 @@ def split_icons():
     assert k == 6, k
 
 if __name__ == "__main__":
-    split_owls(); split_icons()
+    raise SystemExit("retired: see the docstring")
