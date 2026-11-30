@@ -60,6 +60,37 @@
 *settings
 	*back: yes
 
+-- RESET (Igor 2026-11-30): a "Reset" item in GuidedTrack's navigation bar, on every page, asks for
+-- confirmation, then clears the task, the steps, the saved next step, the plan and the owl (with
+-- today's owl count) and starts again at the task question. "No" returns to the page the person
+-- was on. The AI count is NOT reset, so a reset cannot get round the daily AI limit. Every page
+-- with a countdown hides the bar in its own style (NAV_HIDE): leaving a running countdown makes it
+-- jump the person forward later, the same trap as the back arrow.
+*navigation
+	*name: unstuckNav
+	Reset
+		*question: Reset everything?
+			*tip: This clears your task, your completed steps, any saved next step and your owl, including today's owl count. You can't undo it.
+			Yes, reset everything
+				>> taskName = ""
+				>> stepsDone = []
+				>> roundOfTask = 0
+				>> roundPending = 0
+				>> taskFinished = 0
+				>> actionDefault = ""
+				>> stuckCount = 0
+				>> stuckNote = ""
+				>> stepHint = ""
+				>> nextNote = ""
+				>> planDate = ""
+				>> planKind = "none"
+				>> roundMessage = ""
+				>> owlStage = 0
+				>> owlsGrownToday = 0
+				>> owlFullDate = ""
+				*goto: newTask
+			No, keep everything
+
 *if: not fast
 	>> fast = 0
 
@@ -288,6 +319,10 @@
 		*back: no
 		Okay, I'm ready
 
+	-- NAV_HIDE: no Reset while a countdown runs (see RESET at the top).
+	*html
+		<style>.program_container .navigation_container { display: none !important; }</style>
+
 	*question: Take one deep inhale and one deep exhale.
 		*countdown: inhaleLength
 		*back: no
@@ -394,6 +429,10 @@
 	*if: pickedStretch > 0
 		*header: Tiredness: a quick technique
 
+		-- NAV_HIDE: no Reset while a countdown runs (see RESET at the top).
+		*html
+			<style>.program_container .navigation_container { display: none !important; }</style>
+
 		*question: Stretch for 60 seconds, standing or seated.
 			*tip: Reach up, bend gently to each side, then roll your shoulders. Move slowly and stop if anything hurts.
 			*countdown: stretchLength
@@ -407,6 +446,10 @@
 	*if: pickedJacks > 0
 		*header: Tiredness: a quick technique
 
+		-- NAV_HIDE: no Reset while a countdown runs (see RESET at the top).
+		*html
+			<style>.program_container .navigation_container { display: none !important; }</style>
+
 		*question: Do jumping jacks for 30 seconds.
 			*tip: Or march in place if jumping isn't possible right now.
 			*countdown: jacksLength
@@ -419,6 +462,10 @@
 
 	*if: pickedBreathing > 0
 		*header: Tiredness: a quick technique
+
+		-- NAV_HIDE: no Reset while a countdown runs (see RESET at the top).
+		*html
+			<style>.program_container .navigation_container { display: none !important; }</style>
 
 		*question: Sit down and do energetic breathing for 30 seconds.
 			*tip: A short, sharp exhale, then a fuller inhale, at a quick, steady pace. It can make you lightheaded, so stay seated, and don't do it while driving or in water (a bath or a pool). If you feel dizzy, stop and breathe normally.
@@ -748,6 +795,7 @@ Next 10 minutes: {action}
 	<div class="ut-anchor"></div>
 	<style>
 		.program_container .main ul.answers { display: none !important; }
+		.program_container .navigation_container { display: none !important; }
 	</style>
 
 *program: Unstuck - owl

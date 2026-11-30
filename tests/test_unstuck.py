@@ -257,7 +257,7 @@ def test_task_finished_resets_every_round():
 def test_a_new_task_resets_only_after_it_is_entered():
     """So 'Start a different task' then the back arrow keeps the previous task's steps."""
     task_q = GT_MAIN.index("*save: taskName")
-    reset = GT_MAIN.index(">> stepsDone = []")
+    reset = GT_MAIN.index(">> stepsDone = []", GT_MAIN.index("*label: newTask"))
     assert GT_MAIN.index("*label: newTask") < task_q < reset < GT_MAIN.index("*label: pickCause")
     fresh = section(GT_MAIN, "*save: taskName", "*label: pickCause")
     for line in (">> stuckCount = 0", '>> nextNote = ""'):
@@ -567,3 +567,30 @@ def test_the_stuck_note_comes_back_and_is_used_once():
     step = section(GT_MAIN, "*label: askAction", "*question: {actionQuestion}")
     assert "You said you're stuck on: {stuckNote}" in step
     assert '>> stuckNote = ""' in section(GT_MAIN, "*save: action\n", "*goto: confirmStep")
+
+
+def test_reset_asks_first_keeps_the_ai_count_and_never_sits_next_to_a_countdown():
+    """Igor 2026-11-30: a Reset button that resets everything after a confirmation."""
+    nav = block_under(GT_MAIN, "*navigation")
+    assert nav[0] == "*name: unstuckNav" and nav[1] == "Reset" and nav[2] == "*question: Reset everything?"
+    assert gt_options(GT_MAIN, "*question: Reset everything?") == ["Yes, reset everything", "No, keep everything"]
+    yes = gt_children(GT_MAIN, "Yes, reset everything")
+    for var in ("taskName", "stepsDone", "nextNote", "planDate", "owlStage", "owlsGrownToday", "roundPending"):
+        assert any(l.startswith(f">> {var} = ") for l in yes), var
+    assert yes[-1] == "*goto: newTask"
+    assert not any("aiCalls" in l for l in yes), "a reset must not get round the daily AI limit"
+    # leaving a running countdown makes it jump the person forward later: no bar on those pages
+    nav_hide = ".program_container .navigation_container { display: none !important; }"
+    assert GT_MAIN.count(nav_hide) == sum(1 for _, c in gt_lines(GT_MAIN) if c.startswith("*countdown:")) == 5
+    for q in [c for c in QUESTIONS_BEFORE_A_COUNTDOWN if any(k.startswith("*countdown") for k in gt_children(GT_MAIN, c))]:
+        before = GT_MAIN[:GT_MAIN.index(q)]
+        assert before.rfind(nav_hide) > before.rfind("*question:"), q
+
+
+def test_host_page_title_and_reset_link_style():
+    """Igor 2026-11-30: the tab title; the Reset item is styled as a quiet link on the arrow row."""
+    template = (ROOT / "unstuck" / "assets" / "host" / "template.liquid").read_text()
+    assert "<title>Unstuck | Overcome Procrastination</title>" in template
+    assert '<meta property="og:title" content="Unstuck | Overcome Procrastination" />' in template
+    css = (ROOT / "unstuck" / "assets" / "host" / "style.css").read_text()
+    assert "#program_navigation .navigation_container" in css and "order: 99;" in css

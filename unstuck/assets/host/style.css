@@ -299,3 +299,16 @@ a[href*="guidedtrack.com"].powered_by, .powered_by { opacity: .75; }
   .program_container .btn-block, .program_container .btn-lg.btn-block,
   .program_container .main ul.answers li.answer:only-child { max-width: none; }
 }
+
+/* ---------- Reset (the program's *navigation item): a quiet link at the right of the back-arrow row ---------- */
+.ut-body #program_navigation .navigation_container {
+  flex: 0 0 auto !important; order: 99; width: auto !important; margin-left: auto !important; box-shadow: none !important;
+  background: none !important; border: 0 !important;
+}
+.ut-body #program_navigation .navigation_items { list-style: none !important; margin: 0 !important; padding: 0 !important; width: auto !important; }
+.ut-body #program_navigation .navigation_items li {
+  width: auto !important; height: auto !important; padding: 5px 10px !important; border-radius: 8px;
+  font-family: var(--ut-font); font-size: 14px !important; font-weight: 500; color: #737373 !important; cursor: pointer;
+}
+.ut-body #program_navigation .navigation_items li:hover,
+.ut-body #program_navigation .navigation_items li:focus-visible { color: var(--ct-dark) !important; background: #f5f5f5 !important; outline: none; }
