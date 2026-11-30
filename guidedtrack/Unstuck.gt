@@ -84,6 +84,8 @@
 	>> actionDefault = ""
 *if: not stuckCount
 	>> stuckCount = 0
+*if: not planDate
+	>> planDate = ""
 *if: not nextNote
 	>> nextNote = ""
 *if: not aiClientId
@@ -643,6 +645,66 @@ This round: {action}
 	🎉 That task is done. Nice work!
 *if: not (taskFinished = 1)
 	🔔 Nice work! You did the hard part. That's one more round in the books.
+
+---------------------------------------------------------------------------------
+-- PLAN THE NEXT ROUND (once a day, after a finished round): an implementation intention,
+-- the strategy Spencer's workshop names under "Remember". "Tomorrow, at a time I pick"
+-- adds a ten-minute calendar event through the team repo's
+-- /api/program-helpers/unstuck-calendar, which parses the datetime text GuidedTrack prints
+-- ("December 1st, 2026, 3:24 PM") and redirects to Google Calendar or returns an .ics (Apple,
+-- Outlook). "Next time I catch myself" gives the if-then line and a bookmark. The links back
+-- carry src=calendar / src=bookmark, so returns can be counted in the run data (src is read
+-- from the URL like fast and the QA tag). Everything typed goes through .encode("URL").
+---------------------------------------------------------------------------------
+>> planToday = calendar::date
+>> planKind = "none"
+*if: not (planDate = planToday)
+	*question: When will you use Unstuck next?
+		*tip: Deciding now, while it's fresh, makes coming back far more likely: people who pick a time and place follow through much more often than people who only mean to.
+		Tomorrow, at a time I pick
+			>> planKind = "time"
+		Next time I catch myself putting something off
+			>> planKind = "cue"
+		Not now
+	>> planDate = planToday
+
+*if: planKind = "time"
+	*question: What time tomorrow?
+		*tip: Ten minutes is enough. Pick a moment you're usually free.
+		*type: calendar
+		*time: yes
+		*save: planTime
+	>> planWhen = calendar::date + 1.days + planTime
+	>> planWhenText = "{planWhen}"
+	>> planWhenUrl = planWhenText.encode("URL")
+	>> planTaskUrl = taskName.encode("URL")
+	*html
+		<style>
+			.program_container .ut-plan { background: #f9f1e3; border-radius: 16px; padding: 18px 18px 14px; margin: 6px 0 18px; }
+			.program_container .ut-plan p { margin: 0 0 10px !important; }
+			.program_container .ut-plan .btn { display: inline-block; margin: 2px 8px 8px 0; }
+			.program_container .ut-plan-note { font-size: 14px !important; color: #737373 !important; }
+		</style>
+	*html
+		<div class="ut-plan">
+			<p><b>Put it in your calendar, so tomorrow it finds you.</b></p>
+			<p><a class="btn btn-primary" target="_blank" rel="noopener" href="https://programs.clearerthinking.org/api/program-helpers/unstuck-calendar?to=google&amp;when={planWhenUrl}&amp;task={planTaskUrl}">Add to Google Calendar</a> <a class="btn btn-default" href="https://programs.clearerthinking.org/api/program-helpers/unstuck-calendar?to=ics&amp;when={planWhenUrl}&amp;task={planTaskUrl}">Apple, Outlook or other calendars (.ics)</a></p>
+			<p class="ut-plan-note">{planWhenText}. The event is ten minutes long and links straight back here.</p>
+		</div>
+
+*if: planKind = "cue"
+	*html
+		<style>
+			.program_container .ut-plan { background: #f9f1e3; border-radius: 16px; padding: 18px 18px 14px; margin: 6px 0 18px; }
+			.program_container .ut-plan p { margin: 0 0 10px !important; }
+			.program_container .ut-plan-cue { font-size: 18px !important; color: #233b47 !important; }
+		</style>
+	*html
+		<div class="ut-plan">
+			<p>Then this is your plan. Say it once, out loud if you can:</p>
+			<p class="ut-plan-cue"><b>If I notice I'm putting something off, then I open Unstuck and do one round.</b></p>
+			<p>Keep it one click away: bookmark this page now, or put a note where you work. <a href="https://programs.clearerthinking.org/unstuck/?src=bookmark">programs.clearerthinking.org/unstuck</a></p>
+		</div>
 
 *if: owlStage < 6
 	*question: What now?
