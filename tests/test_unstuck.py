@@ -493,10 +493,10 @@ def test_browser_owl_grows_in_seven_distinct_stages_and_can_be_hatched_again(pag
     page.click("#taskContinue")
     page.click(".cause-card:nth-child(6)")
     page.click("#unsureSkip")
-    drawings, feet = [], []
+    drawings = []
     for stage in range(7):
-        drawings.append(page.inner_html("#owlSvgHolder"))
-        feet.append(page.locator("#owlSvgHolder path[stroke='#f8911b'][stroke-width='5']").count())
+        drawings.append(page.get_attribute("#owlSvgHolder img", "src"))
+        assert page.evaluate("document.querySelector('#owlSvgHolder img').naturalWidth") > 0, "owl image missing"
         assert page.is_visible("#hatchNewOwl") == (stage == 6)
         if stage == 6:
             break
@@ -506,10 +506,7 @@ def test_browser_owl_grows_in_seven_distinct_stages_and_can_be_hatched_again(pag
         page.click("#timerSkip")
         assert _step(page) == "step-cycledone"
         page.click("#cycleContinue")
-    assert len(set(drawings)) == 7
-    assert feet == [0, 0, 2, 2, 2, 2, 2], "every hatched owl has exactly two feet"
-    scales = [float(re.search(r"scale\(([\d.]+)\)", d).group(1)) for d in drawings[2:]]
-    assert scales == sorted(scales) and len(set(scales)) == 5, "each stage is bigger than the last"
+    assert [d.rsplit("/", 1)[-1] for d in drawings] == [f"owl-{n}.svg" for n in range(1, 8)]
 
     assert page.inner_text("#owlShelf").startswith("Owls grown today: 1")
     page.click("#hatchNewOwl")
@@ -727,3 +724,23 @@ def test_browser_stopping_saves_the_next_step_for_once(page):
     page.click("#cycleContinue")
     assert page.input_value("#actionInput") == ""  # used once
     assert page.errors == []
+
+
+def test_owl_and_cause_images_exist_and_are_the_same_in_both_versions():
+    """The web prototype loads assets/owl-N.svg and assets/cause-<key>.svg; the GuidedTrack
+    version loads the same files from programs.clearerthinking.org/unstuck/img/ (copied there
+    by unstuck/sync_host.sh). One sheet-splitting script makes them all."""
+    assets = ROOT / "unstuck" / "assets"
+    for n in range(1, 8):
+        assert (assets / f"owl-{n}.svg").exists()
+        assert f"/unstuck/img/owl-{n}.svg" in GT_OWL
+    icons = ["anxiety", "motivation", "fatigue", "distraction", "uncertain", "unsure"]
+    for key in icons:
+        assert (assets / f"cause-{key}.svg").exists()
+        assert f"/unstuck/img/cause-{key}.svg" in GT_MAIN
+    causes = section(WEB, "var CAUSES = [", "\n  ];")
+    web_icons = re.findall(r"icon: 'assets/cause-(\w+)\.svg'", causes)
+    # the GT cause page keys its icons by answer position: same order as the web cards
+    gt_icons = re.findall(r"nth-child\((\d)\)::before \{ background-image: url\([^)]*cause-(\w+)\.svg", GT_MAIN)
+    assert web_icons == [k for _, k in gt_icons] == icons
+    assert [int(n) for n, _ in gt_icons] == list(range(1, 7))

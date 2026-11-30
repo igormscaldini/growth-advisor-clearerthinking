@@ -1,0 +1,266 @@
+/* Unstuck: the look of programs.clearerthinking.org/unstuck.
+   SOURCE OF TRUTH: Growth Advisor repo, unstuck/assets/host/style.css. `unstuck/sync_host.sh`
+   copies it (with the template and the images) into the team repo
+   clearer-thinking-programs-static, src/data/programs/unstuck/static/. Edit it here, never there.
+   It restyles the GuidedTrack DOM (classes come from gt_interpreter.js: .question, .prompt, .tip,
+   ul.answers li.answer, .btn, .form-control, #countdown, .component) with the Clearer Thinking
+   Visual Design Guidelines (Jan 2025): Avenir / Inter, main blue #0885f8, gold #fecb02,
+   orange #f8911b, dark accent #233b47, light accent #f9f1e3, text #303030 / #737373. */
+
+:root {
+  --ct-blue: #0885f8;
+  --ct-blue-dark: #0a6fd0;
+  --ct-blue-tint: #eaf3fe;
+  --ct-gold: #fecb02;
+  --ct-orange: #f8911b;
+  --ct-dark: #233b47;
+  --ct-cream: #f9f1e3;
+  --ct-cream-line: #ecdfc6;
+  --ct-grey: #f5f5f5;
+  --ct-line: #dedede;
+  --ct-text: #303030;
+  --ct-mid: #737373;
+  --ct-light: #a6a6a6;
+  --ut-font: "Avenir Next", Avenir, Inter, "Helvetica Neue", Arial, sans-serif;
+  --ut-radius: 16px;
+}
+
+html { background: #fff; }
+body {
+  margin: 0;
+  font-family: var(--ut-font);
+  color: var(--ct-text);
+  background: #fff;
+  -webkit-font-smoothing: antialiased;
+  line-height: 1.5;
+}
+body > .container { width: auto; max-width: none; padding: 0; }
+body > .container > .row { margin: 0; }
+body.ut-body .brand-and-share-buttons-container { display: none; }
+
+/* ---------- page chrome ---------- */
+.ut-top {
+  display: flex; align-items: center; justify-content: space-between;
+  max-width: 1040px; margin: 0 auto; padding: 18px 20px 0;
+}
+.ut-top a.ut-logo { display: inline-flex; align-items: center; line-height: 0; }
+.ut-top a.ut-logo img { height: 34px; width: auto; display: block; }
+.ut-top .ut-pill {
+  font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--ct-mid); border: 1.5px solid var(--ct-line); border-radius: 999px; padding: 5px 12px;
+}
+.ut-hero { text-align: center; padding: 26px 20px 6px; }
+.ut-hero .ut-mark { height: 64px; width: auto; display: block; margin: 0 auto 8px; }
+.ut-hero h1 {
+  font-size: 34px; font-weight: 800; letter-spacing: -.01em; color: var(--ct-dark); margin: 0 0 6px;
+}
+.ut-hero p { font-size: 16px; color: var(--ct-mid); margin: 0 auto; max-width: 520px; line-height: 1.45; }
+
+.ut-card {
+  max-width: 720px; margin: 22px auto 0; background: #fff;
+  border: 1px solid var(--ct-cream-line); border-radius: 22px;
+  box-shadow: 0 12px 34px rgba(35, 59, 71, .08);
+  padding: 6px 30px 30px;
+}
+.ut-foot {
+  text-align: center; font-size: 13px; color: var(--ct-light); padding: 30px 20px 40px;
+}
+.ut-foot a { color: var(--ct-mid); text-decoration: underline; }
+
+/* ---------- GuidedTrack chrome inside the card ---------- */
+/* main.css pins the nav to the top of the phone screen with !important rules; here the
+   back arrow and menu stay inside the card at every width. */
+.ut-body { padding-top: 0 !important; }
+.program_container { max-width: none; margin: 0; padding: 0; width: auto; }
+.ut-body .program_container #program_navigation {
+  position: static !important; display: flex; align-items: center; min-height: 36px;
+  width: auto !important; height: auto !important; margin: 0 -8px 2px; padding: 6px 0 !important;
+  border-bottom: 0; background: transparent !important; box-shadow: none !important;
+}
+.program_container #program_navigation #ct-logo { display: none; }
+/* main.css pins the back arrow and the menu to the page corners on desktop */
+.ut-body .program_container #program_navigation #back-button,
+.ut-body .program_container #program_navigation #run-menu {
+  position: static !important; color: var(--ct-mid); margin: 0 4px; padding: 6px 8px;
+}
+.ut-body .program_container #program_navigation #navigation_spacer { flex-grow: 1; }
+.program_container #program_navigation #back-button:empty { display: none; }
+.program_container #program_navigation .points { display: none; }
+.program_container .main { padding: 0; }
+.program_container .maintain { margin: 0; }
+.program_container .main .ut-anchor { display: none; }
+/* The host page has its own hero, so the program's own brand lines (shown on
+   guidedtrack.com) stay hidden here. */
+.program_container .main .unstuck-brand,
+.program_container .main .unstuck-sub { display: none !important; }
+a[href*="guidedtrack.com"].powered_by, .powered_by { opacity: .75; }
+
+/* ---------- type ---------- */
+/* GuidedTrack's own stylesheet puts Helvetica on some blocks (the owl card's text showed it) */
+.ut-body .program_container .main, .ut-body .program_container .main *:not(.glyphicon) { font-family: var(--ut-font); }
+.program_container .main h3 {
+  font-family: var(--ut-font); font-size: 13px; font-weight: 700; letter-spacing: .07em;
+  text-transform: uppercase; color: var(--ct-blue); margin: 16px 0 4px; line-height: 1.4;
+}
+.program_container .main .text p,
+.program_container .main p {
+  font-family: var(--ut-font); font-size: 16px; line-height: 1.55; color: var(--ct-text); margin: 10px 0;
+}
+.program_container .main .question { margin: 8px 0 0; }
+.program_container .main .question .prompt {
+  font-family: var(--ut-font); font-size: 22px; font-weight: 700; line-height: 1.3;
+  color: var(--ct-dark); margin: 8px 0 6px;
+}
+.program_container .main .question .tip {
+  font-family: var(--ut-font); font-size: 15px; line-height: 1.5; color: var(--ct-mid); margin: 0 0 14px;
+}
+.program_container .main .question .tip:empty { display: none; }
+.program_container .main ul:not(.answers) {
+  margin: 4px 0 10px; padding-left: 22px; color: var(--ct-text); font-size: 15.5px; line-height: 1.55;
+}
+.program_container .main ul:not(.answers) li { margin-bottom: 6px; }
+.program_container .main a, .program_container .main a:link, .program_container .main a:visited {
+  color: var(--ct-blue); text-decoration: underline;
+}
+
+/* ---------- answers (choice and checkbox) ---------- */
+.program_container .main ul.answers {
+  list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px;
+}
+.program_container .main ul.answers li.answer {
+  display: block; width: auto; margin: 0; background: #fff; border: 1.5px solid var(--ct-line);
+  border-radius: 14px; padding: 14px 18px; font-family: var(--ut-font); font-size: 16px;
+  font-weight: 500; line-height: 1.35; color: var(--ct-dark); text-align: left; cursor: pointer;
+  box-shadow: none; transition: border-color .15s, background-color .15s, transform .08s;
+}
+.program_container .main ul.answers li.answer:hover,
+.program_container .main ul.answers li.answer:focus-visible {
+  border-color: var(--ct-blue); background: var(--ct-blue-tint); outline: none;
+}
+.program_container .main ul.answers li.answer:active { transform: scale(.985); }
+.program_container .main ul.question_checkbox li.answer { display: flex; align-items: center; gap: 12px; }
+.program_container .main ul.question_checkbox li.answer input { display: none; }
+.program_container .main ul.question_checkbox li.answer span[role="checkbox"] {
+  flex: none; width: 22px; height: 22px; border-radius: 7px; border: 2px solid #c6c6c6; background: #fff;
+  position: relative; transition: .15s;
+}
+.program_container .main ul.question_checkbox li.answer span[role="checkbox"][aria-checked="true"] {
+  background: var(--ct-blue); border-color: var(--ct-blue);
+}
+.program_container .main ul.question_checkbox li.answer span[role="checkbox"][aria-checked="true"]::after {
+  content: ""; position: absolute; left: 6px; top: 2px; width: 6px; height: 11px;
+  border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg);
+}
+.program_container .main ul.question_checkbox li.answer label {
+  margin: 0; font-weight: 500; cursor: pointer; color: var(--ct-dark);
+}
+.program_container .main .answer:has(*[role="checkbox"][aria-checked="true"]) {
+  border-color: var(--ct-blue); background: var(--ct-blue-tint);
+}
+/* a lone "Next" under a countdown or a single choice reads as a primary button */
+.program_container .main ul.answers li.answer:only-child {
+  background: var(--ct-blue); border-color: var(--ct-blue); color: #fff; text-align: center;
+  font-weight: 600; border-radius: 999px; max-width: 320px; margin: 4px auto 0;
+}
+.program_container .main ul.answers li.answer:only-child:hover { background: var(--ct-blue-dark); }
+
+/* ---------- buttons ---------- */
+/* main.css paints every .btn in the site's teal with !important, so these outrank it. */
+.ut-body .program_container .btn {
+  font-family: var(--ut-font); font-size: 16px; font-weight: 600; border-radius: 999px;
+  padding: 13px 26px; line-height: 1.2; box-shadow: none; text-shadow: none; transition: .15s;
+  filter: none !important;
+}
+.ut-body .program_container .btn-primary, .ut-body .program_container .btn-primary:focus {
+  background-color: var(--ct-blue) !important; border: 1.5px solid var(--ct-blue) !important; color: #fff;
+}
+.ut-body .program_container .btn-primary:hover {
+  background-color: var(--ct-blue-dark) !important; border-color: var(--ct-blue-dark) !important; color: #fff;
+}
+.ut-body .program_container .btn:disabled, .ut-body .program_container .btn[disabled] {
+  background-color: #cfe4fb !important; border: 1.5px solid #cfe4fb !important; color: #fff; opacity: 1; cursor: not-allowed;
+}
+.ut-body .program_container .btn-default, .ut-body .program_container .btn-default:focus {
+  background-color: #fff !important; border: 1.5px solid var(--ct-blue) !important; color: var(--ct-blue);
+}
+.ut-body .program_container .btn-default:hover { background-color: var(--ct-blue-tint) !important; color: var(--ct-blue-dark); }
+.program_container .btn-block, .program_container .btn-lg.btn-block {
+  display: block; width: auto; max-width: 320px; margin: 14px auto 0;
+}
+.program_container .main .button-single { text-align: center; margin-top: 6px; }
+
+/* ---------- text inputs ---------- */
+.program_container .main form.answer_textbox { display: block; margin: 0; }
+.program_container .main .answer_input { display: block; }
+.program_container .main .form-control {
+  font-family: var(--ut-font); font-size: 16px; line-height: 1.45; color: var(--ct-text);
+  width: 100%; height: auto; min-height: 48px; padding: 13px 16px; border-radius: 12px;
+  border: 1.5px solid var(--ct-line); box-shadow: none; background: #fff; transition: .15s;
+}
+.program_container .main textarea.form-control { min-height: 96px; resize: vertical; }
+.program_container .main .form-control:focus {
+  border-color: var(--ct-blue); box-shadow: 0 0 0 3px rgba(8, 133, 248, .16); outline: none;
+}
+.program_container .main .form-control::placeholder { color: var(--ct-light); }
+.program_container .main .answer_submit { margin: 12px 0 0; display: inline-block; min-width: 140px; }
+
+/* ---------- slider ---------- */
+.program_container .main .slider-answer-widget { padding: 6px 0 0; }
+.program_container .main .slider.slider-horizontal { width: 100% !important; margin: 18px 0 8px; }
+.program_container .main .slider-track { height: 8px; border-radius: 999px; background: var(--ct-grey); box-shadow: none; }
+.program_container .main .slider-selection { background: var(--ct-blue); box-shadow: none; border-radius: 999px; }
+.program_container .main .slider-track-high, .program_container .main .slider-track-low { background: var(--ct-grey); border-radius: 999px; }
+.program_container .main .slider-handle {
+  width: 26px; height: 26px; margin-top: -9px; margin-left: -13px; background: #fff;
+  border: 3px solid var(--ct-blue); box-shadow: 0 2px 6px rgba(35, 59, 71, .18);
+}
+.program_container .main .slider .tooltip-inner {
+  background: var(--ct-dark); border-radius: 8px; font-family: var(--ut-font); font-size: 13px; padding: 5px 9px;
+}
+.program_container .main .slider .tooltip-arrow { border-top-color: var(--ct-dark); }
+
+/* ---------- countdown ---------- */
+.program_container .main #countdown { text-align: center; margin: 6px 0 16px; }
+/* main.css colours the clock and the bar with !important rules of its own */
+.ut-body .program_container .main #countdown #clock_face {
+  font-family: var(--ut-font); font-size: 52px; font-weight: 800; letter-spacing: .01em;
+  color: var(--ct-dark) !important; font-variant-numeric: tabular-nums; line-height: 1.1; padding: 6px 0 4px;
+}
+.ut-body .program_container .main #countdown #countdown_progress_container {
+  height: 10px !important; max-width: 360px; margin: 6px auto 0; border-radius: 999px;
+  background: var(--ct-cream) !important; border: 0 !important; overflow: hidden;
+}
+/* three ids here, one more than main.css's own selector, so this one wins */
+.ut-body .program_container .main #countdown #countdown_progress_container #countdown_progress {
+  height: 100% !important; max-width: 100%; border-radius: 999px; background: var(--ct-orange) !important; border: 0 !important;
+}
+
+/* ---------- "Suggest with AI" box (a *component) ---------- */
+.program_container .main .component.clickable {
+  display: inline-flex; align-items: center; width: auto; margin: 2px 0 10px; padding: 9px 16px;
+  border: 1.5px solid var(--ct-gold); border-radius: 999px; background: #fffaf0; cursor: pointer;
+  transition: .15s; box-shadow: none;
+}
+.program_container .main .component.clickable:hover { background: #fef2d1; }
+.program_container .main .component.clickable .text p {
+  margin: 0; font-size: 14.5px; font-weight: 600; color: #7a5d00; line-height: 1.3;
+}
+
+/* ---------- the owl card (markup from the "Unstuck - owl" subprogram) ---------- */
+.program_container .main .uo-card {
+  background: var(--ct-cream); border: 0; border-radius: 18px; padding: 20px 18px 16px; margin: 8px 0 20px;
+}
+.program_container .main .uo-msg { background: #fff; border: 0; }
+
+/* ---------- phone ---------- */
+@media (max-width: 600px) {
+  .ut-top { padding: 14px 16px 0; }
+  .ut-hero { padding: 18px 16px 2px; }
+  .ut-hero h1 { font-size: 28px; }
+  .ut-hero p { font-size: 15px; }
+  .ut-card { margin: 16px 12px 0; padding: 4px 16px 20px; border-radius: 16px; }
+  .program_container .main .question .prompt { font-size: 20px; }
+  .program_container .main #countdown #clock_face { font-size: 44px; }
+  .program_container .btn-block, .program_container .btn-lg.btn-block,
+  .program_container .main ul.answers li.answer:only-child { max-width: none; }
+}

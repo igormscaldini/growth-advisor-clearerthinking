@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    {% comment %}
+      Unstuck host page, a standalone template like the Ultimate Personality Test's: the
+      GuidedTrack program "Unstuck" (qupjhe3) runs inline in the card below, restyled by
+      /unstuck/style.css. SOURCE OF TRUTH for this file, the stylesheet and the images is the
+      Growth Advisor repo (unstuck/assets/host/, copied here by unstuck/sync_host.sh); edit
+      there, never here.
+
+      Unstuck is a prototype in tester review: keep it out of search engines until it
+      launches. Remove the robots meta (and `is-for-testing-only` in program.yml) when it
+      goes public.
+    {% endcomment %}
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="robots" content="noindex" />
+    <title>{{ program.title }}: {{ program.subtitle }}</title>
+    <meta name="description" content="{{ program.description }}" />
+    <meta property="og:title" content="{{ program.title }}: {{ program.subtitle }}" />
+    <meta property="og:description" content="{{ program.description }}" />
+    <meta property="og:image" content="https://programs.clearerthinking.org/unstuck/img/owl-7.svg" />
+    <link rel="icon" href="/unstuck/img/owl-7.svg" type="image/svg+xml" />
+
+    <link rel="preconnect" href="https://www.guidedtrack.com" crossorigin />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+    <script src="https://www.guidedtrack.com/assets/jquery_gt.js"></script>
+    <script src="https://www.guidedtrack.com/assets/bootstrap.min.js"></script>
+    <script src="https://www.guidedtrack.com/assets/gt_interpreter.js?v={{ gtInterpreterScriptHash }}"></script>
+    <link rel="stylesheet" type="text/css" href="https://www.guidedtrack.com/assets/bootstrap.css" />
+    <link rel="stylesheet" type="text/css" href="https://www.guidedtrack.com/assets/guidedtrack.css" />
+    <link rel="stylesheet" type="text/css" href="/assets/stylesheets/main.css" />
+    <link rel="stylesheet" type="text/css" href="/unstuck/style.css" />
+  </head>
+  <body class="ut-body">
+    {% assign logoSrcUrl = '/assets/images/clearer-thinking-logo.png' %}
+    {% assign logoDestUrl = 'https://www.clearerthinking.org' %}
+
+    <header class="ut-top">
+      <a class="ut-logo" href="https://www.clearerthinking.org" target="_blank" rel="noopener noreferrer">
+        <img src="/unstuck/img/ct-logo.svg" alt="Clearer Thinking" />
+      </a>
+      <span class="ut-pill">Prototype</span>
+    </header>
+
+    <main class="ut-page">
+      <section class="ut-hero">
+        <img class="ut-mark" src="/unstuck/img/owl-7.svg" alt="" />
+        <h1>{{ program.title }}</h1>
+        <p>{{ program.subtitle }}</p>
+      </section>
+
+      <div class="ut-card">
+        {% include 'guidedtrack.liquid' %}
+      </div>
+    </main>
+
+    <footer class="ut-foot">
+      Developed and maintained by <a href="https://www.clearerthinking.org" target="_blank" rel="noopener noreferrer">ClearerThinking.org</a>. &copy; 2026, all rights reserved.
+    </footer>
+
+    {% include 'scripts.liquid' %}
+  </body>
+</html>

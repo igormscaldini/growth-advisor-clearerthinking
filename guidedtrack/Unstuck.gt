@@ -138,6 +138,26 @@
 ---------------------------------------------------------------------------------
 *label: pickCause
 
+-- The cause cards: a two-column grid with one flat icon each (page-local style, so it only
+-- touches this question). Icons live with the owl images (see "Unstuck - owl"); the order
+-- of the nth-child rules is the order of the answers below. Keep them in step.
+*html
+	<style>
+		.program_container .main ul.question_multiple_choice { display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px; list-style: none; padding: 0; }
+		.program_container .main ul.question_multiple_choice li.answer { display: flex !important; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 8px; padding: 18px 12px 14px; margin: 0; width: auto; font-weight: 600; color: #233b47; background: #fff; border: 1.5px solid #dedede; border-radius: 14px; cursor: pointer; }
+		.program_container .main ul.question_multiple_choice li.answer:hover { border-color: #0885f8; background: #eaf3fe; }
+		.program_container .main ul.question_multiple_choice li.answer::before { content: ""; width: 54px; height: 50px; background: center / contain no-repeat; }
+		.program_container .main ul.question_multiple_choice li.answer:nth-child(1)::before { background-image: url(https://programs.clearerthinking.org/unstuck/img/cause-anxiety.svg); }
+		.program_container .main ul.question_multiple_choice li.answer:nth-child(2)::before { background-image: url(https://programs.clearerthinking.org/unstuck/img/cause-motivation.svg); }
+		.program_container .main ul.question_multiple_choice li.answer:nth-child(3)::before { background-image: url(https://programs.clearerthinking.org/unstuck/img/cause-fatigue.svg); }
+		.program_container .main ul.question_multiple_choice li.answer:nth-child(4)::before { background-image: url(https://programs.clearerthinking.org/unstuck/img/cause-distraction.svg); }
+		.program_container .main ul.question_multiple_choice li.answer:nth-child(5)::before { background-image: url(https://programs.clearerthinking.org/unstuck/img/cause-uncertain.svg); }
+		.program_container .main ul.question_multiple_choice li.answer:nth-child(6)::before { background-image: url(https://programs.clearerthinking.org/unstuck/img/cause-unsure.svg); }
+		.program_container .main ul.question_multiple_choice li.answer:nth-child(7) { grid-column: 1 / -1; flex-direction: row; padding: 12px; font-weight: 500; font-size: 14.5px; color: #737373; border-style: dashed; }
+		.program_container .main ul.question_multiple_choice li.answer:nth-child(7)::before { display: none; }
+		@media (max-width: 420px) { .program_container .main ul.question_multiple_choice { grid-template-columns: 1fr; } .program_container .main ul.question_multiple_choice li.answer { flex-direction: row; justify-content: flex-start; text-align: left; padding: 12px 14px; } .program_container .main ul.question_multiple_choice li.answer::before { width: 40px; height: 36px; } }
+	</style>
+
 *question: What's keeping you stuck right now?
 	*tip: Task: {taskName}
 	Anxiety
