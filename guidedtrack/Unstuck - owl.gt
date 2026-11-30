@@ -18,7 +18,7 @@
 	>> owlMessage = ""
 
 >> owlLabels = ["Egg", "Cracking", "Hatchling", "Chick", "Fledgling", "Young owl", "Full owl"]
->> owlCaptions = ["Finish one round and see what hatches 🐣", "It's starting to crack. One more round to go.", "It hatched! Keep going and watch it grow.", "Growing fast, keep going.", "Getting its feathers now.", "Almost fully grown.", "Fully grown! Thanks for showing up today. Hatch a new one whenever you like."]
+>> owlCaptions = ["Finish two rounds and see what hatches 🐣", "It's starting to crack. One more round and it hatches.", "It hatched! Keep going and watch it grow.", "Growing fast, keep going.", "Getting its feathers now.", "Almost fully grown.", "Fully grown. Your next round starts a new egg, or hatch one now."]
 >> owlDotRows = ["● ○ ○ ○ ○ ○ ○", "● ● ○ ○ ○ ○ ○", "● ● ● ○ ○ ○ ○", "● ● ● ● ○ ○ ○", "● ● ● ● ● ○ ○", "● ● ● ● ● ● ○", "● ● ● ● ● ● ●"]
 >> owlLabel = owlLabels[owlStage + 1]
 >> owlCaption = owlCaptions[owlStage + 1]
@@ -33,7 +33,8 @@
 	>> owlsGrownToday = 0
 
 -- Owls fully grown today: the ones already swapped for a new egg, plus the current one
--- if it finished growing today. Shown as a row of little owls (at most 12).
+-- if it finished growing today. Shown as a row of little owls (at most 12). With none, the
+-- shelf div is empty (no stray <br>), so .uo-shelf:empty hides it.
 >> owlShelfCount = owlsGrownToday
 *if: owlStage = 6
 	*if: not owlFullDate
@@ -43,7 +44,7 @@
 >> owlShelfLabel = ""
 >> owlShelfIcons = ""
 *if: owlShelfCount > 0
-	>> owlShelfLabel = "Owls grown today: {owlShelfCount}"
+	>> owlShelfLabel = "Owls grown today: {owlShelfCount}<br>"
 	>> owlShelfShown = owlShelfCount
 	*if: owlShelfShown > 12
 		>> owlShelfShown = 12
@@ -69,6 +70,17 @@
 		.uo-shelf { font-size: 13px; color: #737373; margin-top: 8px; }
 		.uo-shelf:empty { display: none; }
 		.uo-mini { display: inline-block; width: 34px; height: 34px; margin: 6px 1px 0; vertical-align: middle; background: url(https://programs.clearerthinking.org/unstuck/img/owl-7.svg) center / contain no-repeat; }
+		/* Phones: a compact card (drawing on the left, text on the right), so the question stays
+		   above the fold (persona test 2026-11-30). */
+		@media (max-width: 600px) {
+			.uo-card { display: grid; grid-template-columns: 76px 1fr; column-gap: 12px; align-items: center; text-align: left; padding: 12px 14px; margin-bottom: 14px; }
+			.uo { grid-column: 1; grid-row: 1 / span 4; height: 76px; margin: 0; }
+			.uo-img { width: 76px; height: 76px; }
+			.uo-cap, .uo-msg, .uo-dots, .uo-shelf { grid-column: 2; }
+			.uo-cap { margin: 0 0 4px; font-size: 13px; }
+			.uo-msg { font-size: 13px; padding: 8px 10px; }
+			.uo-dots { margin-top: 4px; }
+		}
 	</style>
 
 -- Separate block on purpose: GuidedTrack does not fill in {variables} inside an *html
@@ -80,5 +92,5 @@
 		<div class="uo-cap">{owlCaption}</div>
 		<div class="uo-msg">{owlMessage}</div>
 		<div class="uo-dots">{owlDots}</div>
-		<div class="uo-shelf">{owlShelfLabel}<br>{owlShelfIcons}</div>
+		<div class="uo-shelf">{owlShelfLabel}{owlShelfIcons}</div>
 	</div>

@@ -187,9 +187,9 @@ QUESTIONS_BEFORE_A_COUNTDOWN = [
     "*question: {fearReflection}",                       # -> inhale
     "*question: Take one deep inhale",                   # inhale -> the step (no way back onto it)
     "*question: Which quick resets will you do?",        # tiredness choice -> first picked timer
-    "*question: Stand up, stretch",                      # stretch -> jumping jacks / breathing
+    "*question: Stretch for 60 seconds",                 # stretch -> jumping jacks / breathing
     "*question: Do jumping jacks",                       # jumping jacks -> breathing / checklist
-    "*question: Sit down and breathe fast",              # breathing -> checklist
+    "*question: Sit down and do energetic breathing",    # breathing -> checklist
     "*question: You can start on the task even though",  # -> timer
     "*question: What would you like to do?",             # -> timer
     "*question: Ready to start?",                        # -> timer
@@ -213,17 +213,26 @@ def test_every_countdown_question_is_in_the_protected_list():
 def test_pages_with_a_back_setting_start_with_content():
     """The per-question back setting is looked up under the page's restart node but stored
     under its first content node; a page that starts with *if/*program needs the marker."""
-    after_cause = section(GT_MAIN, '>> cause = "unsure"', '*if: cause = "unsure"')
+    after_cause = section(GT_MAIN, '>> cause = "unsure"', '*if: causeCard = "unsure"')
     assert 'class="ut-anchor"' in after_cause
     confirm = section(GT_MAIN, "*label: confirmStep", "*program: Unstuck - owl")
     assert 'class="ut-anchor"' in confirm
     tiredness = section(GT_MAIN, "*save: fatigueActivities", "*if: pickedStretch > 0")
-    assert tiredness.index('class="ut-anchor"') < tiredness.index(">> pickedStretch")
+    assert tiredness.index('class="ut-anchor"') < tiredness.index(">> pickedStretch = fatigueActivities")
+    # the page after the "Not sure" picker (it can be the tiredness choice) starts with content
+    after_picker = section(GT_MAIN, '>> cause = "unsure"\n\n', '*if: cause = "uncertain"')
+    assert 'class="ut-anchor"' in after_picker
     for timer_block in ("*if: pickedJacks > 0", "*if: pickedBreathing > 0"):
         before = GT_MAIN[:GT_MAIN.index(timer_block)].rstrip().splitlines()[-1].strip()
         assert before == '<div class="ut-anchor"></div>', timer_block
     timer = section(GT_MAIN, ">> roundPending = 1", "*question: Go do it.")
     assert timer.index('class="ut-anchor"') < timer.index("*program: Unstuck - owl")
+    # going back from the reminder re-runs the round-done page from its top, so planKind is
+    # reset only once per round (round credit, hatch), never on that page
+    plan = section(GT_MAIN, "-- PLAN THE NEXT ROUND", "*question: When will you use Unstuck next?")
+    assert '>> planKind = "none"' not in plan.split("------\n")[-1]
+    assert '>> planKind = "none"' in block_under(GT_MAIN, "*if: roundPending = 1")
+    assert '>> planKind = "none"' in section(GT_MAIN, "*label: hatchOwl", "*goto: roundDone")
 
 
 def test_a_round_is_credited_once():
@@ -257,16 +266,31 @@ def test_a_new_task_resets_only_after_it_is_entered():
 
 def test_ai_request_runs_once_per_click_and_is_capped():
     click = block_under(GT_MAIN, "*click")
-    assert click == [">> aiRequested = 1", "*goto: aiSuggest"]
+    assert click == [">> aiRequested = 1", ">> aiPrevDefault = actionDefault", "*goto: aiSuggest"]
     ai = section(GT_MAIN, "*label: aiSuggest", "*goto: askAction\n")
     assert ai.splitlines()[1].strip() == "*header: Suggest with AI", "the page must start with content"
     guarded = block_under(GT_MAIN, "*if: aiRequested = 1")
     assert any(l.startswith("*service: unstuckSuggest") for l in guarded)
     assert guarded[0] == ">> aiRequested = 0"
     assert "*if: aiCallsToday >= aiDailyLimit" in guarded
-    assert '*send: {"task" -> taskName, "previousActions" -> stepsDone, "clientId" -> aiClientId}' in guarded
+    assert '*send: {"task" -> taskName, "previousActions" -> stepsDone, "stuckNote" -> stuckNote, "clientId" -> aiClientId}' in guarded
     assert re.search(r"^>> aiEnabled = 1$", GT_MAIN, flags=re.M)
-    assert "*component" in block_under(GT_MAIN, "*if: aiEnabled = 1")
+    assert "*if: aiAvailable = 1\n\t*component" in GT_MAIN
+    # the button (and every mention of it) goes away once the day's cap is used
+    assert GT_MAIN.count("*if: aiEnabled = 1 and aiCallsToday < aiDailyLimit") == 2
+    for mention in ("or use Suggest with AI on the next screen and judge", "or use Suggest with AI on the next screen.</li>"):
+        i = GT_MAIN.index(mention)
+        assert GT_MAIN.rfind("*if: aiAvailable = 1", 0, i) > GT_MAIN.rfind("*if: not (aiAvailable = 1)", 0, i)
+
+
+def test_declining_the_ai_never_empties_the_step_box():
+    """Persona test 2026-11-30: "I'll write my own", an error or the cap used to wipe a saved next step."""
+    assert gt_children(GT_MAIN, "I'll write my own") == [">> actionDefault = aiPrevDefault"]
+    for state in ("*if: aiState = 2", "*if: aiState = 3"):
+        assert block_under(GT_MAIN, state)[0] == ">> actionDefault = aiPrevDefault", state
+    assert ">> nextNote = \"\"" not in gt_children(GT_MAIN, "Use that step now")
+    after_save = section(GT_MAIN, "*save: action\n", "*goto: confirmStep")
+    assert '>> nextNote = ""' in after_save and '>> actionDefault = ""' in after_save
 
 
 def test_ai_errors_are_readable():
@@ -305,7 +329,18 @@ def test_owl_count_resets_by_date_in_the_subprogram_only():
 def test_fast_mode_shortens_every_timer():
     for name in ("timerLength", "stretchLength", "breathLength", "inhaleLength", "jacksLength"):
         assert len(re.findall(r">> %s = \d+\.(?:seconds|minutes)" % name, GT_MAIN)) == 2, name
-        assert f"*countdown: {name}" in GT_MAIN
+        assert f"*countdown: {name}" in GT_MAIN or name == "timerLength"
+    assert ">> timerEnds = calendar::now + timerLength" in GT_MAIN
+
+
+def test_a_reload_keeps_the_timer_clock():
+    """Persona test 2026-11-30: a reload restarted the 10 minutes. The end time is stored before
+    the page's restart point; only what is left is counted down (verified live: a computed
+    duration works and a negative one moves on at once)."""
+    timer = section(GT_MAIN, ">> owlMessages.shuffle", "*question: Go do it.")
+    assert timer.index(">> timerEnds = calendar::now + timerLength") < timer.index('class="ut-anchor"') \
+        < timer.index(">> timerLeft = timerEnds - calendar::now")
+    assert "*countdown: timerLeft" in gt_children(GT_MAIN, "*question: Go do it.")
 
 
 # ---------- Spencer's review (2026-09-04) and Travis's (2026-10-23) ----------
@@ -315,7 +350,7 @@ def test_spencer_and_travis_wording():
         assert old not in GT_MAIN, old
     assert "stay seated" in GT_MAIN
     assert "Fear of bad news" in gt_options(GT_MAIN, "*question: Briefly describe what you're feeling")
-    assert "Some outcomes really can go badly." in GT_MAIN
+    assert "some outcomes really can go badly." in GT_MAIN
     assert "Try again, or just describe it yourself." in GT_MAIN
 
 
@@ -328,13 +363,28 @@ def test_motivation_technique_does_not_ask_for_the_tiny_step():
 def test_tiredness_offers_three_timed_resets_to_pick_from():
     """Spencer 18 + Igor 2026-11-30: any of stretch, jumping jacks, energetic breathing, or none."""
     choices = gt_options(GT_MAIN, "*question: Which quick resets will you do?")
-    assert choices == ["Quick stretch (60 seconds)", "Jumping jacks (30 seconds)", "Energetic breathing, seated (30 seconds)"]
+    assert choices == ["Quick stretch (60 seconds)", "Jumping jacks or marching in place (30 seconds)", "Energetic breathing, seated (30 seconds)"]
     gt_block = section(GT_MAIN, '*if: cause = "fatigue"', '*if: cause = "distraction"')
     assert gt_block.count("*countdown:") == 3
     for choice in choices:  # each choice is counted under its exact text
         assert 'fatigueActivities.count("%s")' % choice in gt_block
-    assert len(gt_options(GT_MAIN, "*question: A few more quick pick-me-ups.")) == 3
+    assert len(gt_options(GT_MAIN, "*question: A few quick boosts.")) == 3
     assert len(gt_options(GT_MAIN, "*question: What will you do before you start?")) == 5
+    # the cautions are on the choice screen, before anyone picks the breathing
+    tip = gt_children(GT_MAIN, "*question: Which quick resets will you do?")[0]
+    assert "pregnant" in tip and "epilepsy" in tip
+    # "feeling better?" only after something was done, and "Not really" can stop for the day
+    assert "*if: fatigueDone > 0" in gt_block
+    assert "*goto: doneForToday" in section(GT_MAIN, "\t\t\tNot really\n", "*label: askAction")
+
+
+def test_a_reload_never_runs_a_reset_that_was_not_ticked():
+    """Persona test 2026-11-30: reloading a reset page ran all three. The flags are computed once,
+    behind a guard set before the checkbox question."""
+    gt_block = section(GT_MAIN, '*if: cause = "fatigue"', '*if: cause = "distraction"')
+    assert gt_block.index(">> fatigueComputed = 0") < gt_block.index("*question: Which quick resets")
+    guarded = block_under(GT_MAIN, "*if: fatigueComputed = 0")
+    assert guarded[0] == ">> fatigueComputed = 1" and len([g for g in guarded if g.startswith(">> picked")]) == 3
 
 
 def test_not_sure_offers_every_technique():
@@ -344,19 +394,22 @@ def test_not_sure_offers_every_technique():
     assert [o.split(":")[0] for o in options[:-1]] == ["Anxiety", "Low motivation", "Tiredness", "Difficulty focusing", "Don't know where to start"]
     assert options[-1] == "None of these, go straight to a tiny step."
     picker = section(GT_MAIN, question, "-- TECHNIQUE: DON'T KNOW WHERE TO START")
-    assert re.findall(r'>> cause = "(\w+)"', picker) == ["fear", "motivation", "fatigue", "distraction", "uncertain"]
+    assert re.findall(r'>> cause = "(\w+)"', picker) == ["fear", "motivation", "fatigue", "distraction", "uncertain", "unsure"]
+    # the picker tests the card picked, which its own answers never change, so the back arrow
+    # brings it back
+    assert '*if: causeCard = "unsure"' in GT_MAIN and "causeCard =" not in picker
 
 
 # ---------- Spencer's procrastination workshop (2026-11-24), applied 2026-11-30 ----------
 COACH_LINK = "https://www.clearerthinking.org/coaching?utm_source=unstuck&amp;utm_medium=tool&amp;utm_campaign=unstuck_stuck"
 WORKSHOP_LINES = [
-    "A foggy task gets clearer once the first step is concrete. Picture the very first physical action, like opening the file or writing one sentence.",
-    "Just 3 minutes: give yourself permission to stop after 3 minutes. Once you've started, you'll often keep going.",
+    "A vague task gets clearer once the first step is concrete. Picture the very first physical action, like opening the file or writing one sentence.",
+    "Just start: promise yourself only the first few minutes. Once you've started, you'll often keep going.",
     "Temptation bundling: pair the task with something you enjoy, like a favorite drink or playlist.",
     'If the thought comes back, try saying to yourself: "I\'m having the thought that..." It\'s a thought, not an order, and you can start anyway.',
-    "Only have 10 minutes? That's enough for one tiny step.",
+    "Ten minutes is enough for one tiny step.",
     "Explain it: describe what has you stuck below, as if to someone who knows nothing about the task. Many people find that explaining it is enough to get unstuck.",
-    "Stuck on this kind of task again and again? A coach can help you work out why it keeps happening and build the skills to get past it. Clearer Thinking offers paid coaching:",
+    "Getting stuck on the same task more than once is common. If it keeps happening, a coach can help you work out why. Clearer Thinking offers paid coaching:",
     "Before you go: what's the very next step on this task?",
 ]
 
@@ -374,10 +427,18 @@ def test_coaching_note_only_from_the_second_stuck_and_tagged():
 
 def test_stuck_and_stopping_are_wired():
     timer_options = gt_options(GT_MAIN, "*question: Time's up. How did it go?")
-    assert timer_options == ["I've finished this step", "I've finished the whole task", "I got stuck", "Pick a different step"]
-    stuck_branch = section(GT_MAIN, "\tI got stuck", "\tPick a different step")
+    assert timer_options == ["I've finished this step", "I've finished the whole task", "I got stuck",
+                             "I didn't get started", "Pick a different step"]
+    stuck_branch = section(GT_MAIN, "\tI got stuck", "\tI didn't get started")
     assert ">> roundPending = 0" in stuck_branch and "*goto: gotStuck" in stuck_branch
-    assert GT_MAIN.count("*goto: stopping") == 2  # both round-done menus
+    not_started = gt_children(GT_MAIN, "I didn't get started")
+    assert not_started[0] == ">> roundPending = 0" and not_started[-1] == "*goto: askAction"
+    assert GT_MAIN.count("*goto: stopping") == 2  # the two menus of an unfinished task
+    # the next step is optional; an empty one, and every other way out, ends on the goodbye page
+    assert "*blank" in gt_children(GT_MAIN, "*question: Before you go")
+    for way_out in ("*question: Saved. Next time", "*question: What would you like to do?"):
+        assert "That's all for today" in gt_options(GT_MAIN, way_out), way_out
+    assert GT_MAIN.count("*goto: doneForToday") == 6
     assert "*default: nextNote" in gt_children(GT_MAIN, "*question: Before you go")
     assert ">> actionDefault = nextNote" in gt_children(GT_MAIN, "Use that step now")
 
@@ -385,17 +446,19 @@ def test_stuck_and_stopping_are_wired():
 # ---------- plan the next round (implementation intention, 2026-11-30) ----------
 def test_plan_next_round_is_asked_once_a_day_after_a_finished_round():
     assert ">> planDate = \"\"" in block_under(GT_MAIN, "*if: not planDate")
-    plan = section(GT_MAIN, "-- PLAN THE NEXT ROUND", "*if: owlStage < 6")
+    plan = section(GT_MAIN, "-- PLAN THE NEXT ROUND", "*question: What now?")
     assert plan.index("*question: When will you use Unstuck next?") > 0
     assert "*if: not (planDate = planToday)" in plan
     question = block_under(GT_MAIN, "*if: not (planDate = planToday)")
     assert question[0] == "*question: When will you use Unstuck next?"
     assert ">> planDate = planToday" in question, "answered once per day, whichever option"
     assert gt_options(GT_MAIN, "*question: When will you use Unstuck next?") == [
-        "Tomorrow, at a time I pick", "Next time I catch myself putting something off", "Right now"]
-    assert gt_children(GT_MAIN, "Right now") == [">> planDate = planToday", "*goto: askAction"]
+        "Tomorrow, at a time I pick", "Next time I notice I'm avoiding something", "Right now"]
+    right_now = block_under(GT_MAIN, "Right now")
+    assert right_now[0] == ">> planDate = planToday" and right_now[-1] == "*goto: askAction"
+    assert "*goto: newTask" in right_now, "a finished task goes to a new one"
     # it sits between the round's praise and "What now?", and only once in the program
-    assert GT_MAIN.index("That's one more round in the books.") < GT_MAIN.index("-- PLAN THE NEXT ROUND") < GT_MAIN.index("*question: What now?")
+    assert GT_MAIN.index("{roundMessage}") < GT_MAIN.index("-- PLAN THE NEXT ROUND") < GT_MAIN.index("*question: What now?")
     assert GT_MAIN.count("*question: When will you use Unstuck next?") == 1
 
 
@@ -410,6 +473,9 @@ def test_plan_time_builds_calendar_links_from_the_printed_datetime():
     assert '>> planWhenText = "{planWhen}"' in time_block
     assert '>> planWhenUrl = planWhenText.encode("URL")' in time_block
     assert '>> planTaskUrl = taskName.encode("URL")' in time_block
+    # .encode("URL") leaves & # + alone (verified live), which cut the event title at the "&"
+    assert '>> urlFixes = [["&", "%26"], ["#", "%23"], ["+", "%2B"]]' in time_block
+    assert time_block.index(">> urlFixes") < time_block.index("*for: urlFix in urlFixes") < time_block.index("href=")
     links = re.findall(r'href="([^"]+)"', time_block)
     assert len(links) == 2
     for link, kind in zip(links, ("google", "ics")):
@@ -421,8 +487,8 @@ def test_plan_time_builds_calendar_links_from_the_printed_datetime():
 
 def test_plan_cue_gives_the_if_then_line_and_a_countable_bookmark():
     cue = "\n".join(block_under(GT_MAIN, '*if: planKind = "cue"'))
-    assert "If I notice I'm putting something off, then I open Unstuck and do one round." in cue
-    assert 'href="https://programs.clearerthinking.org/unstuck/?src=bookmark"' in cue
+    assert "If I notice I'm avoiding something, then I open Unstuck and do one round." in cue
+    assert 'href="https://programs.clearerthinking.org/unstuck/?src=bookmark" target="_blank"' in cue
     assert "{" not in re.sub(r"<style.*?</style>", "", cue, flags=re.S), "no typed text in this html"
 
 
@@ -446,7 +512,7 @@ def test_ai_daily_cap_is_100_per_person_and_3_in_fast_mode():
 def test_timer_hides_its_answer_and_the_options_follow_with_the_chime():
     timer_page = section(GT_MAIN, ">> roundPending = 1", "*question: Go do it.")
     assert "ul.answers { display: none !important; }" in timer_page
-    assert gt_options(GT_MAIN, "*question: Go do it. A few options will appear below once the timer is over.") == ["Continue"]
+    assert gt_options(GT_MAIN, "*question: Go do it. A few options will appear here once the timer is over.") == ["Continue"]
     options_page = section(GT_MAIN, "*question: Go do it.", "*question: Time's up. How did it go?")
     assert "*audio: https://programs.clearerthinking.org/unstuck/chime.mp3" in options_page
     assert GT_MAIN.count("*audio:") == 1
@@ -462,3 +528,42 @@ def test_task_page_button_reads_start_and_owl_hides_the_stage_name():
     task_page = section(GT_MAIN, "*label: newTask", "*question: What are you procrastinating on?")
     assert '.answer_submit.textbox::after { content: "Start";' in task_page
     assert ".uo-label { display: none; }" in GT_OWL
+
+
+# ---------- persona test fixes (2026-11-30) ----------
+def test_a_finished_task_is_not_offered_more_time():
+    menus = [m.start() for m in re.finditer(r"^\*if: taskFinished = 1 and owlStage", GT_MAIN, flags=re.M)]
+    assert len(menus) == 2
+    for start in menus:
+        menu = GT_MAIN[start:GT_MAIN.index("\n*if:", start + 1)]
+        options = [l for l in menu.split("\n") if l.startswith("\t\t") and not l.startswith("\t\t\t")]
+        assert "\t\tAnother 10 minutes on this task" not in options and "\t\tI'm stopping for now" not in options
+        assert "\t\tThat's all for today" in options
+
+
+def test_an_owl_is_counted_once_and_a_full_owl_hatches_on_the_next_round():
+    hatch = section(GT_MAIN, "*label: hatchOwl", "*goto: roundDone")
+    assert "*if: owlStage = 6" in hatch and hatch.index("*if: owlStage = 6") < hatch.index("owlsGrownToday + 1")
+    credit = section(GT_MAIN, "*if: roundPending = 1", "*label: roundDone")
+    assert credit.index("*if: owlStage = 6") < credit.index(">> owlStage = owlStage + 1")
+    assert gt_collection(GT_OWL, "owlCaptions")[0].startswith("Finish two rounds")
+
+
+def test_the_anxiety_path_does_not_grade_answers_or_contradict_a_fact():
+    assert "Exactly." not in GT_MAIN
+    assert "just a thought, not a fact" not in GT_MAIN
+    assert "Sad or heavy-hearted" in gt_options(GT_MAIN, "*question: Briefly describe what you're feeling")
+    assert "*if: cause = \"fear\" and roundOfTask = 0" in GT_MAIN
+
+
+def test_motivation_uses_ten_buttons_and_answers_a_low_score():
+    options = gt_options(GT_MAIN, "*question: From 1 to 10, how good would that feel?")
+    assert options == [str(n) for n in range(1, 11)]
+    assert "*type: slider" not in GT_MAIN
+    assert "*if: motivationRating < 5" in GT_MAIN
+
+
+def test_the_stuck_note_comes_back_and_is_used_once():
+    step = section(GT_MAIN, "*label: askAction", "*question: {actionQuestion}")
+    assert "You said you're stuck on: {stuckNote}" in step
+    assert '>> stuckNote = ""' in section(GT_MAIN, "*save: action\n", "*goto: confirmStep")

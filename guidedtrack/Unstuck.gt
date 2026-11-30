@@ -49,6 +49,12 @@
 --   *if/*program/*for/*service node (or its first content), re-running everything from
 --   there. Anything that must happen once (crediting a round, calling the AI) is guarded
 --   by a flag set BEFORE that restart point and cleared when it runs.
+-- - A reload of a timer page would restart its countdown from the full length, so the timer
+--   stores its end time (timerEnds) before the restart point and counts down only what is
+--   left (a negative countdown moves on at once).
+-- - .encode("URL") leaves & # + = ? untouched (like encodeURI), so text sent in a query
+--   string is fixed up by hand (urlFixes).
+-- - Durations cannot be compared (left < 1.seconds is always false); compare numbers.
 --------------------------------------------------------------------------------
 
 *settings
@@ -89,10 +95,24 @@
 	>> planDate = ""
 *if: not nextNote
 	>> nextNote = ""
+*if: not stuckNote
+	>> stuckNote = ""
+*if: not stepHint
+	>> stepHint = ""
+*if: not roundMessage
+	>> roundMessage = ""
+*if: not planKind
+	>> planKind = "none"
 *if: not aiClientId
 	>> idChars = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
 	>> idChars.shuffle
 	>> aiClientId = "gt-{idChars[1]}{idChars[2]}{idChars[3]}{idChars[4]}{idChars[5]}{idChars[6]}{idChars[7]}{idChars[8]}{idChars[9]}{idChars[10]}"
+
+-- aiAvailable: whether "Suggest with AI" is offered (and mentioned) right now. Recomputed on the
+-- step page, where a new day also starts the per-person count again, and after each AI call.
+>> aiAvailable = 0
+*if: aiEnabled = 1 and aiCallsToday < aiDailyLimit
+	>> aiAvailable = 1
 
 >> timerLength = 10.minutes
 >> stretchLength = 60.seconds
@@ -106,7 +126,7 @@
 	>> jacksLength = 3.seconds
 	>> inhaleLength = 3.seconds
 
->> owlMessages = ["Dealing with procrastination can be genuinely challenging, and you're capable of doing this anyway. Take a deep breath and go for it.", "Struggling to start doesn't mean something's wrong with you. It's a skill anyone can build, like learning an instrument, and you're building it right now.", "Whatever you're feeling about this task right now is okay. No judgment here, just the next small step.", "That voice telling you that you can't or shouldn't? It's just a thought, not a fact. You can let it pass and start anyway.", "You're far from alone. Procrastination affects a huge number of people, and it's not a character flaw, it's just something brains do."]
+>> owlMessages = ["Dealing with procrastination can be genuinely challenging, and you're capable of doing this anyway. Take a deep breath and go for it.", "Struggling to start doesn't mean something's wrong with you. It's a skill anyone can build, like learning an instrument, and you're building it right now.", "Whatever you're feeling about this task right now is okay. No judgment here, just the next small step.", "You don't have to feel ready to start. The feeling often catches up once you've begun.", "You're far from alone. Procrastination affects a huge number of people, and it's not a character flaw, it's just something brains do."]
 
 ---------------------------------------------------------------------------------
 -- TASK
@@ -119,6 +139,7 @@
 		.program_container .unstuck-sub { font-size: 15px !important; color: #737373 !important; text-align: center; margin: 0 0 28px 0 !important; }
 		.program_container .main .answer_submit.textbox { font-size: 0 !important; }
 		.program_container .main .answer_submit.textbox::after { content: "Start"; font-size: 16px; }
+		.program_container .main:has(input:placeholder-shown) .answer_submit { opacity: .45; cursor: not-allowed; }
 	</style>
 	<p class="unstuck-brand">Unstuck</p>
 	<p class="unstuck-sub">Research-backed techniques to help you overcome procrastination, 10 minutes at a time</p>
@@ -137,6 +158,8 @@
 >> actionDefault = ""
 >> stuckCount = 0
 >> nextNote = ""
+>> stuckNote = ""
+>> stepHint = ""
 
 ---------------------------------------------------------------------------------
 -- CAUSE
@@ -164,16 +187,22 @@
 *question: What's keeping you stuck right now?
 	*tip: Task: {taskName}
 	Anxiety
+		>> causeCard = "fear"
 		>> cause = "fear"
 	Low motivation
+		>> causeCard = "motivation"
 		>> cause = "motivation"
 	Tiredness
+		>> causeCard = "fatigue"
 		>> cause = "fatigue"
 	Difficulty focusing
+		>> causeCard = "distraction"
 		>> cause = "distraction"
 	Don't know where to start
+		>> causeCard = "uncertain"
 		>> cause = "uncertain"
 	Not sure
+		>> causeCard = "unsure"
 		>> cause = "unsure"
 
 -- Invisible marker: makes this page start with content (see the header, back arrow).
@@ -185,9 +214,11 @@
 -- replaces cause, so the technique blocks below and the confirm screen treat it as if
 -- that card had been picked. Same lines as UNSURE_OPTIONS in the web prototype.
 ---------------------------------------------------------------------------------
-*if: cause = "unsure"
+-- It tests causeCard, not cause: the answers below change cause, and a back-arrow visit to this
+-- page must show the picker again.
+*if: causeCard = "unsure"
 	*question: Which of these do you think would help most now?
-		*tip: Go with your first guess. You can pick something else next round.
+		*tip: Go with your first guess.
 		Anxiety: name the feeling, check whether it's a fact, then breathe.
 			>> cause = "fear"
 		Low motivation: picture the task done and decide whether a little progress is worth it.
@@ -199,6 +230,12 @@
 		Don't know where to start: name the smallest first step, with AI ideas if you want.
 			>> cause = "uncertain"
 		None of these, go straight to a tiny step.
+			>> cause = "unsure"
+
+-- Invisible marker: the page after the picker must start with content (back arrow; see the
+-- header). Without it the tiredness choice page kept an arrow next to a countdown.
+*html
+	<div class="ut-anchor"></div>
 
 ---------------------------------------------------------------------------------
 -- TECHNIQUE: DON'T KNOW WHERE TO START (plan the smallest step; the AI box follows)
@@ -206,8 +243,11 @@
 *if: cause = "uncertain"
 	*header: Don't know where to start: a quick technique
 	Task: {taskName}
-	A foggy task gets clearer once the first step is concrete. Picture the very first physical action, like opening the file or writing one sentence.
-	Still unsure? Ask someone who has done this kind of task, or tap Suggest with AI on the next screen and judge its ideas yourself.
+	A vague task gets clearer once the first step is concrete. Picture the very first physical action, like opening the file or writing one sentence.
+	*if: aiAvailable = 1
+		Still unsure? Ask someone who has done this kind of task, or use Suggest with AI on the next screen and judge its ideas yourself.
+	*if: not (aiAvailable = 1)
+		Still unsure? Ask someone who has done this kind of task.
 	*button: Okay, I'm ready
 
 ---------------------------------------------------------------------------------
@@ -217,27 +257,28 @@
 	*header: Anxiety or fear: a quick technique
 
 	*question: Briefly describe what you're feeling right now, and notice where in your body you feel it.
-		*tip: Pick the closest one, or write your own. Where you feel it is just for noticing; no need to write it down.
+		*tip: Pick the closest one and press Next, or write your own. Where you feel it is just for noticing; no need to write it down.
 		Fear of failing
 		Fear of being judged
 		Fear of not being good enough
 		Fear of making a mistake
 		Fear of bad news
 		Anxious about the outcome
+		Sad or heavy-hearted
 		*other
 		*save: fearFeeling
 
 	*header: Anxiety or fear: a quick technique
-	You wrote: {fearFeeling}
+	Your feeling: {fearFeeling}
 	Whatever it is, it's okay to feel it. No need to push it away or judge it right now.
 
-	*question: Is what you're fearing or anxious about a fact, or just a subjective interpretation?
+	*question: Is what's worrying you a fact, or your reading of the situation?
 		It's a fact
-			>> fearReflection = "Then the worry makes sense. Some outcomes really can go badly. One small step is still possible, though, and doing something usually tells you more about how bad it is than avoiding it does."
-		It's a subjective interpretation
-			>> fearReflection = "Exactly. It's an interpretation, not a fact, and you can notice it and set it down without needing it resolved."
+			>> fearReflection = "Then it makes sense to feel this way. Some things really are hard, and some outcomes really can go badly. One small step is still possible. Doing something usually tells you more than avoiding it does."
+		It's my reading of it
+			>> fearReflection = "Then you can notice it as a reading, not a certainty. You don't need to settle it before you start."
 		Not sure
-			>> fearReflection = "That's okay. Not being sure is itself a sign it isn't a settled fact. You don't have to resolve it now; you can hold it lightly and still take one small step."
+			>> fearReflection = "That's okay. You don't have to settle it now. One small step works either way."
 
 	*header: Anxiety or fear: a quick technique
 
@@ -260,25 +301,45 @@
 	Task: {taskName}
 	Take a moment to imagine this task is already done.
 
+	-- Ten buttons in one row (five on phones) instead of a slider: a slider must be moved even
+	-- when the middle is the answer, and had no end labels.
+	*html
+		<style>
+			.program_container .main ul.question_multiple_choice { display: grid !important; grid-template-columns: repeat(10, 1fr); gap: 6px !important; }
+			.program_container .main ul.question_multiple_choice li.answer { text-align: center !important; padding: 12px 0 !important; font-weight: 600 !important; }
+			@media (max-width: 520px) { .program_container .main ul.question_multiple_choice { grid-template-columns: repeat(5, 1fr); } }
+		</style>
+
 	*question: From 1 to 10, how good would that feel?
-		*type: slider
+		*tip: 1 means not at all, 10 means wonderful.
 		1
+			>> motivationRating = 1
 		2
+			>> motivationRating = 2
 		3
+			>> motivationRating = 3
 		4
+			>> motivationRating = 4
 		5
+			>> motivationRating = 5
 		6
+			>> motivationRating = 6
 		7
+			>> motivationRating = 7
 		8
+			>> motivationRating = 8
 		9
+			>> motivationRating = 9
 		10
-		*save: motivationRating
+			>> motivationRating = 10
 
 	*header: Low motivation: a quick technique
 
 	*question: Is it worth a small time investment to make a little progress right now?
 		Yes, worth it
-			>> motivationReflection = "Great, that's exactly the kind of small win that builds momentum. Let's use it."
+			>> motivationReflection = "Good. That pull is worth using, so let's turn it into one small step."
+			*if: motivationRating < 5
+				>> motivationReflection = "Okay. It may not feel great, and that's fine. A small step still moves it forward."
 		Not really sure
 			>> motivationReflection = "That's okay. Even a tiny bit of progress can shift how a task feels, and it's usually worth one small, low-effort step."
 
@@ -287,7 +348,7 @@
 	Two ways to make starting easier:
 	*html
 		<ul>
-			<li>Just 3 minutes: give yourself permission to stop after 3 minutes. Once you've started, you'll often keep going.</li>
+			<li>Just start: promise yourself only the first few minutes. Once you've started, you'll often keep going.</li>
 			<li>Temptation bundling: pair the task with something you enjoy, like a favorite drink or playlist.</li>
 		</ul>
 	*button: Okay, I'm ready
@@ -298,17 +359,24 @@
 -- countdown page, then the optional checklist. The choice question carries *back: no
 -- because the page after it may hold a countdown (see the header); each countdown
 -- carries it too, since the page after may hold the next one.
+-- The picked* flags are computed once (fatigueComputed): a reload of a countdown page
+-- restarts at a marker below and once ran every reset, ticked or not (persona test, 2026-11-30).
 ---------------------------------------------------------------------------------
 *if: cause = "fatigue"
 	*header: Tiredness: a quick technique
 	>> fatigueActivities = []
+	>> fatiguePickMeUps = []
+	>> fatigueComputed = 0
+	>> pickedStretch = 0
+	>> pickedJacks = 0
+	>> pickedBreathing = 0
 
 	*question: Which quick resets will you do?
-		*tip: Pick as many as you like, or none. Each one has its own short timer.
+		*tip: Pick as many as you like, or none. Each has its own short timer, and the next starts right after. Skip the energetic breathing if you're pregnant or have a heart or lung condition, epilepsy, or panic attacks.
 		*type: checkbox
 		*back: no
 		Quick stretch (60 seconds)
-		Jumping jacks (30 seconds)
+		Jumping jacks or marching in place (30 seconds)
 		Energetic breathing, seated (30 seconds)
 		*save: fatigueActivities
 
@@ -317,15 +385,17 @@
 	*html
 		<div class="ut-anchor"></div>
 
-	>> pickedStretch = fatigueActivities.count("Quick stretch (60 seconds)")
-	>> pickedJacks = fatigueActivities.count("Jumping jacks (30 seconds)")
-	>> pickedBreathing = fatigueActivities.count("Energetic breathing, seated (30 seconds)")
+	*if: fatigueComputed = 0
+		>> fatigueComputed = 1
+		>> pickedStretch = fatigueActivities.count("Quick stretch (60 seconds)")
+		>> pickedJacks = fatigueActivities.count("Jumping jacks or marching in place (30 seconds)")
+		>> pickedBreathing = fatigueActivities.count("Energetic breathing, seated (30 seconds)")
 
 	*if: pickedStretch > 0
 		*header: Tiredness: a quick technique
 
-		*question: Stand up, stretch for 60 seconds.
-			*tip: Reach up, bend to each side, then fold forward.
+		*question: Stretch for 60 seconds, standing or seated.
+			*tip: Reach up, bend gently to each side, then roll your shoulders. Move slowly and stop if anything hurts.
 			*countdown: stretchLength
 			*back: no
 			Next
@@ -338,7 +408,7 @@
 		*header: Tiredness: a quick technique
 
 		*question: Do jumping jacks for 30 seconds.
-			*tip: If jumping jacks aren't possible right now, march in place instead.
+			*tip: Or march in place if jumping isn't possible right now.
 			*countdown: jacksLength
 			*back: no
 			Next
@@ -350,40 +420,51 @@
 	*if: pickedBreathing > 0
 		*header: Tiredness: a quick technique
 
-		*question: Sit down and breathe fast for 30 seconds.
-			*tip: Quick exhale, then a slower, longer inhale. Repeat. Fast breathing can make you lightheaded, so stay seated, and don't do it while driving or in water (a bath or a pool). If you feel dizzy, stop and breathe normally.
+		*question: Sit down and do energetic breathing for 30 seconds.
+			*tip: A short, sharp exhale, then a fuller inhale, at a quick, steady pace. It can make you lightheaded, so stay seated, and don't do it while driving or in water (a bath or a pool). If you feel dizzy, stop and breathe normally.
 			*countdown: breathLength
 			*back: no
 			Next
 
 	*header: Tiredness: a quick technique
 
-	*question: A few more quick pick-me-ups.
+	*question: A few quick boosts.
 		*tip: Do as many of these as you think will help you, then continue.
 		*type: checkbox
 		Splash some cold water on your face.
-		Drink some water or caffeine.
+		Drink some water, or caffeine if it isn't late in the day.
 		Put on some energetic music.
 		*save: fatiguePickMeUps
 
-	*question: Are you feeling a little better and more ready to take this on?
-		*tip: No worries either way, we'll start small.
-		Yeah, a bit better
-		Not really, but let's try
+	-- Asked only when something was done: after nothing, "feeling better?" makes no sense.
+	-- (Counted from the reset flags: fatigueActivities.size + fatiguePickMeUps.size read as
+	-- nothing done after a stretch with no boosts ticked, verified live 2026-11-30.)
+	>> fatigueDone = pickedStretch + pickedJacks + pickedBreathing
+	*if: fatiguePickMeUps.size > 0
+		>> fatigueDone = fatigueDone + 1
+	*if: fatigueDone > 0
+		*question: Are you feeling a little better and more ready to take this on?
+			*tip: No worries either way, we'll start small.
+			Yeah, a bit better
+			Not really
+				*question: That's okay. When you're this tired, make the step even smaller than usual, or give yourself permission to rest first.
+					Try a very small step
+					Rest first: that's all for today
+						*goto: doneForToday
 
 ---------------------------------------------------------------------------------
 -- TECHNIQUE: DISTRACTIONS
 ---------------------------------------------------------------------------------
 *if: cause = "distraction"
 	*header: Difficulty focusing: a quick technique
-	Set yourself up to succeed, just like Odysseus did: clear away anything pulling at your attention before you start.
+	Set yourself up to succeed: clear away anything that pulls at your attention before you start.
 
 	*question: What will you do before you start?
 		*tip: Do as many of these as you think will help you, then continue.
 		*type: checkbox
-		Put your phone in another room.
+		Silence your phone and put it face down. If this page is on your phone, keep it open for the timer.
 		Close extra tabs and silence notifications.
-		Let people know you'll be heads-down for a few minutes.
+		Tell people you'll be busy for a few minutes.
 		Pick a sound that helps you with this kind of task: music without lyrics, pink or white noise, or quiet. What works differs from person to person, so experiment.
 		Try temptation bundling: pair the task with a small treat you only allow yourself while working on it, like a favorite drink or snack.
 		*save: distractionPrep
@@ -394,6 +475,8 @@
 *label: askAction
 -- "Suggest with AI" sits under the text box: GuidedTrack puts anything written after a question
 -- on the next page, so the box and the question are flattened into one column and reordered.
+-- While the box holds text the AI button is dimmed with a hint (asking the AI would leave the
+-- page and lose unsaved typing), and the submit button is greyed while the box is empty.
 *html
 	<style>
 		.program_container .main { display: flex; flex-direction: column; }
@@ -401,12 +484,25 @@
 		.program_container .main .prompt, .program_container .main .tip, .program_container .main textarea { order: 1; }
 		.program_container .main .component.clickable { order: 2; align-self: flex-start; margin-top: 10px !important; }
 		.program_container .main .answer_submit { order: 3; align-self: flex-start; }
+		.program_container .main:has(textarea:not(:placeholder-shown)) .component.clickable { opacity: .45 !important; pointer-events: none !important; }
+		.program_container .main:has(textarea:not(:placeholder-shown)) .component.clickable { flex-wrap: wrap; }
+		.program_container .main:has(textarea:not(:placeholder-shown)) .component.clickable::after { content: "Clear the box to ask the AI"; display: block; flex-basis: 100%; width: 100%; font-size: 13px; font-weight: 400; margin-top: 4px; }
+		.program_container .main:has(textarea:placeholder-shown) .answer_submit { opacity: .45; cursor: not-allowed; }
 	</style>
 
 >> actionQuestion = "What's one tiny step you could take right now that's on the path toward getting this done?"
 *if: roundOfTask > 0
 	>> actionQuestion = "What's the next easy thing you can do in 10 minutes?"
 >> stepsCount = stepsDone.size
+
+-- A new day starts the per-person AI count again.
+>> todayDate = calendar::date
+*if: not (aiCallsDate = todayDate)
+	>> aiCallsDate = todayDate
+	>> aiCallsToday = 0
+>> aiAvailable = 0
+*if: aiEnabled = 1 and aiCallsToday < aiDailyLimit
+	>> aiAvailable = 1
 
 *program: Unstuck - owl
 
@@ -418,11 +514,17 @@ Task: {taskName}
 	*for: doneStep in stepsDone
 		✓ {doneStep}
 
-*if: aiEnabled = 1
+*if: not (stepHint = "")
+	{stepHint}
+*if: not (stuckNote = "")
+	You said you're stuck on: {stuckNote}
+
+*if: aiAvailable = 1
 	*component
 		✨ Suggest with AI
 		*click
 			>> aiRequested = 1
+			>> aiPrevDefault = actionDefault
 			*goto: aiSuggest
 
 *question: {actionQuestion}
@@ -432,7 +534,11 @@ Task: {taskName}
 	*default: actionDefault
 	*save: action
 
+-- The step is saved: the pre-fill, the saved next step and the one-round notes are used up.
 >> actionDefault = ""
+>> nextNote = ""
+>> stepHint = ""
+>> stuckNote = ""
 *goto: confirmStep
 
 ---------------------------------------------------------------------------------
@@ -442,6 +548,8 @@ Task: {taskName}
 -- to this page (back arrow, reload, return visit) shows the last answer instead of
 -- asking the AI again. The *header comes first on purpose: it is this page's restart
 -- point, so a revisit re-checks aiRequested instead of re-running the *service.
+-- The click also keeps the box's pre-fill (aiPrevDefault); declining the suggestion, an
+-- error or the cap puts it back, so a saved next step is never lost.
 ---------------------------------------------------------------------------------
 *label: aiSuggest
 *header: Suggest with AI
@@ -462,7 +570,7 @@ Task: {taskName}
 		*service: unstuckSuggest
 			*path: /api/suggest
 			*method: POST
-			*send: {"task" -> taskName, "previousActions" -> stepsDone, "clientId" -> aiClientId}
+			*send: {"task" -> taskName, "previousActions" -> stepsDone, "stuckNote" -> stuckNote, "clientId" -> aiClientId}
 			*success
 				>> aiSuggestion = it["suggestion"]
 				>> aiState = 1
@@ -472,13 +580,14 @@ Task: {taskName}
 
 *if: aiState = 1
 	*question: ✨ {aiSuggestion}
-		*tip: You can edit it on the next screen. If your task description was broad, this is a best guess.
+		*tip: This suggestion comes from an AI model. You can edit it on the next screen. If your task description was broad, this is a best guess.
 		Use this step
 			>> actionDefault = aiSuggestion
 		I'll write my own
-			>> actionDefault = ""
+			>> actionDefault = aiPrevDefault
 
 *if: aiState = 2
+	>> actionDefault = aiPrevDefault
 	*if: aiErrorCode = 429
 		Lots of AI suggestions were asked for in a short time, so they are paused for now. Try again later, or just describe the step yourself.
 	*if: aiErrorCode = 503
@@ -490,6 +599,7 @@ Task: {taskName}
 	*button: OK
 
 *if: aiState = 3
+	>> actionDefault = aiPrevDefault
 	You've used today's AI suggestions. Describe the step yourself, it works just as well.
 	*button: OK
 
@@ -497,7 +607,8 @@ Task: {taskName}
 
 ---------------------------------------------------------------------------------
 -- GOT STUCK during a round (Spencer's workshop: getting unstuck). The round is not
--- credited. From the 2nd time on one task, a note points to paid coaching.
+-- credited. From the 2nd time on one task, a note points to paid coaching. What the
+-- person writes comes back on the step page and goes to the AI with the task.
 ---------------------------------------------------------------------------------
 *label: gotStuck
 *header: Getting unstuck
@@ -506,41 +617,81 @@ Try one of these:
 	<ul>
 		<li>Explain it: describe what has you stuck below, as if to someone who knows nothing about the task. Many people find that explaining it is enough to get unstuck.</li>
 		<li>Brainstorm: list ideas for 3 minutes without judging them, then pick one.</li>
-		<li>Ask: talk to someone who has done this kind of task, or use Suggest with AI on the next screen.</li>
 	</ul>
+*if: aiAvailable = 1
+	*html
+		<ul><li>Ask: talk to someone who has done this kind of task, or use Suggest with AI on the next screen.</li></ul>
+*if: not (aiAvailable = 1)
+	*html
+		<ul><li>Ask: talk to someone who has done this kind of task.</li></ul>
 *if: stuckCount > 1
 	*html
-		<p>Stuck on this kind of task again and again? A coach can help you work out why it keeps happening and build the skills to get past it. Clearer Thinking offers paid coaching: <a href="https://www.clearerthinking.org/coaching?utm_source=unstuck&amp;utm_medium=tool&amp;utm_campaign=unstuck_stuck" target="_blank" rel="noopener">see the coaching options</a></p>
+		<p>Getting stuck on the same task more than once is common. If it keeps happening, a coach can help you work out why. Clearer Thinking offers paid coaching: <a href="https://www.clearerthinking.org/coaching?utm_source=unstuck&amp;utm_medium=tool&amp;utm_campaign=unstuck_stuck" target="_blank" rel="noopener">see the coaching options</a></p>
 
-*question: What has you stuck?
+>> stuckNote = ""
+*question: Where are you stuck?
 	*tip: Optional. Type it out as if to someone who knows nothing about the task.
 	*type: paragraph
 	*blank
 	*save: stuckNote
+*if: not stuckNote
+	>> stuckNote = ""
 
 *goto: askAction
 
 ---------------------------------------------------------------------------------
 -- STOPPING FOR NOW (Spencer's workshop: set yourself up for next time). The note
--- comes back as the pre-filled next step.
+-- comes back as the pre-filled next step. It is optional: an empty one ends the day.
 ---------------------------------------------------------------------------------
 *label: stopping
 *question: Before you go: what's the very next step on this task?
-	*tip: Write it down while it's fresh, so starting again is easy. It will be waiting here as your next step.
+	*tip: Optional. Write it down while it's fresh, so starting again is easy. It will be waiting here as your next step.
 	*type: paragraph
+	*blank
 	*default: nextNote
 	*save: nextNote
+*if: not nextNote
+	>> nextNote = ""
+*if: nextNote = ""
+	*goto: doneForToday
 
 *question: Saved. Next time, start here: {nextNote}
 	Use that step now
 		>> actionDefault = nextNote
-		>> nextNote = ""
 		*goto: askAction
 	Start a different task
 		*goto: newTask
+	That's all for today
+		*goto: doneForToday
 
 ---------------------------------------------------------------------------------
--- CONFIRM (the anxiety path gets a commitment framing)
+-- DONE FOR TODAY: the way out of every "stop" path (keep avoiding, stopping, a finished
+-- task, too tired). A saved next step is offered back for the return visit.
+---------------------------------------------------------------------------------
+*label: doneForToday
+
+*html
+	<div class="ut-anchor"></div>
+
+*program: Unstuck - owl
+
+*header: That's all for today. Nice work showing up.
+*if: not (nextNote = "")
+	Next time, start here: {nextNote}
+Your owl will be here when you come back. Close this tab whenever you like.
+
+*if: not (nextNote = "")
+	*question: When you're back:
+		Start with my saved step
+			>> actionDefault = nextNote
+			*goto: askAction
+		Start a new task
+			*goto: newTask
+*button: Start a new task
+*goto: newTask
+
+---------------------------------------------------------------------------------
+-- CONFIRM (the first round of an anxiety task gets a commitment framing)
 -- Every question here leads to the timer, so each has *back: no (see the header).
 ---------------------------------------------------------------------------------
 *label: confirmStep
@@ -553,9 +704,13 @@ Try one of these:
 Task: {taskName}
 Next 10 minutes: {action}
 
-*if: cause = "fear"
+>> commitFraming = 0
+*if: cause = "fear" and roundOfTask = 0
+	>> commitFraming = 1
+
+*if: commitFraming = 1
 	*question: You can start on the task even though it makes you anxious. Will you work on this task now?
-		*tip: If yes, a 10-minute timer will start. Leave this tab open, go do it, and come back when the time is up. Only have 10 minutes? That's enough for one tiny step.
+		*tip: If yes, a 10-minute timer will start. Leave this tab open, go do it, and come back when the time is up. Ten minutes is enough for one tiny step.
 		*back: no
 		Yes, start the 10-minute timer
 		No, I'm going to keep avoiding it
@@ -566,10 +721,12 @@ Next 10 minutes: {action}
 				Start the 10-minute timer
 				Pick a smaller step
 					*goto: askAction
+				That's all for today
+					*goto: doneForToday
 
-*if: not (cause = "fear")
+*if: not (commitFraming = 1)
 	*question: Ready to start?
-		*tip: A 10-minute timer will start. Leave this tab open, go do it, and come back when the time is up. Only have 10 minutes? That's enough for one tiny step.
+		*tip: A 10-minute timer will start. Leave this tab open, go do it, and come back when the time is up. Ten minutes is enough for one tiny step.
 		*back: no
 		Yes, let's go
 		Pick a different step
@@ -577,13 +734,15 @@ Next 10 minutes: {action}
 
 ---------------------------------------------------------------------------------
 -- TIMER
--- roundPending and taskFinished are set before the page's restart point (the marker
--- below), so a revisit or reload of this page skips them: a round is credited only once.
+-- roundPending, taskFinished and timerEnds are set before the page's restart point (the
+-- marker below), so a revisit or reload skips them: a round is credited only once, and a
+-- reload counts down only the time that is left (timerLeft; negative = moves on at once).
 ---------------------------------------------------------------------------------
 >> owlMessages.shuffle
 >> owlMessage = owlMessages[1]
 >> roundPending = 1
 >> taskFinished = 0
+>> timerEnds = calendar::now + timerLength
 
 *html
 	<div class="ut-anchor"></div>
@@ -593,12 +752,14 @@ Next 10 minutes: {action}
 
 *program: Unstuck - owl
 
+>> timerLeft = timerEnds - calendar::now
+
 Working on: {taskName}
 This round: {action}
 
 -- The one answer is hidden (style above): the page moves on by itself when the countdown ends.
-*question: Go do it. A few options will appear below once the timer is over.
-	*countdown: timerLength
+*question: Go do it. A few options will appear here once the timer is over.
+	*countdown: timerLeft
 	*back: no
 	Continue
 
@@ -611,6 +772,9 @@ This round: {action}
 *audio: https://programs.clearerthinking.org/unstuck/chime.mp3
 	*start: yes
 
+Task: {taskName}
+This round: {action}
+
 *question: Time's up. How did it go?
 	*back: no
 	I've finished this step
@@ -621,22 +785,39 @@ This round: {action}
 		>> roundPending = 0
 		>> stuckCount = stuckCount + 1
 		*goto: gotStuck
+	I didn't get started
+		>> roundPending = 0
+		>> stepHint = "No problem. Try an even smaller step this time."
+		>> actionDefault = action
+		*goto: askAction
 	Pick a different step
 		>> roundPending = 0
 		*goto: askAction
 
 ---------------------------------------------------------------------------------
--- ROUND DONE: the owl grows one stage (once per round, see roundPending above). The chime
--- now plays when the time is up, on the options page.
+-- ROUND DONE: the owl grows one stage (once per round, see roundPending above). A round
+-- finished with a full owl hatches it first: it joins today's count and the new egg takes
+-- this round's stage. roundMessage is set here (and by the hatch button), so a reload of
+-- the page shows the same line.
 ---------------------------------------------------------------------------------
 *if: roundPending = 1
 	>> roundPending = 0
 	>> stepsDone.add(action)
 	>> roundOfTask = roundOfTask + 1
-	*if: owlStage < 6
-		>> owlStage = owlStage + 1
-		*if: owlStage = 6
-			>> owlFullDate = calendar::date
+	>> roundMessage = "🔔 Nice work. You did the hard part. Round {roundOfTask} on this task: done."
+	>> planKind = "none"
+	*if: taskFinished = 1
+		>> roundMessage = "🎉 That task is done. Nice work."
+	*if: owlStage = 6
+		>> todayDate = calendar::date
+		*if: not owlFullDate
+			>> owlFullDate = todayDate
+		*if: owlFullDate = todayDate
+			>> owlsGrownToday = owlsGrownToday + 1
+		>> owlStage = 0
+	>> owlStage = owlStage + 1
+	*if: owlStage = 6
+		>> owlFullDate = calendar::date
 
 *label: roundDone
 
@@ -647,10 +828,7 @@ This round: {action}
 
 *program: Unstuck - owl
 
-*if: taskFinished = 1
-	🎉 That task is done. Nice work!
-*if: not (taskFinished = 1)
-	🔔 Nice work! You did the hard part. That's one more round in the books.
+{roundMessage}
 
 ---------------------------------------------------------------------------------
 -- PLAN THE NEXT ROUND (once a day, after a finished round): an implementation intention,
@@ -658,21 +836,27 @@ This round: {action}
 -- adds a ten-minute calendar event through the team repo's
 -- /api/program-helpers/unstuck-calendar, which parses the datetime text GuidedTrack prints
 -- ("December 1st, 2026, 3:24 PM") and redirects to Google Calendar or returns an .ics (Apple,
--- Outlook). "Next time I catch myself" gives the if-then line and a bookmark. The links back
+-- Outlook). "Next time I notice" gives the if-then line and a bookmark. The links back
 -- carry src=calendar / src=bookmark, so returns can be counted in the run data (src is read
--- from the URL like fast and the QA tag). Everything typed goes through .encode("URL").
+-- from the URL like fast and the QA tag). Everything typed goes through .encode("URL") plus
+-- urlFixes (& # + survive .encode). planKind is reset once per round (in the round credit and
+-- the hatch, before this page's restart point), not here: a back-arrow visit re-runs this page
+-- from its top, and resetting it here threw the reminder away for the day (persona test
+-- 2026-11-30). Now going back shows the chosen reminder again.
 ---------------------------------------------------------------------------------
 >> planToday = calendar::date
->> planKind = "none"
 *if: not (planDate = planToday)
 	*question: When will you use Unstuck next?
-		*tip: Deciding now, while it's fresh, makes coming back far more likely: people who pick a time and place follow through much more often than people who only mean to.
+		*tip: Deciding now makes coming back more likely: in studies, people who planned when and where they'd act followed through more often than people who only intended to (Gollwitzer and Sheeran, 2006).
+		*back: no
 		Tomorrow, at a time I pick
 			>> planKind = "time"
-		Next time I catch myself putting something off
+		Next time I notice I'm avoiding something
 			>> planKind = "cue"
 		Right now
 			>> planDate = planToday
+			*if: taskFinished = 1
+				*goto: newTask
 			*goto: askAction
 	>> planDate = planToday
 
@@ -686,17 +870,30 @@ This round: {action}
 	>> planWhenText = "{planWhen}"
 	>> planWhenUrl = planWhenText.encode("URL")
 	>> planTaskUrl = taskName.encode("URL")
+	>> urlFixes = [["&", "%26"], ["#", "%23"], ["+", "%2B"]]
+	*for: urlFix in urlFixes
+		>> urlFrom = urlFix[1]
+		>> urlTo = urlFix[2]
+		>> urlParts = planTaskUrl.split(urlFrom)
+		>> planTaskUrl = ""
+		>> urlPartNo = 0
+		*for: urlPart in urlParts
+			>> urlPartNo = urlPartNo + 1
+			*if: urlPartNo > 1
+				>> planTaskUrl = "{planTaskUrl}{urlTo}"
+			>> planTaskUrl = "{planTaskUrl}{urlPart}"
 	*html
 		<style>
 			.program_container .ut-plan { background: #f9f1e3; border-radius: 16px; padding: 18px 18px 14px; margin: 6px 0 18px; }
 			.program_container .ut-plan p { margin: 0 0 10px !important; }
-			.program_container .ut-plan .btn { display: inline-block; margin: 2px 8px 8px 0; }
+			.program_container .ut-plan .btn { display: inline-block; margin: 2px 8px 8px 0; white-space: normal; max-width: 100%; }
 			.program_container .ut-plan-note { font-size: 14px !important; color: #737373 !important; }
+			@media (max-width: 480px) { .program_container .ut-plan .btn { display: block; width: 100%; margin: 0 0 8px; } }
 		</style>
 	*html
 		<div class="ut-plan">
-			<p><b>Put it in your calendar, so tomorrow it finds you.</b></p>
-			<p><a class="btn btn-primary" target="_blank" rel="noopener" href="https://programs.clearerthinking.org/api/program-helpers/unstuck-calendar?to=google&amp;when={planWhenUrl}&amp;task={planTaskUrl}">Add to Google Calendar</a> <a class="btn btn-default" href="https://programs.clearerthinking.org/api/program-helpers/unstuck-calendar?to=ics&amp;when={planWhenUrl}&amp;task={planTaskUrl}">Apple, Outlook or other calendars (.ics)</a></p>
+			<p><b>Add it to your calendar so you get a reminder tomorrow.</b></p>
+			<p><a class="btn btn-primary" target="_blank" rel="noopener" href="https://programs.clearerthinking.org/api/program-helpers/unstuck-calendar?to=google&amp;when={planWhenUrl}&amp;task={planTaskUrl}">Google Calendar</a> <a class="btn btn-default" href="https://programs.clearerthinking.org/api/program-helpers/unstuck-calendar?to=ics&amp;when={planWhenUrl}&amp;task={planTaskUrl}">Apple, Outlook or other calendar (downloads a file)</a></p>
 			<p class="ut-plan-note">{planWhenText}. The event is ten minutes long and links straight back here.</p>
 		</div>
 
@@ -710,33 +907,61 @@ This round: {action}
 	*html
 		<div class="ut-plan">
 			<p>Then this is your plan. Say it once, out loud if you can:</p>
-			<p class="ut-plan-cue"><b>If I notice I'm putting something off, then I open Unstuck and do one round.</b></p>
-			<p>Keep it one click away: bookmark this page now, or put a note where you work. <a href="https://programs.clearerthinking.org/unstuck/?src=bookmark">programs.clearerthinking.org/unstuck</a></p>
+			<p class="ut-plan-cue"><b>If I notice I'm avoiding something, then I open Unstuck and do one round.</b></p>
+			<p>Keep it one click away: save this page to your bookmarks or home screen, or put a note where you work. <a href="https://programs.clearerthinking.org/unstuck/?src=bookmark" target="_blank" rel="noopener">programs.clearerthinking.org/unstuck</a></p>
 		</div>
 
-*if: owlStage < 6
+-- A finished task gets no "another 10 minutes" and no next-step question.
+*if: taskFinished = 1 and owlStage < 6
 	*question: What now?
-		What's next? Another 10 minutes on this task
+		Start a new task
+			*goto: newTask
+		That's all for today
+			*goto: doneForToday
+
+*if: taskFinished = 1 and owlStage = 6
+	*question: What now?
+		Start a new task
+			*goto: newTask
+		That's all for today
+			*goto: doneForToday
+		🥚 Hatch a new owl
+			*goto: hatchOwl
+
+*if: taskFinished = 0 and owlStage < 6
+	*question: What now?
+		Another 10 minutes on this task
 			*goto: askAction
 		Start a different task
 			*goto: newTask
 		I'm stopping for now
 			*goto: stopping
 
-*if: owlStage = 6
+*if: taskFinished = 0 and owlStage = 6
 	*question: What now?
-		What's next? Another 10 minutes on this task
+		Another 10 minutes on this task
 			*goto: askAction
 		Start a different task
 			*goto: newTask
 		I'm stopping for now
 			*goto: stopping
 		🥚 Hatch a new owl
-			-- It counts as grown today only if it finished growing today.
-			>> todayDate = calendar::date
-			*if: not owlFullDate
-				>> owlFullDate = todayDate
-			*if: owlFullDate = todayDate
-				>> owlsGrownToday = owlsGrownToday + 1
-			>> owlStage = 0
-			*goto: roundDone
+			*goto: hatchOwl
+
+*goto: newTask
+
+---------------------------------------------------------------------------------
+-- HATCH: counted only while the owl is still full, so a back-arrow return or a reload
+-- cannot count one owl twice. It counts as grown today only if it finished growing today.
+---------------------------------------------------------------------------------
+*label: hatchOwl
+*if: owlStage = 6
+	>> todayDate = calendar::date
+	*if: not owlFullDate
+		>> owlFullDate = todayDate
+	*if: owlFullDate = todayDate
+		>> owlsGrownToday = owlsGrownToday + 1
+	>> owlStage = 0
+	>> roundMessage = "🥚 A new egg. Your next finished round starts it growing."
+	>> planKind = "none"
+*goto: roundDone

@@ -395,6 +395,11 @@ discussion of goals, targets or priorities: hitting those goals is Igor's 2026 p
   program (created with `POST /programs`, deleted with `DELETE /programs/{id}`, both basic auth): a datetime prints as "December 1st,
   2026, 3:24 PM" in the visitor's local time, `"{d}".split(" ")` works on it, a date plus a time-only answer adds up, `.encode("URL")`
   exists, and the calendar widget is bootstrap-datetimepicker with no text input (automate it by clicking Next for the default).
+  Persona test (2026-11-30, `reports/unstuck_persona_test_2026-11-30_src/`, 36 issues) fixed the same day; GT facts it taught:
+  `.encode("URL")` leaves `& # + = ?` alone (fixed by split-and-rebuild, `urlFixes`); `datetime - calendar::now` is a duration
+  `*countdown` accepts (negative = moves on at once), so timers store `timerEnds` before the restart point and survive reloads;
+  durations cannot be compared; anything reset at the top of a page is reset again by the back arrow (`planKind` lost the
+  reminder), so reset per-round state in the once-only round credit; a checkbox list's `.size` misread as 0, count from flags.
   Design (2026-11-30, CT Visual Design Guidelines: Avenir/Inter, blue #0885f8, gold, orange, dark accent #233b47, cream #f9f1e3):
   `unstuck/assets/` is the single source: the Recraft sheets in `src/` (owl growth sequence, six cause icons; 4 credits per vector
   generation, 52 left on the free plan) are cut by `assets/split_sheets.py` into `owl-1..7.svg` + `cause-<key>.svg` (metadata and the

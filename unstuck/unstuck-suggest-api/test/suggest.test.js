@@ -351,3 +351,31 @@ test("the old Anthropic endpoint is gone", () => {
   const path = require("node:path");
   assert.equal(fs.existsSync(path.join(__dirname, "..", "api", "technique.js")), false);
 });
+
+test("em and en dashes in a reply become commas", async () => {
+  const { res } = await run(makeReq({ body: { task: "Write the report" } }),
+    () => aiReply("OK\nOpen the doc — write a rough intro – just two lines."));
+  assert.equal(res.body.suggestion, "Open the doc, write a rough intro, just two lines.");
+  assert.equal(handler._withoutDashes("a—b"), "a, b");
+  assert.equal(handler._withoutDashes("no dashes here"), "no dashes here");
+});
+
+test("the stuck note is passed to OpenAI, trimmed and capped; a missing one adds nothing", async () => {
+  const long = "x".repeat(500);
+  const { calls } = await run(makeReq({ body: { task: "Fix the bug", stuckNote: "  can't reproduce it  " } }), okReply);
+  assert.ok(JSON.parse(calls[0].opts.body).messages[1].content.endsWith("Where they say they got stuck: can't reproduce it"));
+  const r2 = await run(makeReq({ body: { task: "Fix the bug", stuckNote: long } }), okReply);
+  assert.ok(JSON.parse(r2.calls[0].opts.body).messages[1].content.endsWith("x".repeat(300)));
+  assert.ok(!JSON.parse(r2.calls[0].opts.body).messages[1].content.includes("x".repeat(301)));
+  const r3 = await run(makeReq({ body: { task: "Fix the bug" } }), okReply);
+  assert.ok(!JSON.parse(r3.calls[0].opts.body).messages[1].content.includes("stuck"));
+});
+
+test("the prompt asks for one action of at most 20 words, no dashes, the task's language", async () => {
+  const { calls } = await run(makeReq({ body: { task: "Write the report" } }), okReply);
+  const sys = JSON.parse(calls[0].opts.body).messages[0].content;
+  assert.ok(sys.includes("ONE action only, in one sentence of at most 20 words"));
+  assert.ok(sys.includes("same language as the task"));
+  assert.ok(sys.includes("Never use em dashes"));
+  assert.ok(!/[—–]/.test(sys));
+});

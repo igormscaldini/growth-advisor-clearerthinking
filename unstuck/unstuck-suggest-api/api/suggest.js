@@ -82,6 +82,12 @@ function takeSlot(clientKey) {
   return null;
 }
 
+// Em and en dashes are banned in Clearer Thinking copy; the prompt forbids them and this catches
+// any that slip through (" — " and "—" become ", ").
+function withoutDashes(text) {
+  return text.replace(/\s*[\u2014\u2013]\s*/g, ", ").replace(/,\s*,/g, ",").trim();
+}
+
 // ---------- callers ----------
 function sameSecret(given, expected) {
   if (typeof given !== "string" || !expected) return false;
@@ -166,6 +172,8 @@ async function handler(req, res) {
         .slice(-MAX_HISTORY_ITEMS)
     : [];
 
+  const stuckNote = typeof body.stuckNote === "string" ? body.stuckNote.trim().slice(0, MAX_HISTORY_ITEM_LENGTH) : "";
+
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     res.status(500).json({ error: "Server not configured" });
@@ -193,23 +201,30 @@ async function handler(req, res) {
   const system =
     "You help someone who is procrastinating find ONE small thing they could do in the next 10 " +
     "minutes about a task they describe. Assume the person has some baseline capability and can " +
-    "handle producing a small amount of real work — not just a single trivial warm-up action — " +
-    "but they currently have LOW motivation and may not have all the specifics loaded in their " +
-    "head, so avoid asking them to make big judgment calls, weigh priorities among many options, " +
-    "or draw on specialized knowledge they may not have.\n\n" +
+    "handle producing a small amount of real work, not just a trivial warm-up action, but they " +
+    "currently have LOW motivation and may not have all the specifics loaded in their head, so " +
+    "avoid asking them to make big judgment calls, weigh priorities among many options, or draw " +
+    "on specialized knowledge they may not have.\n\n" +
     "If the person has already completed earlier steps on this same task (given below), suggest " +
-    "the NEXT logical step that builds on that progress — don't repeat what they already did or " +
-    "suggest something disconnected from it.\n\n" +
+    "the NEXT logical step that builds on that progress; don't repeat what they already did or " +
+    "suggest something disconnected from it. If they say where they got stuck, suggest a step " +
+    "that gets around that exact obstacle.\n\n" +
     "Hard rules for the suggestion:\n" +
+    "- ONE action only, in one sentence of at most 20 words. Never chain several actions with " +
+    "\"then\" or \"and also\".\n" +
+    "- Write it in the same language as the task description.\n" +
+    "- Never use em dashes or en dashes. Use commas or periods.\n" +
     "- It must not require weighing multiple priorities or specialized expertise (e.g. never " +
-    "\"list the 3-5 key topics that matter most\" — deciding what matters most is often the hard " +
+    "\"list the 3-5 key topics that matter most\": deciding what matters most is often the hard " +
     "part they're stuck on).\n" +
-    "- It's fine for the suggestion to ask for a bit of real, rough output — a short paragraph, a " +
-    "few bullet points, a first pass at something — as long as it's clearly low-stakes, " +
-    "reversible, and doesn't require them to already know the \"right\" answer.\n" +
+    "- It's fine to ask for a bit of real, rough output (a short paragraph, a few bullet points, " +
+    "a first pass at something) as long as it's clearly low-stakes, reversible, and doesn't " +
+    "require them to already know the \"right\" answer.\n" +
     "- If the task involves specialized/technical content the person may not have memorized, " +
     "suggest reviewing/skimming existing material rather than producing new expert content from " +
     "memory.\n" +
+    "- If the task itself is the frightening part (a hard conversation, sending an application, " +
+    "opening bad news), suggest a preparation step rather than the frightening act itself.\n" +
     "- A good test: could someone with only casual familiarity with this task start doing this " +
     "within a few seconds of reading it, and finish in well under 10 minutes without needing " +
     "outside expertise?\n\n" +
@@ -218,30 +233,30 @@ async function handler(req, res) {
     "Task: \"Preparing slides for Thursday's board meeting\"\n" +
     "  BAD: \"List the 3-5 key topics you need to cover and create a blank slide for each.\"\n" +
     "  TOO TINY: \"Open a blank slide deck and just type the meeting title on slide one.\"\n" +
-    "  GOOD: \"Open a blank slide deck, type the meeting title on slide one, and add 2-3 more " +
-    "slides with rough placeholder headers for whatever topics come to mind first — they don't " +
-    "need to be right.\"\n" +
+    "  GOOD: \"Open a blank deck and add three slides with rough titles for whatever topics come " +
+    "to mind first.\"\n" +
     "Task: \"Writing the first draft of a quarterly report for my manager\"\n" +
     "  BAD: \"Write the Executive Summary with 3-4 bullet points of your biggest accomplishments.\"\n" +
     "  TOO TINY: \"Open a blank document and write one rough sentence about what this report is " +
     "about.\"\n" +
-    "  GOOD: \"Open a blank document and write a rough 3-4 sentence paragraph about what this " +
-    "report covers and why — it's fine if it's messy, you can fix it later.\"\n" +
+    "  GOOD: \"Write a messy three-sentence paragraph on what this report covers and why.\"\n" +
     "Task: \"Studying for my chemistry exam next week\"\n" +
     "  BAD: \"Write out the electron configurations for the first 20 elements.\"\n" +
     "  TOO TINY: \"Open your chemistry notes or textbook and reread just the first page.\"\n" +
-    "  GOOD: \"Open your chemistry notes or textbook and skim the next 2-3 pages, jotting down " +
-    "anything that looks unfamiliar.\"\n\n" +
+    "  GOOD: \"Skim the next two pages of your chemistry notes and jot down anything unfamiliar.\"\n" +
+    "Task: \"Calling my landlord about the broken heating\"\n" +
+    "  BAD: \"Call your landlord now and explain the problem.\"\n" +
+    "  GOOD: \"Write the three points you want to say on the call, in a few words each.\"\n\n" +
     "Judge BROAD only when the description gives you almost nothing to work with (e.g. single " +
     "vague words or phrases like \"life stuff\", \"my project\", \"work\", \"that thing\", " +
     "\"school\"). If the task names a specific deliverable, person, deadline, event, or subject " +
-    "matter — even briefly — treat it as OK, not BROAD, even if some details are still unstated.\n\n" +
+    "matter, even briefly, treat it as OK, not BROAD, even if some details are still unstated.\n\n" +
     "Respond in EXACTLY this two-line format, nothing else, no markdown:\n" +
     "Line 1: the single word OK, or the single word BROAD.\n" +
-    "Line 2: one or two short sentences, written as a direct instruction telling them what to do " +
-    "(never a question, never a request for more detail, never \"it depends\" or similar hedging) " +
-    "— the suggested action, following the hard rules above. Even if line 1 is BROAD, you MUST " +
-    "still invent a concrete, reasonable, generic best-guess action on line 2 — do not ask a " +
+    "Line 2: one short sentence, written as a direct instruction telling them what to do " +
+    "(never a question, never a request for more detail, never \"it depends\" or similar " +
+    "hedging): the suggested action, following the hard rules above. Even if line 1 is BROAD, you " +
+    "MUST still invent a concrete, reasonable, generic best-guess action on line 2; do not ask a " +
     "clarifying question and do not refuse.";
 
   let userContent = `Task: ${task}`;
@@ -249,6 +264,7 @@ async function handler(req, res) {
     const steps = previousActions.map((a, i) => `${i + 1}. ${a}`).join("\n");
     userContent += `\n\nSteps already completed on this task, in order (most recent last):\n${steps}`;
   }
+  if (stuckNote) userContent += `\n\nWhere they say they got stuck: ${stuckNote}`;
 
   try {
     const callOpenAI = () => fetch("https://api.openai.com/v1/chat/completions", {
@@ -295,6 +311,7 @@ async function handler(req, res) {
       tooBroad = label === "BROAD";
       suggestion = lines.slice(1).join(" ");
     }
+    suggestion = withoutDashes(suggestion);
     // The prompt asks for one or two short sentences. Anything empty or much longer means the
     // model was steered elsewhere (e.g. instructions typed into the task), so nothing is returned.
     if (!suggestion || suggestion.length > MAX_SUGGESTION_LENGTH) {
@@ -313,4 +330,5 @@ async function handler(req, res) {
 module.exports = handler;
 // Test hooks (not used by Vercel).
 module.exports._resetLimits = () => { minuteHits.clear(); dayCounts.clear(); };
+module.exports._withoutDashes = withoutDashes;
 module.exports._setNow = (fn) => { now = fn || (() => Date.now()); };

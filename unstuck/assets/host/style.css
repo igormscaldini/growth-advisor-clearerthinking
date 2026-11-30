@@ -150,9 +150,21 @@ a[href*="guidedtrack.com"].powered_by, .powered_by { opacity: .75; }
   font-weight: 500; line-height: 1.35; color: var(--ct-dark); text-align: left; cursor: pointer;
   box-shadow: none; transition: border-color .15s, background-color .15s, transform .08s;
 }
-.program_container .main ul.answers li.answer:hover,
+/* Hover only outlines an answer (a tinted background is what "picked" looks like), and only on
+   devices that really hover: on phones a tap left the hover look behind (persona test 2026-11-30). */
 .program_container .main ul.answers li.answer:focus-visible {
-  border-color: var(--ct-blue); background: var(--ct-blue-tint); outline: none;
+  border-color: var(--ct-blue); outline: none;
+}
+@media (hover: hover) {
+  .program_container .main ul.answers li.answer:hover { border-color: var(--ct-blue); }
+}
+/* GuidedTrack's own css ticks an unticked box on hover: keep it empty until it is clicked */
+.ut-body .program_container .main ul.question_checkbox li.answer:hover span[role="checkbox"][aria-checked="false"] {
+  background: #fff !important; border-color: #c6c6c6 !important;
+}
+.ut-body .program_container .main ul.question_checkbox li.answer:hover span[role="checkbox"][aria-checked="false"]::after,
+.ut-body .program_container .main ul.question_checkbox li.answer:hover span[role="checkbox"][aria-checked="false"]::before {
+  display: none !important;
 }
 .program_container .main ul.answers li.answer:active { transform: scale(.985); }
 .program_container .main ul.question_checkbox li.answer { display: flex; align-items: center; gap: 12px; }
@@ -172,7 +184,7 @@ a[href*="guidedtrack.com"].powered_by, .powered_by { opacity: .75; }
   margin: 0; font-weight: 500; cursor: pointer; color: var(--ct-dark);
 }
 /* checkbox centred on its text: GuidedTrack's own css places the box on its own */
-.ut-body .program_container .main ul.question_checkbox li.answer { display: flex !important; align-items: center !important; }
+.ut-body .program_container .main ul.question_checkbox li.answer { display: flex !important; align-items: center !important; padding-left: 16px !important; }
 .ut-body .program_container .main ul.question_checkbox li.answer span[role="checkbox"] {
   position: relative !important; top: auto !important; left: auto !important; margin: 0 !important; transform: none !important;
 }
