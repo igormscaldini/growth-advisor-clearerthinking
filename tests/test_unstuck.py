@@ -430,3 +430,13 @@ def test_suggest_api_node_tests_pass():
     result = subprocess.run([NODE, "--test"], cwd=ROOT / "unstuck" / "unstuck-suggest-api",
                             capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stdout[-2000:] + result.stderr[-2000:]
+
+
+def test_first_screen_says_what_is_stored():
+    first = section(GT_MAIN, "*label: newTask", "*question: What are you procrastinating on?")
+    assert "What you type is saved with your answers so we can improve this prototype." in first
+    assert "your task description is sent to OpenAI" in first
+
+
+def test_ai_daily_cap_is_100_per_person_and_3_in_fast_mode():
+    assert re.findall(r"^\t*>> aiDailyLimit = (\d+)$", GT_MAIN, flags=re.M) == ["100", "3"]
