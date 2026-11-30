@@ -122,6 +122,18 @@ a[href*="guidedtrack.com"].powered_by, .powered_by { opacity: .75; }
 .program_container .main a, .program_container .main a:link, .program_container .main a:visited {
   color: var(--ct-blue); text-decoration: underline;
 }
+/* links styled as buttons (the calendar buttons): the link colour above must not win */
+.ut-body .program_container .main a.btn { text-decoration: none !important; }
+.ut-body .program_container .main a.btn-primary,
+.ut-body .program_container .main a.btn-primary:link,
+.ut-body .program_container .main a.btn-primary:visited { color: #fff !important; }
+.ut-body .program_container .main a.btn-default,
+.ut-body .program_container .main a.btn-default:link,
+.ut-body .program_container .main a.btn-default:visited { color: var(--ct-blue) !important; }
+/* GuidedTrack sets body text to a light weight; at Avenir's thinnest it is hard to read */
+.ut-body .program_container .main .text p,
+.ut-body .program_container .main p,
+.ut-body .program_container .main .question .tip { font-weight: 400 !important; }
 
 /* ---------- answers (choice and checkbox) ---------- */
 .program_container .main ul.answers {
