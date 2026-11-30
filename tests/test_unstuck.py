@@ -167,8 +167,9 @@ def section(text, start_marker, end_marker):
 QUESTIONS_BEFORE_A_COUNTDOWN = [
     "*question: {fearReflection}",                       # -> inhale
     "*question: Take one deep inhale",                   # inhale -> the step (no way back onto it)
-    "*question: Ready?",                                 # tiredness intro -> stretch
-    "*question: Stand up, stretch",                      # stretch -> breathing
+    "*question: Which quick resets will you do?",        # tiredness choice -> first picked timer
+    "*question: Stand up, stretch",                      # stretch -> jumping jacks / breathing
+    "*question: Do jumping jacks",                       # jumping jacks -> breathing / checklist
     "*question: Sit down and breathe fast",              # breathing -> checklist
     "*question: You can start on the task even though",  # -> timer
     "*question: What would you like to do?",             # -> timer
@@ -186,7 +187,7 @@ def test_every_countdown_question_is_in_the_protected_list():
     countdowns = [c for c in QUESTIONS_BEFORE_A_COUNTDOWN if any(
         k.startswith("*countdown") for k in gt_children(GT_MAIN, c))]
     in_code = sum(1 for _, c in gt_lines(GT_MAIN) if c.startswith("*countdown:"))
-    assert len(countdowns) == in_code == 4
+    assert len(countdowns) == in_code == 5
 
 
 def test_pages_with_a_back_setting_start_with_content():
@@ -196,6 +197,11 @@ def test_pages_with_a_back_setting_start_with_content():
     assert 'class="ut-anchor"' in after_cause
     confirm = section(GT_MAIN, "*label: confirmStep", "*program: Unstuck - owl")
     assert 'class="ut-anchor"' in confirm
+    tiredness = section(GT_MAIN, "*save: fatigueActivities", "*if: pickedStretch > 0")
+    assert tiredness.index('class="ut-anchor"') < tiredness.index(">> pickedStretch")
+    for timer_block in ("*if: pickedJacks > 0", "*if: pickedBreathing > 0"):
+        before = GT_MAIN[:GT_MAIN.index(timer_block)].rstrip().splitlines()[-1].strip()
+        assert before == '<div class="ut-anchor"></div>', timer_block
     timer = section(GT_MAIN, ">> roundPending = 1", "*question: Go do it.")
     assert timer.index('class="ut-anchor"') < timer.index("*program: Unstuck - owl")
 
@@ -290,7 +296,8 @@ def test_encouragement_messages_match():
 
 
 def test_causes_match():
-    web = [m[1] for m in re.findall(r"label:\s*(['\"])(.*?)\1", WEB)]
+    causes = re.search(r"var CAUSES = \[(.*?)\n  \];", WEB, flags=re.S).group(1)
+    web = [m[1] for m in re.findall(r"label:\s*(['\"])(.*?)\1", causes)]
     assert gt_options(GT_MAIN, "*question: What's keeping you stuck right now?") == web
     assert web == ["Anxiety", "Low motivation", "Tiredness", "Difficulty focusing", "Not sure"]
 
@@ -326,12 +333,43 @@ def test_motivation_technique_does_not_ask_for_the_tiny_step():
     assert GT_MAIN.count("What's one tiny step you could take right now") == 1
 
 
-def test_tiredness_times_only_the_stretch_and_the_breathing():
-    stages = re.search(r"var FATIGUE_STAGES = \[(.*?)\n  \];", WEB, flags=re.S).group(1)
-    assert stages.count("seconds:") == 2
-    gt_start = GT_MAIN.index('*if: cause = "fatigue"')
-    gt_block = GT_MAIN[gt_start:GT_MAIN.index('*if: cause = "distraction"')]
-    assert gt_block.count("*countdown:") == 2
+def test_tiredness_offers_three_timed_resets_to_pick_from():
+    """Spencer 18 + Igor 2026-11-30: any of stretch, jumping jacks, energetic breathing, or none."""
+    web_choices = re.findall(r'id="fatigueActivity\d"[^>]*><span>(.*?)</span>', WEB)
+    gt_choices = gt_options(GT_MAIN, "*question: Which quick resets will you do?")
+    assert gt_choices == web_choices == [
+        "Quick stretch (60 seconds)", "Jumping jacks (30 seconds)", "Energetic breathing, seated (30 seconds)"]
+    acts = re.search(r"var FATIGUE_ACTIVITIES = \[(.*?)\n  \];", WEB, flags=re.S).group(1)
+    web_msgs = re.findall(r'message: "(.*?)"', acts)
+    gt_block = section(GT_MAIN, '*if: cause = "fatigue"', '*if: cause = "distraction"')
+    assert gt_block.count("*countdown:") == 3
+    for msg in web_msgs:
+        assert "*question: " + msg in gt_block
+    for choice in gt_choices:  # each choice is counted under its exact text
+        assert 'fatigueActivities.count("%s")' % choice in gt_block
+
+
+def test_not_sure_offers_the_four_techniques_in_both_versions():
+    """Spencer 26: 'Not sure' asks which technique would help most."""
+    body = re.search(r"var UNSURE_OPTIONS = \[(.*?)\n  \];", WEB, flags=re.S).group(1)
+    web = re.findall(r"key: '(\w+)', label: '([^']*)', desc: (['\"])(.*?)\3", body)
+    expected = ["%s: %s%s" % (label, desc[0].lower(), desc[1:]) for _, label, _, desc in web]
+    question = "*question: Which of these do you think would help most now?"
+    options = gt_options(GT_MAIN, question)
+    assert options[:4] == expected
+    assert options[4] == "None of these, go straight to a tiny step."
+    assert [k for k, _, _, _ in web] == ["fear", "motivation", "fatigue", "distraction"]
+    picker = section(GT_MAIN, question, "-- TECHNIQUE: ANXIETY OR FEAR")
+    assert re.findall(r'>> cause = "(\w+)"', picker) == [k for k, _, _, _ in web]
+
+
+def test_spencer_wording_fixes():
+    for text in (WEB, GT_MAIN):
+        assert "Fear of the unknown" not in text and "Fear of bad news" in text
+        assert "thoughts we haven't questioned yet" not in text
+        assert "Some outcomes really can go badly." in text
+        for old in ("Lack of motivation:", "Mental fatigue:", "Distractions:"):
+            assert old not in text
 
 
 def test_ai_error_says_to_try_again():
@@ -398,17 +436,29 @@ def test_browser_task_comes_first_then_cause_then_technique(page):
     page.click("#actionBack")
     assert _step(page) == "step-cause"
 
-    page.click(".cause-card:nth-child(5)")  # Not sure goes straight to the step
+    page.click(".cause-card:nth-child(5)")  # Not sure opens the technique picker
+    assert _step(page) == "step-unsure"
+    assert page.locator("#unsureList .unsure-option").count() == 4
+    page.click("#unsureList .unsure-option:nth-child(4)")  # Difficulty focusing
+    assert _step(page) == "step-technique-distraction"
+    page.click("#distractionBack")
+    page.click(".cause-card:nth-child(5)")
+    page.click("#unsureSkip")
     assert _step(page) == "step-action"
     assert page.errors == []
 
 
-def test_browser_tiredness_has_two_timers_then_a_checklist(page):
+def test_browser_tiredness_runs_only_the_picked_resets_then_a_checklist(page):
     _open(page)
     page.fill("#taskInput", "Clean the garage")
     page.click("#taskContinue")
     page.click(".cause-card:nth-child(3)")
-    assert "stretch" in page.inner_text("#fatigueMsg")
+    assert page.is_visible("#fatigueChoiceStage") and page.is_hidden("#fatigueTimerStage")
+    page.check("#fatigueActivity2")  # jumping jacks
+    page.check("#fatigueActivity3")  # breathing
+    page.click("#fatigueChoiceNext")
+    assert "jumping jacks" in page.inner_text("#fatigueMsg")
+    assert page.is_hidden("#fatigueStretchIllustrations")
     page.click("#fatigueSkipTimer")
     assert "breathe fast" in page.inner_text("#fatigueMsg")
     assert page.is_hidden("#fatigueChecklistStage")
@@ -418,6 +468,19 @@ def test_browser_tiredness_has_two_timers_then_a_checklist(page):
     page.click("#fatigueChecklistNext")  # nothing ticked: the items are optional
     page.click("#fatigueFeelChips .chip")
     assert _step(page) == "step-action"
+
+    # Picking nothing goes straight to the checklist; the stretch shows its drawings.
+    page.click("#actionBack")
+    page.click(".cause-card:nth-child(3)")
+    assert not page.is_checked("#fatigueActivity2")
+    page.click("#fatigueChoiceNext")
+    assert page.is_visible("#fatigueChecklistStage") and page.is_hidden("#fatigueTimerStage")
+    page.click("#fatigueBack")
+    page.click(".cause-card:nth-child(3)")
+    page.check("#fatigueActivity1")
+    page.click("#fatigueChoiceNext")
+    assert "stretch" in page.inner_text("#fatigueMsg")
+    assert page.is_visible("#fatigueStretchIllustrations")
     assert page.errors == []
 
 
@@ -426,6 +489,7 @@ def test_browser_owl_grows_in_seven_distinct_stages_and_can_be_hatched_again(pag
     page.fill("#taskInput", "Study for the exam")
     page.click("#taskContinue")
     page.click(".cause-card:nth-child(5)")
+    page.click("#unsureSkip")
     drawings, feet = [], []
     for stage in range(7):
         drawings.append(page.inner_html("#owlSvgHolder"))
@@ -457,6 +521,7 @@ def test_browser_ai_suggestion_fills_the_step_and_failure_says_try_again(page):
     page.fill("#taskInput", "Write the report")
     page.click("#taskContinue")
     page.click(".cause-card:nth-child(5)")
+    page.click("#unsureSkip")
     page.click("#aiSuggestBtn")
     page.wait_for_function("document.getElementById('actionInput').value.length > 0")
     assert page.input_value("#actionInput") == "Open the doc and write three bullet points."
@@ -473,6 +538,7 @@ def test_browser_ai_suggestion_fills_the_step_and_failure_says_try_again(page):
         page.fill("#taskInput", "Write the report")
         page.click("#taskContinue")
         page.click(".cause-card:nth-child(5)")
+        page.click("#unsureSkip")
         page.click("#aiSuggestBtn")
         page.wait_for_selector("#aiErrorNote", state="visible")
         assert page.inner_text("#aiErrorNote") == message, status
@@ -483,6 +549,7 @@ def test_browser_too_broad_note_does_not_send_people_to_the_back_button(page):
     page.fill("#taskInput", "work")
     page.click("#taskContinue")
     page.click(".cause-card:nth-child(5)")
+    page.click("#unsureSkip")
     page.click("#aiSuggestBtn")
     page.wait_for_selector("#tooBroadNotice", state="visible")
     note = page.inner_text("#tooBroadNotice")
@@ -498,6 +565,7 @@ def test_browser_reload_resumes_at_the_technique_before_the_first_round(page):
     assert _step(page) == "step-cause"
     assert "Call the landlord" in page.inner_text("#causeTaskRecap")
     page.click(".cause-card:nth-child(5)")
+    page.click("#unsureSkip")
     page.fill("#actionInput", "Find the number")
     page.click("#actionContinue")
     page.click("#confirmStart")
@@ -533,6 +601,7 @@ def test_browser_an_owl_grown_yesterday_does_not_count_today(page):
     page.fill("#taskInput", "Write the report")
     page.click("#taskContinue")
     page.click(".cause-card:nth-child(5)")
+    page.click("#unsureSkip")
     assert page.is_visible("#hatchNewOwl")
     assert page.is_hidden("#owlShelf")
     page.click("#hatchNewOwl")

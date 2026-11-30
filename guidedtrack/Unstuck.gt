@@ -90,11 +90,13 @@
 >> timerLength = 10.minutes
 >> stretchLength = 60.seconds
 >> breathLength = 30.seconds
+>> jacksLength = 30.seconds
 >> inhaleLength = 10.seconds
 *if: fast = 1
 	>> timerLength = 20.seconds
 	>> stretchLength = 5.seconds
 	>> breathLength = 3.seconds
+	>> jacksLength = 3.seconds
 	>> inhaleLength = 3.seconds
 
 >> owlMessages = ["Dealing with procrastination can be genuinely challenging, and you're capable of doing this anyway. Take a deep breath and go for it.", "Struggling to start doesn't mean something's wrong with you. It's a skill anyone can build, like learning an instrument, and you're building it right now.", "Whatever you're feeling about this task right now is okay. No judgment here, just the next small step.", "That voice telling you that you can't or shouldn't? It's just a thought, not a fact. You can let it pass and start anyway.", "You're far from alone. Procrastination affects a huge number of people, and it's not a character flaw, it's just something brains do."]
@@ -148,18 +150,36 @@
 	<div class="ut-anchor"></div>
 
 ---------------------------------------------------------------------------------
+-- NOT SURE: pick the technique that would help most (Spencer's point 26). The choice
+-- replaces cause, so the technique blocks below and the confirm screen treat it as if
+-- that card had been picked. Same lines as UNSURE_OPTIONS in the web prototype.
+---------------------------------------------------------------------------------
+*if: cause = "unsure"
+	*question: Which of these do you think would help most now?
+		*tip: Go with your first guess. You can pick something else next round.
+		Anxiety: name the feeling, check whether it's a fact, then breathe.
+			>> cause = "fear"
+		Low motivation: picture the task done and decide whether a little progress is worth it.
+			>> cause = "motivation"
+		Tiredness: a quick stretch, jumping jacks or fast breathing.
+			>> cause = "fatigue"
+		Difficulty focusing: clear away distractions before you start.
+			>> cause = "distraction"
+		None of these, go straight to a tiny step.
+
+---------------------------------------------------------------------------------
 -- TECHNIQUE: ANXIETY OR FEAR
 ---------------------------------------------------------------------------------
 *if: cause = "fear"
 	*header: Anxiety or fear: a quick technique
 
 	*question: Briefly describe what you're feeling right now, and notice where in your body you feel it.
-		*tip: Pick the closest one, or write your own.
+		*tip: Pick the closest one, or write your own. Where you feel it is just for noticing; no need to write it down.
 		Fear of failing
 		Fear of being judged
 		Fear of not being good enough
 		Fear of making a mistake
-		Fear of the unknown
+		Fear of bad news
 		Anxious about the outcome
 		*other
 		*save: fearFeeling
@@ -170,7 +190,7 @@
 
 	*question: Is what you're fearing or anxious about a fact, or just a subjective interpretation?
 		It's a fact
-			>> fearReflection = "It can really feel that way, but even feelings that feel like facts are usually just thoughts we haven't questioned yet, not guaranteed outcomes. You can set it down anyway."
+			>> fearReflection = "Then the worry makes sense. Some outcomes really can go badly. One small step is still possible, though, and doing something usually tells you more about how bad it is than avoiding it does."
 		It's a subjective interpretation
 			>> fearReflection = "Exactly. It's an interpretation, not a fact, and you can notice it and set it down without needing it resolved."
 		Not sure
@@ -192,7 +212,7 @@
 -- TECHNIQUE: LACK OF MOTIVATION
 ---------------------------------------------------------------------------------
 *if: cause = "motivation"
-	*header: Lack of motivation: a quick technique
+	*header: Low motivation: a quick technique
 	Task: {taskName}
 	Take a moment to imagine this task is already done.
 
@@ -210,7 +230,7 @@
 		10
 		*save: motivationRating
 
-	*header: Lack of motivation: a quick technique
+	*header: Low motivation: a quick technique
 
 	*question: Is it worth a small time investment to make a little progress right now?
 		Yes, worth it
@@ -218,42 +238,75 @@
 		Not really sure
 			>> motivationReflection = "That's okay. Even a tiny bit of progress can shift how a task feels, and it's usually worth one small, low-effort step."
 
-	*header: Lack of motivation: a quick technique
+	*header: Low motivation: a quick technique
 	{motivationReflection}
 	*button: Okay, I'm ready
 
 ---------------------------------------------------------------------------------
--- TECHNIQUE: MENTAL FATIGUE
--- Only the stretch and the breathing are timed; the rest is an optional checklist.
--- The intro page exists so the stretch countdown never has a back arrow (see the
--- header): putting *back: no on the cause question instead would remove the way back
--- to the cause screen from every technique.
+-- TECHNIQUE: TIREDNESS
+-- The person ticks any of three timed resets (or none); each ticked one gets its own
+-- countdown page, then the optional checklist. The choice question carries *back: no
+-- because the page after it may hold a countdown (see the header); each countdown
+-- carries it too, since the page after may hold the next one.
 ---------------------------------------------------------------------------------
 *if: cause = "fatigue"
-	*header: Mental fatigue: a quick technique
-	A quick reset for body and brain: one minute of stretching, then 30 seconds of energizing breathing.
+	*header: Tiredness: a quick technique
+	>> fatigueActivities = []
 
-	*question: Ready?
+	*question: Which quick resets will you do?
+		*tip: Pick as many as you like, or none. Each one has its own short timer.
+		*type: checkbox
 		*back: no
-		Start the stretch
+		Quick stretch (60 seconds)
+		Jumping jacks (30 seconds)
+		Energetic breathing, seated (30 seconds)
+		*save: fatigueActivities
 
-	*header: Mental fatigue: a quick technique
+	-- Invisible marker FIRST: the next page must start with content (see the header). With
+	-- the >> lines first, the back arrow came back on the first timer (verified 2026-11-30).
+	*html
+		<div class="ut-anchor"></div>
 
-	*question: Stand up, stretch for 60 seconds.
-		*tip: Reach up, bend to each side, then fold forward.
-		*countdown: stretchLength
-		*back: no
-		Next
+	>> pickedStretch = fatigueActivities.count("Quick stretch (60 seconds)")
+	>> pickedJacks = fatigueActivities.count("Jumping jacks (30 seconds)")
+	>> pickedBreathing = fatigueActivities.count("Energetic breathing, seated (30 seconds)")
 
-	*header: Mental fatigue: a quick technique
+	*if: pickedStretch > 0
+		*header: Tiredness: a quick technique
 
-	*question: Sit down and breathe fast for 30 seconds.
-		*tip: Quick exhale, then a slower, longer inhale. Repeat. Fast breathing can make you lightheaded, so stay seated, and don't do it while driving or in water (a bath or a pool). If you feel dizzy, stop and breathe normally.
-		*countdown: breathLength
-		*back: no
-		Next
+		*question: Stand up, stretch for 60 seconds.
+			*tip: Reach up, bend to each side, then fold forward.
+			*countdown: stretchLength
+			*back: no
+			Next
 
-	*header: Mental fatigue: a quick technique
+	-- Invisible marker: the page after a timer must start with content (see the header).
+	*html
+		<div class="ut-anchor"></div>
+
+	*if: pickedJacks > 0
+		*header: Tiredness: a quick technique
+
+		*question: Do jumping jacks for 30 seconds.
+			*tip: If jumping jacks aren't possible right now, march in place instead.
+			*countdown: jacksLength
+			*back: no
+			Next
+
+	-- Invisible marker: the page after a timer must start with content (see the header).
+	*html
+		<div class="ut-anchor"></div>
+
+	*if: pickedBreathing > 0
+		*header: Tiredness: a quick technique
+
+		*question: Sit down and breathe fast for 30 seconds.
+			*tip: Quick exhale, then a slower, longer inhale. Repeat. Fast breathing can make you lightheaded, so stay seated, and don't do it while driving or in water (a bath or a pool). If you feel dizzy, stop and breathe normally.
+			*countdown: breathLength
+			*back: no
+			Next
+
+	*header: Tiredness: a quick technique
 
 	*question: A few more quick pick-me-ups.
 		*tip: Do as many of these as you think will help you, then continue.
@@ -272,7 +325,7 @@
 -- TECHNIQUE: DISTRACTIONS
 ---------------------------------------------------------------------------------
 *if: cause = "distraction"
-	*header: Distractions: a quick technique
+	*header: Difficulty focusing: a quick technique
 	Set yourself up to succeed, just like Odysseus did: clear away anything pulling at your attention before you start.
 
 	*question: What will you do before you start?

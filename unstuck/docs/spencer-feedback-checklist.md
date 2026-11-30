@@ -1,5 +1,17 @@
 # Unstuck prototype: edits from Spencer's feedback
 
+**Status 2026-11-30: every point below is addressed in both versions (web prototype and GuidedTrack 39188), and so is Travis Manuel's review of 2026-10-23 (same Gmail thread).** The boxes below were never ticked; the record of what was done is `tests/test_unstuck.py`. Where the two reviews conflicted, or the plan here changed:
+
+- [1] The intro modal was removed when the task question moved to the front; there is no intro text to replace.
+- [10] The milestone field was dropped (Travis: the tiny step was asked twice).
+- [18, 19, 23] Tiredness: Igor chose (2026-11-30) a multi-select of three timed resets (quick stretch 60 s, jumping jacks 30 s, energetic breathing seated 30 s), any number or none, then Travis's checklist (cold water, water or caffeine, energetic music).
+- [23] Music without lyrics became conditional ("If music helps you with this kind of task..."), after Travis said any music can hurt some tasks.
+- [24] Phone and notifications became "Put your phone in another room." and "Close extra tabs and silence notifications."
+- [5] The focus card icon is the "Drifting target" from `unstuck/reports/focus-icon-ideas.html` (web only; GuidedTrack shows no icons).
+- [11] Web: a chip pre-fills "..., felt in my ". GuidedTrack: the tip says where you feel it is only for noticing.
+- [26] "Not sure" opens "Which of these do you think would help most now?" with the four techniques and "None of these, go straight to a tiny step."
+- Travis's additions: temptation bundling on the focusing checklist, "Try again" on AI errors, hatch a new owl with owls grown today, redrawn owl, no "one-minute" promise.
+
 Compiled 2026-09-05 05:26PM from the Gmail thread "Unstuck prototype", Spencer Greenberg's message of 2026-09-04 (26 numbered points plus screenshots). Numbers in brackets are Spencer's. Line references are to index.html at commit 9cc568f.
 
 ## Decide first (structural changes; settle these before the copy edits)
