@@ -6,13 +6,14 @@
 #   bash unstuck/unstuck-suggest-api/rollout.sh --keep-web  # also keep AI in the GitHub Pages prototype
 #
 # What it does:
+#   0. stops if OPENAI_API_KEY is not on Vercel yet (add it first, see the README);
 #   1. runs the proxy's tests;
 #   2. sets UNSTUCK_GT_KEY on Vercel from .env.gt-key next to this script (gitignored; the same
 #      value the GuidedTrack service "unstuckSuggest" already sends as X-Unstuck-Key);
 #   3. sets or removes UNSTUCK_WEB_TOKEN (the web prototype's token, public in its page source);
-#   4. removes the unused ANTHROPIC_API_KEY;
-#   5. deploys, then checks the live endpoint with requests that never reach Gemini.
-# Safe to run again. The hard ceiling on spend is still the Google Cloud quota (printed at the end).
+#   4. removes the unused ANTHROPIC_API_KEY and GEMINI_API_KEY;
+#   5. deploys, then checks the live endpoint with requests that never reach OpenAI.
+# Safe to run again. The hard ceiling on spend is the OpenAI project's budget (printed at the end).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -28,6 +29,13 @@ GT_KEY=$(sed -n 's/^UNSTUCK_GT_KEY=//p' .env.gt-key)
 WEB_TOKEN=$(grep -o "SUGGEST_PROTO_TOKEN = '[^']*'" ../index.html | sed "s/.*'\(.*\)'/\1/")
 [ -n "$WEB_TOKEN" ] || { echo "Could not read the web prototype's token from ../index.html." >&2; exit 1; }
 
+echo "0/5 OpenAI key on Vercel"
+if ! $VERCEL env ls production 2>/dev/null | grep -q "OPENAI_API_KEY"; then
+  echo "    OPENAI_API_KEY is not set on Vercel yet. Add it first (paste the key when asked):" >&2
+  echo "    npx -y vercel@51 env add OPENAI_API_KEY production" >&2
+  exit 1
+fi
+echo "    found"
 echo "1/5 Tests"
 npm test --silent >/dev/null || { echo "Tests failed; nothing was changed." >&2; npm test; exit 1; }
 
@@ -41,11 +49,13 @@ else
   echo "    web prototype token: removed (its AI button will say Unauthorized)"
 fi
 $VERCEL env rm ANTHROPIC_API_KEY production --yes >/dev/null 2>&1 || true
+$VERCEL env rm GEMINI_API_KEY production --yes >/dev/null 2>&1 || true
+echo "    old ANTHROPIC_API_KEY and GEMINI_API_KEY removed (the proxy uses OPENAI_API_KEY)"
 
 echo "3/5 Deploy"
 $VERCEL --prod --yes >/dev/null
 
-echo "4/5 Live checks (none of these reach Gemini)"
+echo "4/5 Live checks (none of these reach OpenAI)"
 status() { curl -s -o /dev/null -w '%{http_code}' -m 30 "$@"; }
 FAIL=0
 check() { # label, expected, actual
@@ -59,12 +69,12 @@ check "old Anthropic endpoint is gone" 404 "$(status -X POST "$BASE/api/techniqu
 [ "$FAIL" = 0 ] || { echo "Some checks failed: see above." >&2; exit 1; }
 
 cat <<'TXT'
-5/5 Done. One more step only you can do (the real spending cap, about 5 minutes):
-    Google Cloud console > the project that owns GEMINI_API_KEY > IAM & Admin > Quotas:
-    filter on "Generative Language API", then lower "Requests per day" (e.g. to 500) and
-    "Requests per minute". Also: APIs & Services > Credentials > the key > restrict it to the
-    Generative Language API, and Billing > Budgets & alerts > add an alert. A budget alert only
-    emails you; the quota is what stops the spending.
+5/5 Done. Last steps only you can do, at https://platform.openai.com (about 5 minutes):
+    - Settings > Limits (of the project that owns the key): set a monthly budget, e.g. $10.
+      Check the page says requests stop when it is reached; if it only offers an alert, a
+      prepaid credit balance with auto-recharge OFF is the hard stop.
+    - Settings > Billing: keep auto-recharge off while testing.
+    - The key should belong to its own project ("Unstuck") so its budget covers nothing else.
     Kill switch at any time: npx -y vercel@51 env add AI_ENABLED production --value 0 --force --yes
     then redeploy with npx -y vercel@51 --prod (or set aiEnabled = 0 in the GuidedTrack program).
 TXT

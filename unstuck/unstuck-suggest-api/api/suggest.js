@@ -1,5 +1,6 @@
 // Serverless proxy for the "Suggest with AI" button of Unstuck (the GitHub Pages web prototype
-// and the GuidedTrack version). Calls Google's Gemini API; GEMINI_API_KEY stays server-side.
+// and the GuidedTrack version). Calls OpenAI's Chat Completions API; OPENAI_API_KEY stays server-side
+// (switched from Google's API on 2026-11-30, Igor's choice).
 //
 // WHO MAY CALL (environment variables on Vercel):
 // - GuidedTrack: the GT service "unstuckSuggest" adds the header X-Unstuck-Key on GuidedTrack's
@@ -11,10 +12,10 @@
 // - AI_ENABLED=0 switches the endpoint off for everyone (kill switch).
 //
 // LIMITS (in memory, per warm instance: they reset when Vercel recycles the instance and are not
-// shared between instances, so the hard ceiling has to be a requests-per-day quota on the Google
-// Cloud project that owns GEMINI_API_KEY). Defaults, each overridable by an environment variable:
+// shared between instances, so the hard ceiling has to be the monthly budget and limits of the
+// OpenAI project that owns OPENAI_API_KEY). Defaults, each overridable by an environment variable:
 // per person 6 a minute and 30 a day; everyone together 30 a minute and 300 a day. Only requests
-// that would reach Gemini count. Replies longer than MAX_SUGGESTION_LENGTH are discarded, so the
+// that would reach OpenAI count. Replies longer than MAX_SUGGESTION_LENGTH are discarded, so the
 // endpoint is useless as a free general-purpose chatbot.
 
 const crypto = require("crypto");
@@ -24,10 +25,12 @@ const MAX_HISTORY_ITEMS = 8;
 const MAX_HISTORY_ITEM_LENGTH = 300;
 const MAX_CLIENT_ID_LENGTH = 80;
 const MAX_SUGGESTION_LENGTH = 400;
-// A Gemini model on the free tier (see https://ai.google.dev/gemini-api/docs/pricing).
-// Override with the GEMINI_MODEL env var on Vercel if Google renames or retires it.
-const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash";
-const RETRY_DELAY_MS = Number(process.env.GEMINI_RETRY_DELAY_MS || 700);
+// A small, cheap OpenAI model. Override with the OPENAI_MODEL env var on Vercel (no code change
+// needed) if OpenAI renames or retires it.
+const MODEL = process.env.OPENAI_MODEL || "gpt-4.1-mini";
+const RETRY_DELAY_MS = Number(process.env.OPENAI_RETRY_DELAY_MS || 700);
+// Server-side hiccups worth one retry. 429 is not retried: it means a limit or the budget is hit.
+const RETRYABLE = new Set([500, 502, 503]);
 
 function envNumber(name, fallback) {
   const raw = process.env[name];
@@ -163,7 +166,7 @@ async function handler(req, res) {
         .slice(-MAX_HISTORY_ITEMS)
     : [];
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     res.status(500).json({ error: "Server not configured" });
     return;
@@ -248,43 +251,40 @@ async function handler(req, res) {
   }
 
   try {
-    const callGemini = () => fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent",
-      {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: system }] },
-          contents: [{ role: "user", parts: [{ text: userContent }] }],
-          // Generous cap: on "thinking" Gemini models, reasoning tokens count toward
-          // this limit, and a tight cap can leave no room for the visible answer.
-          generationConfig: { maxOutputTokens: 1024, temperature: 0.7 },
-        }),
-      }
-    );
-    // Gemini's free tier often answers 503 UNAVAILABLE for a moment; one retry usually works.
-    let upstream = await callGemini();
-    if (upstream.status === 503) {
+    const callOpenAI = () => fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer " + apiKey },
+      body: JSON.stringify({
+        model: MODEL,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: userContent },
+        ],
+        // max_completion_tokens (not max_tokens) works on every current model, including
+        // reasoning ones, whose hidden reasoning counts toward it: keep it generous.
+        max_completion_tokens: 1024,
+      }),
+    });
+    let upstream = await callOpenAI();
+    if (RETRYABLE.has(upstream.status)) {
       await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-      upstream = await callGemini();
+      upstream = await callOpenAI();
     }
 
     if (!upstream.ok) {
       const errText = await upstream.text();
-      console.error("Gemini API error", upstream.status, errText);
-      let errStatus = "";
-      try { errStatus = JSON.parse(errText).error.status || ""; } catch (_) { /* not JSON */ }
+      console.error("OpenAI API error", upstream.status, errText);
+      let errCode = "";
+      try { const e = JSON.parse(errText).error || {}; errCode = e.code || e.type || ""; } catch (_) { /* not JSON */ }
       res.status(502).json({
-        error: "AI suggestion failed (Gemini " + upstream.status + (errStatus ? " " + errStatus : "") + ")",
+        error: "AI suggestion failed (OpenAI " + upstream.status + (errCode ? " " + errCode : "") + ")",
       });
       return;
     }
 
     const data = await upstream.json();
-    // Visible answer = the non-"thought" text parts of the first candidate.
-    const candidate = (data.candidates || [])[0] || {};
-    const parts = ((candidate.content || {}).parts || []).filter((p) => !p.thought);
-    const raw = parts.map((p) => p.text || "").join("").trim();
+    const choice = (data.choices || [])[0] || {};
+    const raw = String((choice.message || {}).content || "").trim();
 
     const lines = raw.split("\n").map((l) => l.trim()).filter(Boolean);
     let tooBroad = false;

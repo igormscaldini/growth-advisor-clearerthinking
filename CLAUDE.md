@@ -377,7 +377,7 @@ discussion of goals, targets or priorities: hitting those goals is Igor's 2026 p
 - `unstuck/` (merged 2026-11-10 with history via `git subtree`): Unstuck procrastination-tool prototype, live at
   https://igormscaldini.github.io/unstuck-prototype/. Edit here, then `unstuck/deploy.sh` rsyncs into the Pages clone
   `~/Documents/Claude/unstuck-prototype` and pushes; never edit that clone by hand. AI proxy `unstuck/unstuck-suggest-api`
-  (Gemini, Vercel project unstuck-suggest-api; its README has the callers, limits and env vars; `bash rollout.sh` sets them
+  (OpenAI since 2026-11-30, was Gemini; Vercel project unstuck-suggest-api; its README has the callers, limits and env vars; `bash rollout.sh` sets them
   and deploys); its `.env`, `.env.gt-key` (the secret GT key) and `.vercel` are local-only, gitignored. Never `git pull --rebase`
   over an UNPUSHED subtree merge: it flattens it onto the repo root.
   GuidedTrack version (2026-11-10): `guidedtrack/Unstuck.gt` (GT 39188, key `qupjhe3`) calls the subprogram
