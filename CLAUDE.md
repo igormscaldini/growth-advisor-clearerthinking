@@ -400,6 +400,13 @@ discussion of goals, targets or priorities: hitting those goals is Igor's 2026 p
   `*countdown` accepts (negative = moves on at once), so timers store `timerEnds` before the restart point and survive reloads;
   durations cannot be compared; anything reset at the top of a page is reset again by the back arrow (`planKind` lost the
   reminder), so reset per-round state in the once-only round credit; a checkbox list's `.size` misread as 0, count from flags.
+  Community (2026-12-01): scoreboard (opt-in nickname; Today resets at midnight New York, History never; names shown from 3
+  people), email reminders (Resend, OFF until Igor sets RESEND_API_KEY + REMIND_FROM) and a share button. Server = the same
+  proxy project (`api/board.js`, `api/remind.js`, `api/admin.js`, Upstash Redis free plan); page = `unstuck/assets/host/
+  community.js`; GuidedTrack = "Scoreboard"/"Reminders" navigation items that the page's icons click. A chat was built and
+  dropped (Igor: distracting). GT strips `data-` attributes from *html, so values reach the page as text in hidden spans.
+  The Vercel CLI's default scope is sparkwave-team: pass `--scope igormscaldini-gmailcoms-projects` for this project's
+  integrations (a stray free Upstash "unstuck-board" was created on the team by mistake; removal needs Igor).
   Design (2026-11-30, CT Visual Design Guidelines: Avenir/Inter, blue #0885f8, gold, orange, dark accent #233b47, cream #f9f1e3):
   `unstuck/assets/` is the single source: the Recraft sheets in `src/` (owl growth sequence, six cause icons; 4 credits per vector
   generation, 52 left on the free plan) are cut by `assets/split_sheets.py` into `owl-1..7.svg` + `cause-<key>.svg` (metadata and the
