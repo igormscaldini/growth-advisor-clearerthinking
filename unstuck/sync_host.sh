@@ -11,6 +11,7 @@ DEST="$TEAM/src/data/programs/unstuck"
 mkdir -p "$DEST/static/img"
 cp "$SRC/host/template.liquid" "$DEST/template.liquid"
 cp "$SRC/host/style.css" "$DEST/static/style.css"
+cp "$SRC/host/community.js" "$DEST/static/community.js"
 # the per-item SVGs only (the Recraft sheets in assets/src stay here)
 rm -f "$DEST"/static/img/*.svg
 cp "$SRC"/owl-*.svg "$SRC"/cause-*.svg "$SRC"/ct-logo.svg "$SRC"/unstuck-egg.svg "$DEST/static/img/"

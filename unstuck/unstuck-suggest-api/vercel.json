@@ -1,0 +1,4 @@
+{
+  "crons": [{ "path": "/api/remind?cron=1", "schedule": "0 13 * * *" }],
+  "functions": { "api/remind.js": { "maxDuration": 60 } }
+}

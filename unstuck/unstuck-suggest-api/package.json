@@ -2,11 +2,14 @@
   "name": "unstuck-suggest-api",
   "version": "1.0.0",
   "private": true,
-  "description": "Serverless proxy holding GEMINI_API_KEY server-side for the Unstuck AI-suggestion button (web prototype and GuidedTrack version).",
+  "description": "Unstuck's server: the AI-suggestion proxy, the public scoreboard and the email reminders.",
   "engines": {
     "node": ">=18"
   },
   "scripts": {
     "test": "node --test"
+  },
+  "dependencies": {
+    "obscenity": "0.4.6"
   }
 }

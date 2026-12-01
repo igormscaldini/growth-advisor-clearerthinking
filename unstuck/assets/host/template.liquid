@@ -47,8 +47,39 @@
         <p>{{ program.subtitle }}</p>
       </section>
 
-      <div class="ut-card">
-        {% include 'guidedtrack.liquid' %}
+      <div class="ut-stage">
+        <div class="ut-card">
+          <!-- Scoreboard, reminder and share icons (community.js shows each one when it can be used). -->
+          <div class="ut-tools" id="ut-tools" hidden>
+            <button type="button" class="ut-tool" id="ut-btn-board" hidden title="Scoreboard" aria-label="Scoreboard"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="M5 20v-6h4v6"/><path d="M10 20V8h4v12"/><path d="M15 20v-9h4v9"/></svg></button>
+            <button type="button" class="ut-tool" id="ut-btn-remind" hidden title="Reminder emails" aria-label="Reminder emails"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 1 1 12 0v5l2 2H4z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg></button>
+            <button type="button" class="ut-tool" id="ut-btn-share" hidden title="Share" aria-label="Share"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.3 10.8l7.4-4.4"/><path d="M8.3 13.2l7.4 4.4"/></svg></button>
+          </div>
+          <div class="ut-share" id="ut-share" hidden role="dialog" aria-label="Share Unstuck">
+            <div class="ut-pop-head"><b>Share Unstuck</b><button type="button" class="ut-x" id="ut-share-close" aria-label="Close">&times;</button></div>
+            <p id="ut-share-text"></p>
+            <div class="ut-share-links">
+              <button type="button" id="ut-share-copy">Copy link</button>
+              <a id="ut-share-x" target="_blank" rel="noopener">X</a>
+              <a id="ut-share-wa" target="_blank" rel="noopener">WhatsApp</a>
+              <a id="ut-share-li" target="_blank" rel="noopener">LinkedIn</a>
+              <a id="ut-share-fb" target="_blank" rel="noopener">Facebook</a>
+            </div>
+          </div>
+          {% include 'guidedtrack.liquid' %}
+        </div>
+
+        <aside class="ut-board" id="ut-board" hidden aria-label="Scoreboard">
+          <div class="ut-board-head"><h2>Scoreboard</h2><span id="ut-board-count"></span></div>
+          <div class="ut-tabs" role="tablist" aria-label="Scoreboard lists">
+            <button type="button" role="tab" id="ut-tab-today" aria-selected="true">Today</button>
+            <button type="button" role="tab" id="ut-tab-history" aria-selected="false">History</button>
+          </div>
+          <ol id="ut-board-list"></ol>
+          <p class="ut-board-empty" id="ut-board-empty" hidden></p>
+          <p class="ut-board-foot" id="ut-board-foot-today"><span id="ut-board-reset"></span><br />Resets at midnight, New York time</p>
+          <p class="ut-board-foot" id="ut-board-foot-history" hidden>Total minutes since joining. Never resets.</p>
+        </aside>
       </div>
     </main>
 
@@ -58,27 +89,6 @@
     </footer>
 
     {% include 'scripts.liquid' %}
-    <script>
-      // "Reset everything" in the footer opens the program's own Reset item (a *navigation item,
-      // kept off-screen in the top row). It is hidden whenever that item is hidden, which every
-      // countdown page does (NAV_HIDE), so a running timer can never be left behind.
-      (function () {
-        var btn = document.getElementById('ut-reset');
-        function item() { return document.querySelector('#program_navigation .navigation_items li'); }
-        function sync() {
-          var li = item(), box = li && li.closest('.navigation_container');
-          var show = !!(box && getComputedStyle(box).display !== 'none');
-          if (btn.hidden === show) btn.hidden = !show;
-        }
-        btn.addEventListener('click', function () {
-          var li = item();
-          if (!li) return;
-          li.click();
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        });
-        new MutationObserver(sync).observe(document.body, { childList: true, subtree: true });
-        sync();
-      })();
-    </script>
+    <script src="/unstuck/community.js" defer></script>
   </body>
 </html>

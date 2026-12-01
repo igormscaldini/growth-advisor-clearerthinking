@@ -129,7 +129,7 @@ def test_service_is_never_inside_a_click_block():
             found += 1
             assert not any(parent.startswith("*click") for _, parent in stack)
         stack.append((indent, content))
-    assert found == 1
+    assert found >= 1
 
 
 @pytest.mark.parametrize("name", GT_FILES)
@@ -572,7 +572,9 @@ def test_the_stuck_note_comes_back_and_is_used_once():
 def test_reset_asks_first_keeps_the_ai_count_and_never_sits_next_to_a_countdown():
     """Igor 2026-11-30: a Reset button that resets everything after a confirmation."""
     nav = block_under(GT_MAIN, "*navigation")
-    assert nav[0] == "*name: unstuckNav" and nav[1] == "Reset" and nav[2] == "*question: Reset everything?"
+    assert nav[0] == "*name: unstuckNav"
+    at = nav.index("Reset")
+    assert nav[at + 1] == "*question: Reset everything?"
     assert gt_options(GT_MAIN, "*question: Reset everything?") == ["Yes, reset everything", "No, keep everything"]
     yes = gt_children(GT_MAIN, "Yes, reset everything")
     for var in ("taskName", "stepsDone", "nextNote", "planDate", "owlStage", "owlsGrownToday", "roundPending"):
@@ -592,11 +594,86 @@ def test_host_page_title_footer_reset_and_no_logo():
     footer as "Reset everything", which opens the program's own *navigation item (kept off-screen, not
     display:none, because countdown pages hide it with display:none and the button follows that)."""
     template = (ROOT / "unstuck" / "assets" / "host" / "template.liquid").read_text()
+    script = (ROOT / "unstuck" / "assets" / "host" / "community.js").read_text()
     assert "<title>Unstuck | Overcome Procrastination</title>" in template
     assert '<meta property="og:title" content="Unstuck | Overcome Procrastination" />' in template
     assert "ut-top" not in template and "ct-logo.svg" not in template
     assert "Found bugs" not in template
     assert '<button type="button" id="ut-reset" hidden>Reset everything</button>' in template
-    assert "#program_navigation .navigation_items li" in template and "getComputedStyle(box).display !== 'none'" in template
+    assert '<script src="/unstuck/community.js" defer></script>' in template
+    assert "#program_navigation .navigation_items li" in script and 'getComputedStyle(box).display !== "none"' in script
     css = (ROOT / "unstuck" / "assets" / "host" / "style.css").read_text()
     assert "left: -9999px !important" in css and "ut-top" not in css
+
+# ---------------------------------------------------------------- community (Igor 2026-12-01)
+API_DIR = ROOT / "unstuck" / "unstuck-suggest-api"
+COMMUNITY_JS = (ROOT / "unstuck" / "assets" / "host" / "community.js").read_text()
+TEMPLATE = (ROOT / "unstuck" / "assets" / "host" / "template.liquid").read_text()
+
+
+def test_community_icons_open_navigation_items_that_exist():
+    """The page's icons click GuidedTrack navigation items by their exact label."""
+    nav = block_under(GT_MAIN, "*navigation")
+    labels = [l for l in nav if l and not l.startswith(("*", ">>", "--")) and l == l.strip()]
+    for label in ("Scoreboard", "Reminders", "Reset"):
+        assert f'openNav("{label}")' in COMMUNITY_JS, label
+        assert label in nav, label
+    for button in ("ut-btn-board", "ut-btn-remind", "ut-btn-share", "ut-reset", "ut-tab-today", "ut-tab-history"):
+        assert f'id="{button}"' in TEMPLATE and f'"{button}"' in COMMUNITY_JS, button
+
+
+def test_community_script_never_writes_html_from_data():
+    """Nicknames are typed by strangers: they only ever go in as text."""
+    assert "innerHTML" not in COMMUNITY_JS and "insertAdjacentHTML" not in COMMUNITY_JS
+    assert "https://unstuck-suggest-api.vercel.app" in COMMUNITY_JS
+
+
+def test_every_server_field_guidedtrack_reads_is_always_sent():
+    """A missing key is a runtime error in GuidedTrack, so each it["x"] read after a call to the board or
+    reminder endpoint must be among the fields that endpoint always returns."""
+    board = (API_DIR / "api" / "board.js").read_text()
+    remind = (API_DIR / "api" / "remind.js").read_text()
+    board_fields = set(re.findall(r"(\w+):", board[board.index("forGuidedTrack({ ok: false"):].split("\n")[0]))
+    remind_fields = set(re.findall(r"(\w+):", remind[remind.index("const base = {"):].split("\n")[0]))
+    blocks = GT_MAIN.split("*service: unstuckSuggest")[1:]
+    checked = 0
+    for block in blocks:
+        path = re.search(r"\*path: (\S+)", block).group(1)
+        body = block.split("*error")[0]
+        reads = set(re.findall(r'it\["(\w+)"\]', body))
+        if path == "/api/board":
+            assert reads <= board_fields, reads - board_fields
+            checked += 1
+        elif path == "/api/remind":
+            assert reads <= remind_fields, reads - remind_fields
+            checked += 1
+    assert checked == 6
+
+
+def test_a_round_is_reported_once_and_only_for_people_who_opted_in():
+    credit = block_under(GT_MAIN, "*if: roundPending = 1")
+    assert '>> boardRoundId = "{boardId}-{roundsLifetime}"' in credit and ">> boardPost = 1" in credit
+    assert credit.index(">> roundsLifetime = roundsLifetime + 1") < credit.index(">> boardRoundId = \"{boardId}-{roundsLifetime}\"")
+    post = block_under(GT_MAIN, "*if: boardPost = 1")
+    assert post[0] == ">> boardPost = 0", "the flag is cleared before the call, so a reload cannot send it twice"
+    assert post[1] == '*if: not (boardNick = "" and remindState = "none")'
+    assert GT_MAIN.index("*label: roundDone") < GT_MAIN.index("*if: boardPost = 1")
+    hatch = GT_MAIN[GT_MAIN.index("*label: hatchOwl"):]
+    assert '>> boardRoundId = ""' in hatch and ">> boardPost = 1" in hatch
+
+
+def test_no_chat_anywhere():
+    """Igor 2026-12-01 dropped the chat (too distracting) after it was built: nothing of it may remain."""
+    owl = (ROOT / "guidedtrack" / "Unstuck - owl.gt").read_text()
+    for text in (GT_MAIN, owl, COMMUNITY_JS, TEMPLATE):
+        assert "chat" not in text.lower()
+    assert not (API_DIR / "api" / "chat.js").exists()
+    assert '<div id="ut-pass" hidden><span class="ut-pass-owl">{owlStage}</span><span class="ut-pass-nick">{boardNick}</span></div>' in owl
+    assert ".ut-pass-owl" in COMMUNITY_JS and ".ut-pass-nick" in COMMUNITY_JS
+
+
+def test_reminder_signup_says_it_can_be_stopped_and_only_follows_a_day_of_use():
+    """Igor 2026-12-01: say they can stop anytime, and that no email goes out on days they don't use it."""
+    tip = [l for l in block_under(GT_MAIN, "*question: Get a reminder email?") if l.startswith("*tip:")][0]
+    assert "No email on days you don't use it" in tip and "stop anytime" in tip
+    assert "Also send me the Clearer Thinking newsletter" in GT_MAIN

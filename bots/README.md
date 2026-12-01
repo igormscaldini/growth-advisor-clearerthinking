@@ -9,6 +9,7 @@ Last verified: 2026-10-02 (states and last runs below are from that day).
 | Bot | What it does | When (UTC) | Runs on | Since | State on 2026-10-02 |
 |---|---|---|---|---|---|
 | [Accountability partner intros](#accountability-partner-intros) | Pairs the procrastination-workshop opt-ins (Nov 30 evening ET) and emails each pair from igor@clearerthinking.org (Dec 1, from 9am ET) | Match hourly Dec 1 00:00-05:00, send hourly Dec 1 14:00-23:00 | GitHub Actions | 2026-11-26 | One round (Dec 1); cloud test passed 2026-11-26; delete after Dec 1 or extend for Jan 1 / Feb 1 |
+| [Unstuck reminder emails](#unstuck-reminder-emails) | The morning after a day someone finished at least one Unstuck round, emails them that day's progress and a nudge (double opt-in, one-click stop) | Daily 13:00 (Vercel Cron) | Vercel Cron, project unstuck-suggest-api (Igor's personal account) | 2026-12-01 | Built; OFF until Igor sets up Resend (`unstuck/unstuck-suggest-api/README.md`) |
 | [Task bot](#task-bot) | Carries out instructions Igor emails to his +claude address (beehiiv unsubscribe, Stripe cancel at period end, Gmail drafts) and logs them on /tasks | Within a minute of each task email (Vercel Cron check), plus the throttled schedule | GitHub Actions + Vercel Cron | 2026-11-18 | Live on the schedule; waiting on Igor to run `bots/set_task_bot_secrets.sh` (page password, GitHub token for the fast start, Stripe write key) |
 | [Inbox drafter](#inbox-drafter) | Leaves a reply draft in Gmail for each new email from a person that needs one (never sends) | Daily 6 AM Sao Paulo (09:00 UTC, Vercel Cron), throttled schedule as fallback | GitHub Actions + Vercel Cron | 2026-11-29 | Live |
 | [UQP researcher outreach send](#uqp-researcher-outreach-send) | Sends 10 "UQP researcher outreach" Gmail drafts per weekday (temporary) | Weekdays hourly 14:30-21:30 (sends from 9:30am ET) | GitHub Actions | 2026-11-12 | Active until the 90 remaining drafts are gone (Nov 25); delete afterwards |
@@ -167,3 +168,11 @@ Add a row to the table and a short section here in the same shape (does, code, t
 - **Positly Reddit finder** (`positly_reddit_recruiter.py`, launchd job `com.positly.reddit-finder`): deleted 2026-10-02, job unloaded and its plist removed.
 - **Positly cloud routines** (Saturday performance report, Monday lead import) and the **hourly email responder**: deleted on claude.ai by Igor, 2026-10-02.
 - **Monthly wrap-up draft** (cloud routine, 1st of the month: built the CT+ "Monthly Debrief" as a beehiiv draft and emailed Igor): deleted 2026-10-02 at Igor's request, to be revisited later. Its instructions are kept in [unattended-run.md](../.claude/skills/ct-monthly-wrapup/references/unattended-run.md). In testing, everything worked from the cloud (reading beehiiv, duplicating and editing the draft, sending the email) except reading the podcast, YouTube and clearerthinking.org hosts, which the cloud environment's network allow list blocked.
+
+## Unstuck reminder emails
+Code: `unstuck/unstuck-suggest-api/api/remind.js`, schedule in that folder's `vercel.json` (`0 13 * * *`, 8 AM New
+York in winter). Subscribers come from the bell icon on programs.clearerthinking.org/unstuck (GuidedTrack
+"Reminders" item) and confirm by email. The job emails only people who finished at least one round the
+previous New York day. Sends through Resend; capped at `REMIND_DAILY_CAP` (95) emails a day for the free
+plan. To pause: `npx -y vercel@51 env rm RESEND_API_KEY production` in that folder, then redeploy (the bell
+icon hides too). Setup steps and everything else: that folder's README.
