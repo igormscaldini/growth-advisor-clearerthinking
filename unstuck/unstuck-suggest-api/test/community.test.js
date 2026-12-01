@@ -83,10 +83,27 @@ test("the day turns over at midnight New York time, daylight saving included", (
 });
 
 // ---------------------------------------------------------------- board endpoint
-test("board POST needs the GuidedTrack key", async () => {
-  const r = await call(board, { body: { action: "join", id: "abcdefgh12", nickname: "Maya" } });
+test("board POST: progress only from GuidedTrack; join, leave and me from GuidedTrack or the Unstuck page", async () => {
+  const PAGE = { origin: "https://programs.clearerthinking.org" };
+  let r = await call(board, { body: { action: "join", id: "abcdefgh12", nickname: "Maya" } });
   assert.equal(r.code, 401);
+  r = await call(board, { headers: { origin: "https://evil.example" }, body: { action: "join", id: "abcdefgh12", nickname: "Maya" } });
+  assert.equal(r.code, 401);
+  r = await call(board, { headers: PAGE, body: { action: "progress", id: "abcdefgh12", roundId: "abcdefgh12-1" } });
+  assert.equal(r.code, 401, "minutes can never come from a browser");
   assert.equal(commands.length, 0);
+  answers = [["ok", "1"]];
+  r = await call(board, { headers: { ...PAGE, "x-forwarded-for": "203.0.113.9, 10.0.0.1" }, body: { action: "join", id: "abcdefgh12", nickname: "Maya" } });
+  assert.equal(r.body.ok, 1);
+  assert.ok(commands[0].includes(`u:ipj:${c.nyDay(Date.now())}:203.0.113.9`), "joins are capped per connection");
+});
+
+test("board me: the page learns the person's nickname and minutes", async () => {
+  answers = [["Maya", "20", "340"], [""]];
+  let r = await call(board, { headers: { origin: "https://programs.clearerthinking.org" }, body: { action: "me", id: "abcdefgh12" } });
+  assert.deepEqual([r.body.nickname, r.body.today, r.body.total], ["Maya", 20, 340]);
+  r = await call(board, { headers: GT, body: { action: "me", id: "abcdefgh12" } });
+  assert.equal(r.body.nickname, "");
 });
 
 test("board join refuses a bad nickname before touching Redis, with the same fields GuidedTrack reads", async () => {
@@ -105,10 +122,10 @@ test("board join: the cleaned nickname, the backfill and the test space reach th
   assert.equal(r.body.shown, 1);
   const cmd = commands[0];
   assert.equal(cmd[0], "EVAL");
-  assert.equal(cmd[2], "9");
+  assert.equal(cmd[2], "10");
   assert.ok(cmd.slice(3, 12).every((k) => k.startsWith("u:test:") || k.startsWith("u:banned")));
   assert.ok(cmd.slice(3, 12).includes("u:test:hist"), "joining also enters the History list");
-  assert.deepEqual(cmd.slice(12), ["abcdefgh12", "nightowl", "Night Owl", "0", "30", "259200", "15"]); // owl 9 is invalid -> 0
+  assert.deepEqual(cmd.slice(13), ["abcdefgh12", "nightowl", "Night Owl", "0", "30", "259200", "15", "30"]); // owl 9 is invalid -> 0
 });
 
 test("board join: below 3 people the list is not shown yet; a taken nickname gets its message", async () => {

@@ -343,7 +343,27 @@ a[href*="guidedtrack.com"].powered_by, .powered_by { opacity: .75; }
 }
 .ut-board-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .ut-board-head h2 { font-family: var(--ut-title); font-size: 18px; color: var(--ct-dark); margin: 0; }
-#ut-board-count { font-size: 12px; color: var(--ct-light); }
+.ut-board-count { font-size: 12px; color: var(--ct-light); margin: 0 2px 4px; }
+.ut-board-count:empty { display: none; }
+.ut-tool[aria-expanded="true"] { background: var(--ct-blue-tint); color: var(--ct-blue); }
+.ut-me { border-bottom: 1px solid var(--ct-grey); padding: 0 0 12px; margin: 0 0 12px; }
+.ut-me-text { font-size: 14px; color: var(--ct-text); margin: 0 0 8px; line-height: 1.45; }
+.ut-me-text b { color: var(--ct-dark); }
+.ut-me-stats { font-size: 13px; color: var(--ct-mid); margin: 0 0 8px; font-variant-numeric: tabular-nums; }
+.ut-me-form { display: flex; gap: 6px; }
+.ut-me-form input {
+  flex: 1; min-width: 0; font: 15px var(--ut-font); color: var(--ct-text); border: 1px solid var(--ct-line); border-radius: 10px; padding: 8px 10px;
+}
+.ut-me-form input:focus { outline: none; border-color: var(--ct-blue); }
+.ut-me-go { font: 600 14px var(--ut-font); color: #fff; background: var(--ct-blue); border: 0; border-radius: 10px; padding: 8px 14px; cursor: pointer; }
+.ut-me-go:disabled { opacity: .5; cursor: wait; }
+.ut-me-hint { font-size: 12px; color: var(--ct-light); margin: 6px 0 0; line-height: 1.4; }
+.ut-me-actions { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.ut-me-link { border: 0; background: none; padding: 0; font: 500 13px var(--ut-font); color: var(--ct-blue); cursor: pointer; text-decoration: underline; }
+.ut-me-link:hover { color: var(--ct-blue-dark); }
+.ut-me-note { font-size: 13px; color: var(--ct-mid); margin: 8px 0 0; line-height: 1.4; }
+.ut-me-note:empty { display: none; }
+.ut-me-note.is-error { color: #b3261e; }
 #ut-board-list { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow-y: auto; }
 #ut-board-list li { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--ct-grey); font-size: 14px; }
 #ut-board-list li:last-child { border-bottom: 0; }

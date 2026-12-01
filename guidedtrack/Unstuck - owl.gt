@@ -1,9 +1,8 @@
 --------------------------------------------------------------------------------
 -- NAME: Unstuck - owl
 -- Subprogram of "Unstuck": draws the owl companion card. No page breaks, so it can be
--- called at the top of any page. It also carries #ut-pass (hidden): the owl stage and nickname,
--- which the host page's script reads for the share button and the scoreboard's "you" row. They are
--- text in spans because GuidedTrack strips data- attributes (verified 2026-12-01).
+-- called at the top of any page. It calls "Unstuck - setup" first, which also leaves the hidden
+-- #ut-pass element for the page's scoreboard box and share button.
 -- Reads owlStage (0 egg ... 6 full owl), owlMessage,
 -- owlsGrownToday, owlsDate and owlFullDate from the caller, and is the one place where a
 -- new day starts the "Owls grown today" count again (so every page shows today's count).
@@ -13,6 +12,7 @@
 -- img/, source in the Growth Advisor repo under unstuck/assets/). GuidedTrack strips <img>
 -- and data: URLs, so each stage is a CSS background-image with an https URL.
 --------------------------------------------------------------------------------
+*program: Unstuck - setup
 *if: not owlStage
 	>> owlStage = 0
 *if: not owlsGrownToday
@@ -90,7 +90,6 @@
 -- block that also contains a <style> tag.
 *html
 	<div class="uo-card">
-		<div id="ut-pass" hidden><span class="ut-pass-owl">{owlStage}</span><span class="ut-pass-nick">{boardNick}</span></div>
 		<div class="uo s{owlStage}"><div class="uo-img"></div></div>
 		<div class="uo-label">{owlLabel}</div>
 		<div class="uo-cap">{owlCaption}</div>

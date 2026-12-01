@@ -17,7 +17,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 GT_MAIN = (ROOT / "guidedtrack" / "Unstuck.gt").read_text(encoding="utf-8")
 GT_OWL = (ROOT / "guidedtrack" / "Unstuck - owl.gt").read_text(encoding="utf-8")
-GT_FILES = {"Unstuck.gt": GT_MAIN, "Unstuck - owl.gt": GT_OWL}
+GT_SETUP = (ROOT / "guidedtrack" / "Unstuck - setup.gt").read_text()
+GT_FILES = {"Unstuck.gt": GT_MAIN, "Unstuck - owl.gt": GT_OWL, "Unstuck - setup.gt": GT_SETUP}
 NODE = shutil.which("node")
 IMG = "https://programs.clearerthinking.org/unstuck/img/"
 CALENDAR_API = "https://programs.clearerthinking.org/api/program-helpers/unstuck-calendar"
@@ -615,9 +616,12 @@ def test_community_icons_open_navigation_items_that_exist():
     """The page's icons click GuidedTrack navigation items by their exact label."""
     nav = block_under(GT_MAIN, "*navigation")
     labels = [l for l in nav if l and not l.startswith(("*", ">>", "--")) and l == l.strip()]
-    for label in ("Scoreboard", "Reminders", "Reset"):
+    for label in ("Reminders", "Reset"):
         assert f'openNav("{label}")' in COMMUNITY_JS, label
         assert label in nav, label
+    # The scoreboard opens in its own box beside the tool, never as a GuidedTrack page (Igor 2026-12-01).
+    assert "Scoreboard" not in nav and 'openNav("Scoreboard")' not in COMMUNITY_JS
+    assert 'on("ut-btn-board", toggleBoard)' in COMMUNITY_JS and 'id="ut-me"' in TEMPLATE
     for button in ("ut-btn-board", "ut-btn-remind", "ut-btn-share", "ut-reset", "ut-tab-today", "ut-tab-history"):
         assert f'id="{button}"' in TEMPLATE and f'"{button}"' in COMMUNITY_JS, button
 
@@ -647,7 +651,7 @@ def test_every_server_field_guidedtrack_reads_is_always_sent():
         elif path == "/api/remind":
             assert reads <= remind_fields, reads - remind_fields
             checked += 1
-    assert checked == 6
+    assert checked == 4
 
 
 def test_a_round_is_reported_once_and_only_for_people_who_opted_in():
@@ -656,7 +660,7 @@ def test_a_round_is_reported_once_and_only_for_people_who_opted_in():
     assert credit.index(">> roundsLifetime = roundsLifetime + 1") < credit.index(">> boardRoundId = \"{boardId}-{roundsLifetime}\"")
     post = block_under(GT_MAIN, "*if: boardPost = 1")
     assert post[0] == ">> boardPost = 0", "the flag is cleared before the call, so a reload cannot send it twice"
-    assert post[1] == '*if: not (boardNick = "" and remindState = "none")'
+    assert post[1] == ">> remindFlag = 0", "every round is reported; the server credits only people who joined"
     assert GT_MAIN.index("*label: roundDone") < GT_MAIN.index("*if: boardPost = 1")
     hatch = GT_MAIN[GT_MAIN.index("*label: hatchOwl"):]
     assert '>> boardRoundId = ""' in hatch and ">> boardPost = 1" in hatch
@@ -668,8 +672,11 @@ def test_no_chat_anywhere():
     for text in (GT_MAIN, owl, COMMUNITY_JS, TEMPLATE):
         assert "chat" not in text.lower()
     assert not (API_DIR / "api" / "chat.js").exists()
-    assert '<div id="ut-pass" hidden><span class="ut-pass-owl">{owlStage}</span><span class="ut-pass-nick">{boardNick}</span></div>' in owl
-    assert ".ut-pass-owl" in COMMUNITY_JS and ".ut-pass-nick" in COMMUNITY_JS
+    assert '<div id="ut-pass" hidden><span class="ut-pass-id">{boardId}</span><span class="ut-pass-owl">{owlStage}</span><span class="ut-pass-min">{boardTodayMinutes}</span></div>' in GT_SETUP
+    for cls in (".ut-pass-id", ".ut-pass-owl", ".ut-pass-min"):
+        assert cls in COMMUNITY_JS, cls
+    assert 'querySelectorAll("#ut-pass")' in COMMUNITY_JS, "a page can carry several; the last is the newest"
+    assert "boardNick" not in GT_MAIN + owl + GT_SETUP
 
 
 def test_reminder_signup_says_it_can_be_stopped_and_only_follows_a_day_of_use():
@@ -677,3 +684,18 @@ def test_reminder_signup_says_it_can_be_stopped_and_only_follows_a_day_of_use():
     tip = [l for l in block_under(GT_MAIN, "*question: Get a reminder email?") if l.startswith("*tip:")][0]
     assert "No email on days you don't use it" in tip and "stop anytime" in tip
     assert "Also send me the Clearer Thinking newsletter" in GT_MAIN
+
+
+def test_runs_started_before_the_scoreboard_get_its_variables_first():
+    """Igor 2026-12-01: his run (started before the scoreboard existed) showed "You're on today's scoreboard
+    as ." and could not join: a run in progress never re-runs the top of the program. So every user of the
+    community variables calls "Unstuck - setup" first."""
+    for var in ("boardId", "remindState", "remindEmail", "roundsLifetime", "boardRoundsToday", "boardRoundsDate", "boardPost", "boardRoundId"):
+        assert f"*if: not {var}" in GT_SETUP, var
+        assert f"*if: not {var}" not in GT_MAIN, f"{var} is set in one place only"
+    assert "*page" not in GT_SETUP and "*question" not in GT_SETUP
+    nav = block_under(GT_MAIN, "*navigation")
+    assert nav[nav.index("Reminders") + 1] == "*program: Unstuck - setup"
+    assert block_under(GT_MAIN, "*if: roundPending = 1")[1] == "*program: Unstuck - setup"
+    assert GT_MAIN[GT_MAIN.index("*label: hatchOwl"):].split("\n")[2].strip() == "*program: Unstuck - setup"
+    assert GT_OWL.index("*program: Unstuck - setup") < GT_OWL.index("<div class=\"uo-card\">"), "the owl card hands the page its pass on most pages"

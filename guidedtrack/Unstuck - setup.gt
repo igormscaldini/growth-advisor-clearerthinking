@@ -1,0 +1,37 @@
+--------------------------------------------------------------------------------
+-- NAME: Unstuck - setup
+-- Subprogram of "Unstuck": fills in the scoreboard and reminder variables when they are missing.
+-- A run already in progress never re-runs the top of "Unstuck" (it restarts at the page it was on),
+-- so runs that began before 2026-12-01 had none of them: the Scoreboard item said "You're on today's
+-- scoreboard as ." and joining failed for want of a boardId. So every place that uses these variables
+-- calls this first: the top of "Unstuck", the Scoreboard and Reminders items, the round credit and the
+-- hatch. No pages, nothing shown.
+--
+-- boardId is the person's private id on the server, shown to nobody. The hidden #ut-pass element hands
+-- it to the page with the owl stage and today's minutes (text in spans: GuidedTrack strips data-
+-- attributes): the page's scoreboard box uses the id to join and leave, the share button the owl stage.
+-- A page can carry several copies (this runs more than once before some pages); the page reads the last.
+--------------------------------------------------------------------------------
+*if: not boardId
+	>> setupChars = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+	>> setupChars.shuffle
+	>> boardId = "u{setupChars[1]}{setupChars[2]}{setupChars[3]}{setupChars[4]}{setupChars[5]}{setupChars[6]}{setupChars[7]}{setupChars[8]}{setupChars[9]}{setupChars[10]}{setupChars[11]}{setupChars[12]}{setupChars[13]}{setupChars[14]}{setupChars[15]}{setupChars[16]}"
+*if: not remindState
+	>> remindState = "none"
+*if: not remindEmail
+	>> remindEmail = ""
+*if: not roundsLifetime
+	>> roundsLifetime = 0
+*if: not boardRoundsToday
+	>> boardRoundsToday = 0
+*if: not boardRoundsDate
+	>> boardRoundsDate = ""
+*if: not boardPost
+	>> boardPost = 0
+*if: not boardRoundId
+	>> boardRoundId = ""
+>> boardTodayMinutes = 0
+*if: boardRoundsDate = calendar::date
+	>> boardTodayMinutes = boardRoundsToday * 10
+*html
+	<div id="ut-pass" hidden><span class="ut-pass-id">{boardId}</span><span class="ut-pass-owl">{owlStage}</span><span class="ut-pass-min">{boardTodayMinutes}</span></div>

@@ -51,7 +51,7 @@
         <div class="ut-card">
           <!-- Scoreboard, reminder and share icons (community.js shows each one when it can be used). -->
           <div class="ut-tools" id="ut-tools" hidden>
-            <button type="button" class="ut-tool" id="ut-btn-board" hidden title="Scoreboard" aria-label="Scoreboard"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="M5 20v-6h4v6"/><path d="M10 20V8h4v12"/><path d="M15 20v-9h4v9"/></svg></button>
+            <button type="button" class="ut-tool" id="ut-btn-board" hidden title="Scoreboard" aria-label="Scoreboard" aria-expanded="false" aria-controls="ut-board"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="M5 20v-6h4v6"/><path d="M10 20V8h4v12"/><path d="M15 20v-9h4v9"/></svg></button>
             <button type="button" class="ut-tool" id="ut-btn-remind" hidden title="Reminder emails" aria-label="Reminder emails"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 1 1 12 0v5l2 2H4z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg></button>
             <button type="button" class="ut-tool" id="ut-btn-share" hidden title="Share" aria-label="Share"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.3 10.8l7.4-4.4"/><path d="M8.3 13.2l7.4 4.4"/></svg></button>
           </div>
@@ -70,11 +70,13 @@
         </div>
 
         <aside class="ut-board" id="ut-board" hidden aria-label="Scoreboard">
-          <div class="ut-board-head"><h2>Scoreboard</h2><span id="ut-board-count"></span></div>
+          <div class="ut-board-head"><h2>Scoreboard</h2><button type="button" class="ut-x" id="ut-board-close" aria-label="Close the scoreboard">&times;</button></div>
+          <div class="ut-me" id="ut-me"></div>
           <div class="ut-tabs" role="tablist" aria-label="Scoreboard lists">
             <button type="button" role="tab" id="ut-tab-today" aria-selected="true">Today</button>
             <button type="button" role="tab" id="ut-tab-history" aria-selected="false">History</button>
           </div>
+          <p class="ut-board-count" id="ut-board-count"></p>
           <ol id="ut-board-list"></ol>
           <p class="ut-board-empty" id="ut-board-empty" hidden></p>
           <p class="ut-board-foot" id="ut-board-foot-today"><span id="ut-board-reset"></span><br />Resets at midnight, New York time</p>

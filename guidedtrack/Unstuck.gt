@@ -68,83 +68,11 @@
 -- jump the person forward later, the same trap as the back arrow.
 *navigation
 	*name: unstuckNav
-	-- SCOREBOARD (Igor 2026-12-01). The page's scoreboard icon opens this. A nickname puts the person on
-	-- the public board (api/board.js in unstuck/unstuck-suggest-api): a Today tab that ranks today's
-	-- minutes (10 per finished round) and starts again at midnight New York time, and a History tab with
-	-- the all-time total since joining. The server checks the nickname and
-	-- answers with the same fields every time (a missing key would be a runtime error here).
-	Scoreboard
-		>> boardStep = "menu"
-		*if: boardNick = ""
-			*question: Join today's scoreboard?
-				*tip: Choose a nickname and you'll show up on the public scoreboard on this page, with your owl and your minutes focused (10 for each finished round). The Today tab starts fresh at midnight New York time; the History tab keeps your total from the day you join. Nothing else about you is shown, and you can leave anytime.
-				Yes, choose a nickname
-					>> boardStep = "pick"
-				No thanks
-		*if: not (boardNick = "")
-			*question: You're on today's scoreboard as {boardNick}.
-				*tip: Everyone on this page can see your nickname, your owl and your minutes focused, today and in total.
-				Keep it as is
-				Change my nickname
-					>> boardStep = "pick"
-				Leave the scoreboard
-					>> boardStep = "leave"
-		*while: boardStep = "pick"
-			*question: Choose a nickname
-				*tip: 2 to 20 letters or numbers. Spaces, dots, hyphens and underscores are fine between them. Everyone can see it, so you may prefer not to use your full name.
-				*type: text
-				*placeholder: e.g. Night Owl
-				*save: boardNickTry
-			>> boardBackfill = 0
-			*if: boardRoundsDate = calendar::date
-				>> boardBackfill = boardRoundsToday * 10
-			>> boardOk = -1
-			*service: unstuckSuggest
-				*path: /api/board
-				*method: POST
-				*send: {"action" -> "join", "id" -> boardId, "nickname" -> boardNickTry, "owlStage" -> owlStage, "minutes" -> boardBackfill, "test" -> fast}
-				*success
-					>> boardOk = it["ok"]
-					>> boardMsg = it["message"]
-					>> boardNickNew = it["nickname"]
-					>> boardShown = it["shown"]
-					>> boardCount = it["count"]
-				*error
-					>> boardOk = -1
-			*if: boardOk = 1
-				>> boardNick = boardNickNew
-				>> boardStep = "joined"
-			*if: boardOk = 0
-				*question: {boardMsg}
-					Try another nickname
-					Never mind
-						>> boardStep = "done"
-			*if: boardOk = -1
-				The scoreboard can't be reached right now. Try again in a little while.
-				*button: OK
-				>> boardStep = "done"
-		*if: boardStep = "joined"
-			*if: boardShown = 1
-				You're on the scoreboard as {boardNick}. Each round you finish adds 10 minutes.
-			*if: not (boardShown = 1)
-				You're in as {boardNick}. The scoreboard appears once 3 people have joined today ({boardCount} so far). Each round you finish adds 10 minutes.
-			*button: Back to Unstuck
-		*if: boardStep = "leave"
-			*service: unstuckSuggest
-				*path: /api/board
-				*method: POST
-				*send: {"action" -> "leave", "id" -> boardId, "test" -> fast}
-				*success
-					>> boardOk = 1
-				*error
-					>> boardOk = -1
-			>> boardNick = ""
-			You've left the scoreboard. Your nickname and your minutes are gone from both tabs, and you can join again anytime.
-			*button: Back to Unstuck
 	-- REMINDERS (Igor 2026-12-01). The page's bell icon opens this (shown only once email is set up on the
 	-- server). The morning after a day with at least one finished round, api/remind.js emails that day's
 	-- progress. Double opt-in: nothing is sent until the person clicks the link in the confirmation email.
 	Reminders
+		*program: Unstuck - setup
 		>> remindStep = "menu"
 		*service: unstuckSuggest
 			*path: /api/remind
@@ -300,28 +228,10 @@
 *if: not aiClientId
 	>> idChars.shuffle
 	>> aiClientId = "gt-{idChars[1]}{idChars[2]}{idChars[3]}{idChars[4]}{idChars[5]}{idChars[6]}{idChars[7]}{idChars[8]}{idChars[9]}{idChars[10]}"
--- COMMUNITY (scoreboard and reminders; see the navigation items at the top). boardId is this person's
--- private id on the server (never shown). The owl card hands the owl stage and nickname to the page
--- (#ut-pass) for the share button and the "you" highlight on the scoreboard.
-*if: not boardId
-	>> idChars.shuffle
-	>> boardId = "u{idChars[1]}{idChars[2]}{idChars[3]}{idChars[4]}{idChars[5]}{idChars[6]}{idChars[7]}{idChars[8]}{idChars[9]}{idChars[10]}{idChars[11]}{idChars[12]}{idChars[13]}{idChars[14]}{idChars[15]}{idChars[16]}"
-*if: not boardNick
-	>> boardNick = ""
-*if: not remindState
-	>> remindState = "none"
-*if: not remindEmail
-	>> remindEmail = ""
-*if: not roundsLifetime
-	>> roundsLifetime = 0
-*if: not boardRoundsToday
-	>> boardRoundsToday = 0
-*if: not boardRoundsDate
-	>> boardRoundsDate = ""
-*if: not boardPost
-	>> boardPost = 0
-*if: not boardRoundId
-	>> boardRoundId = ""
+-- COMMUNITY (scoreboard and reminders). The variables are set by the subprogram "Unstuck - setup" (see
+-- its header for why it is a subprogram), which also hands the person's board id, owl stage and today's
+-- minutes to the page (#ut-pass): the scoreboard box and the share button live in the page, not here.
+*program: Unstuck - setup
 
 -- aiAvailable: whether "Suggest with AI" is offered (and mentioned) right now. Recomputed on the
 -- step page, where a new day also starts the per-person count again, and after each AI call.
@@ -1034,6 +944,7 @@ This round: {action}
 ---------------------------------------------------------------------------------
 *if: roundPending = 1
 	>> roundPending = 0
+	*program: Unstuck - setup
 	>> stepsDone.add(action)
 	>> roundOfTask = roundOfTask + 1
 	>> roundMessage = "🔔 Nice work. You did the hard part. Round {roundOfTask} on this task: done."
@@ -1061,26 +972,22 @@ This round: {action}
 
 *label: roundDone
 
--- COMMUNITY: tell the server about the round (or the hatch), once (boardPost is cleared first), only for
--- people on the scoreboard or with reminders.
+-- COMMUNITY: tell the server about the round (or the hatch), once (boardPost is cleared first). Sent for
+-- everyone: the server credits the minutes only to people who joined the scoreboard (they join in the
+-- page's scoreboard box, which GuidedTrack does not see) and records the day for reminder subscribers.
 *if: boardPost = 1
 	>> boardPost = 0
-	*if: not (boardNick = "" and remindState = "none")
-		>> remindFlag = 0
-		*if: remindState = "on" or remindState = "pending"
-			>> remindFlag = 1
-		>> boardOnBoard = 1
-		*service: unstuckSuggest
-			*path: /api/board
-			*method: POST
-			*send: {"action" -> "progress", "id" -> boardId, "roundId" -> boardRoundId, "owlStage" -> owlStage, "owlsGrown" -> owlsGrownToday, "remind" -> remindFlag, "test" -> fast}
-			*success
-				>> boardOnBoard = it["onBoard"]
-			*error
-				>> boardOnBoard = 1
-		-- Removed by a moderator: the nickname is gone on the server, so forget it here too.
-		*if: boardOnBoard = 0
-			>> boardNick = ""
+	>> remindFlag = 0
+	*if: remindState = "on" or remindState = "pending"
+		>> remindFlag = 1
+	*service: unstuckSuggest
+		*path: /api/board
+		*method: POST
+		*send: {"action" -> "progress", "id" -> boardId, "roundId" -> boardRoundId, "owlStage" -> owlStage, "owlsGrown" -> owlsGrownToday, "remind" -> remindFlag, "test" -> fast}
+		*success
+			>> boardPostOk = 1
+		*error
+			>> boardPostOk = 0
 
 *html
 	<style>
@@ -1217,6 +1124,7 @@ This round: {action}
 ---------------------------------------------------------------------------------
 *label: hatchOwl
 *if: owlStage = 6
+	*program: Unstuck - setup
 	>> todayDate = calendar::date
 	*if: not owlFullDate
 		>> owlFullDate = todayDate
