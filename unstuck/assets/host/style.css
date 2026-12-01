@@ -41,17 +41,7 @@ body > .container > .row { margin: 0; }
 body.ut-body .brand-and-share-buttons-container { display: none; }
 
 /* ---------- page chrome ---------- */
-.ut-top {
-  display: flex; align-items: center; justify-content: center;
-  max-width: 1040px; margin: 0 auto; padding: 18px 20px 0;
-}
-.ut-top a.ut-logo { display: inline-flex; align-items: center; line-height: 0; }
-.ut-top a.ut-logo img { height: 27px; width: auto; display: block; } /* 80% of 34px, Igor 2026-11-30 */
-.ut-top .ut-pill {
-  font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
-  color: var(--ct-mid); border: 1.5px solid var(--ct-line); border-radius: 999px; padding: 5px 12px;
-}
-.ut-hero { text-align: center; padding: 26px 20px 6px; }
+.ut-hero { text-align: center; padding: 40px 20px 6px; }
 .ut-hero .ut-mark { height: 64px; width: auto; display: block; margin: 0 auto 8px; }
 .ut-hero h1 {
   font-family: var(--ut-title); font-size: 34px; font-weight: 700; letter-spacing: -.01em; color: var(--ct-dark); margin: 0 0 6px;
@@ -68,7 +58,13 @@ body.ut-body .brand-and-share-buttons-container { display: none; }
   text-align: center; font-size: 13px; color: var(--ct-light); padding: 30px 20px 40px;
 }
 .ut-foot a { color: var(--ct-mid); text-decoration: underline; }
-.ut-foot .ut-bugs { font-size: 14px; color: var(--ct-mid); margin: 0 0 8px; }
+.ut-foot .ut-reset { margin: 0 0 10px; }
+.ut-foot #ut-reset {
+  font: 500 14px var(--ut-font); color: var(--ct-mid); background: none; border: 0; padding: 4px 8px;
+  text-decoration: underline; cursor: pointer; border-radius: 6px;
+}
+.ut-foot #ut-reset:hover, .ut-foot #ut-reset:focus-visible { color: var(--ct-dark); outline: none; background: #f0ebe2; }
+.ut-foot #ut-reset[hidden] { display: none; }
 
 /* ---------- GuidedTrack chrome inside the card ---------- */
 /* main.css pins the nav to the top of the phone screen with !important rules; here the
@@ -289,8 +285,7 @@ a[href*="guidedtrack.com"].powered_by, .powered_by { opacity: .75; }
 
 /* ---------- phone ---------- */
 @media (max-width: 600px) {
-  .ut-top { padding: 14px 16px 0; }
-  .ut-hero { padding: 18px 16px 2px; }
+  .ut-hero { padding: 28px 16px 2px; }
   .ut-hero h1 { font-size: 28px; }
   .ut-hero p { font-size: 15px; }
   .ut-card { margin: 16px 12px 0; padding: 4px 16px 20px; border-radius: 16px; }
@@ -300,15 +295,8 @@ a[href*="guidedtrack.com"].powered_by, .powered_by { opacity: .75; }
   .program_container .main ul.answers li.answer:only-child { max-width: none; }
 }
 
-/* ---------- Reset (the program's *navigation item): a quiet link at the right of the back-arrow row ---------- */
+/* ---------- Reset: the program's *navigation item is opened from the footer button ("Reset everything"),
+   so the item itself stays off-screen (not display:none, which countdown pages use to hide it). ---------- */
 .ut-body #program_navigation .navigation_container {
-  flex: 0 0 auto !important; order: 99; width: auto !important; margin-left: auto !important; box-shadow: none !important;
-  background: none !important; border: 0 !important;
+  position: absolute !important; left: -9999px !important; top: auto !important; width: 1px !important; overflow: hidden !important;
 }
-.ut-body #program_navigation .navigation_items { list-style: none !important; margin: 0 !important; padding: 0 !important; width: auto !important; }
-.ut-body #program_navigation .navigation_items li {
-  width: auto !important; height: auto !important; padding: 5px 10px !important; border-radius: 8px;
-  font-family: var(--ut-font); font-size: 14px !important; font-weight: 500; color: #737373 !important; cursor: pointer;
-}
-.ut-body #program_navigation .navigation_items li:hover,
-.ut-body #program_navigation .navigation_items li:focus-visible { color: var(--ct-dark) !important; background: #f5f5f5 !important; outline: none; }

@@ -40,12 +40,6 @@
     {% assign logoSrcUrl = '/assets/images/clearer-thinking-logo.png' %}
     {% assign logoDestUrl = 'https://www.clearerthinking.org' %}
 
-    <header class="ut-top">
-      <a class="ut-logo" href="https://www.clearerthinking.org" target="_blank" rel="noopener noreferrer">
-        <img src="/unstuck/img/ct-logo.svg" alt="Clearer Thinking" />
-      </a>
-    </header>
-
     <main class="ut-page">
       <section class="ut-hero">
         <img class="ut-mark" src="/unstuck/img/unstuck-egg.svg" alt="" />
@@ -59,10 +53,32 @@
     </main>
 
     <footer class="ut-foot">
-      <p class="ut-bugs">Found bugs? Please report to <a href="mailto:info@clearerthinking.org?subject=Unstuck%20bug">info@clearerthinking.org</a></p>
+      <p class="ut-reset"><button type="button" id="ut-reset" hidden>Reset everything</button></p>
       Developed and maintained by <a href="https://www.clearerthinking.org" target="_blank" rel="noopener noreferrer">ClearerThinking.org</a>. &copy; 2026, all rights reserved.
     </footer>
 
     {% include 'scripts.liquid' %}
+    <script>
+      // "Reset everything" in the footer opens the program's own Reset item (a *navigation item,
+      // kept off-screen in the top row). It is hidden whenever that item is hidden, which every
+      // countdown page does (NAV_HIDE), so a running timer can never be left behind.
+      (function () {
+        var btn = document.getElementById('ut-reset');
+        function item() { return document.querySelector('#program_navigation .navigation_items li'); }
+        function sync() {
+          var li = item(), box = li && li.closest('.navigation_container');
+          var show = !!(box && getComputedStyle(box).display !== 'none');
+          if (btn.hidden === show) btn.hidden = !show;
+        }
+        btn.addEventListener('click', function () {
+          var li = item();
+          if (!li) return;
+          li.click();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+        new MutationObserver(sync).observe(document.body, { childList: true, subtree: true });
+        sync();
+      })();
+    </script>
   </body>
 </html>

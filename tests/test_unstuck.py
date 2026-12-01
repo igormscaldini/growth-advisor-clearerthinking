@@ -587,10 +587,16 @@ def test_reset_asks_first_keeps_the_ai_count_and_never_sits_next_to_a_countdown(
         assert before.rfind(nav_hide) > before.rfind("*question:"), q
 
 
-def test_host_page_title_and_reset_link_style():
-    """Igor 2026-11-30: the tab title; the Reset item is styled as a quiet link on the arrow row."""
+def test_host_page_title_footer_reset_and_no_logo():
+    """Igor 2026-11-30/12-01: the tab title; no logo header and no bug-report line; Reset lives in the
+    footer as "Reset everything", which opens the program's own *navigation item (kept off-screen, not
+    display:none, because countdown pages hide it with display:none and the button follows that)."""
     template = (ROOT / "unstuck" / "assets" / "host" / "template.liquid").read_text()
     assert "<title>Unstuck | Overcome Procrastination</title>" in template
     assert '<meta property="og:title" content="Unstuck | Overcome Procrastination" />' in template
+    assert "ut-top" not in template and "ct-logo.svg" not in template
+    assert "Found bugs" not in template
+    assert '<button type="button" id="ut-reset" hidden>Reset everything</button>' in template
+    assert "#program_navigation .navigation_items li" in template and "getComputedStyle(box).display !== 'none'" in template
     css = (ROOT / "unstuck" / "assets" / "host" / "style.css").read_text()
-    assert "#program_navigation .navigation_container" in css and "order: 99;" in css
+    assert "left: -9999px !important" in css and "ut-top" not in css
