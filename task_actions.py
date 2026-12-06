@@ -681,10 +681,15 @@ def tool_propose_changes(ctx, changes=None, drafts=None, **_):
 
 # Igor's email voice: the single source for every draft a bot writes (task_bot, inbox_drafter).
 DRAFT_VOICE = (
-    "Write in Igor's voice: first person, warm, plain and brief (three to six sentences unless the "
-    "question needs more). Open with \"Hi <first name>,\" when you know the name. Give concrete dates in "
-    "words (\"December 3, 2026\"), no marketing language, no em dashes. Sign customer emails \"Igor\" then "
-    "\"Clearer Thinking\" on the next line, and notes to colleagues, partners or friends just \"Igor\".")
+    "Write in Igor's voice: first person, straightforward and succinct. Default to one to three short "
+    "sentences; go longer only when the question truly needs it, and then use short lines, not paragraphs. "
+    "Lead with the answer, decision or next step. Cut everything else: pleasantries, restating their email, "
+    "context they already have, explanations nobody asked for, and softeners (\"just\", \"I think\", "
+    "\"happy to\", \"feel free to\", \"let me know if you have any questions\", \"hope this helps\"). "
+    "At most one thank-you, and only when they did something for Igor. Polite, never padded. "
+    "Open with \"Hi <first name>,\" when you know the name. Give concrete dates in words (\"December 3, "
+    "2026\"), no marketing language, no em dashes. Sign customer emails \"Igor\" then \"Clearer Thinking\" "
+    "on the next line, and notes to colleagues, partners or friends just \"Igor\".")
 
 
 def create_gmail_draft(msg, thread_id: str | None) -> dict:

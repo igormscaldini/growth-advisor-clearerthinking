@@ -2,7 +2,7 @@
 
 Igor's request (2026-11-29): at 6 AM Sao Paulo (09:00 UTC; Brazil has no daylight saving) look at
 every email he received from a person (not newsletters or automated mail), gather context from his
-projects, the dashboard data and earlier emails, and leave a gentle but straightforward reply as a
+projects, the dashboard data and earlier emails, and leave a straightforward, succinct reply as a
 Gmail draft. It NEVER sends anything, and it sends no summary email either (his choice): the drafts
 sit in Gmail's Drafts, inside each conversation, and the threads carry the label "Claude drafts".
 
@@ -178,7 +178,7 @@ def system_prompt(today: str, tools: list[dict], known: str) -> str:
         "reason. Never commit Igor to anything new (an action, a deadline, a meeting, a yes to a request "
         "with a cost or obligation): write the likely answer and mark it, e.g. [IGOR: confirm you will ask "
         "Nathan this week]. Mark any fact or decision only Igor has the same way: [IGOR: what to fill in].\n"
-        "4. Tone: gentle but straightforward, no BS. Answer the question or state the point in the first "
+        "4. Tone: straightforward and succinct, no BS. Answer the question or state the point in the first "
         "sentence after the greeting. No filler (\"I hope this finds you well\", \"Thanks for reaching out\" "
         "as an opener), no flattery, no hedging, no promises Igor has not made. Say no plainly and kindly "
         "when the answer is no. Reply in the language the person wrote in. "
