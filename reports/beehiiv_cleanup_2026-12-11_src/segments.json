@@ -1,0 +1,112 @@
+{
+  "_note": "Static probe segments created through the beehiiv connector on 2026-12-11 11:35-11:40 UTC, counts typed in from list_segments. Named '[cleanup probe] ...' in beehiiv; nobody was removed. lifetime_open_rate = beehiiv's segment metric.",
+  "P0": {
+    "name": "All active",
+    "where": "status = 'active'",
+    "n": 677665
+  },
+  "P1": {
+    "name": "Active but permanently suppressed",
+    "where": "status = 'active' AND suppression = 'permanent'",
+    "n": 20800,
+    "lifetime_open_rate": 24.17
+  },
+  "P2": {
+    "name": "Active, any suppression",
+    "where": "status = 'active' AND suppression = 'any'",
+    "n": 21892
+  },
+  "P3": {
+    "name": "Never opened or clicked, 180d+, 20+ delivered",
+    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '180 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20",
+    "n": 95935
+  },
+  "P4": {
+    "name": "No open or click in 365+ days",
+    "where": "status = 'active' AND days_without_opens_and_clicks >= 365",
+    "n": 88710
+  },
+  "P5": {
+    "name": "No open or click in 180+ days",
+    "where": "status = 'active' AND days_without_opens_and_clicks >= 180",
+    "n": 172008
+  },
+  "P6": {
+    "name": "Never opened or clicked, signed up 365d+",
+    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '365 days' AND unique_opens = 0 AND unique_clicks = 0",
+    "n": 77552
+  },
+  "P7": {
+    "name": "Paid beehiiv tier",
+    "where": "status = 'active' AND tier = 'any'",
+    "n": 0
+  },
+  "P8": {
+    "name": "365d+ without, never opened or clicked",
+    "where": "status = 'active' AND days_without_opens_and_clicks >= 365 AND unique_opens = 0 AND unique_clicks = 0",
+    "n": 77518
+  },
+  "P9": {
+    "name": "Lapsed: opened once, nothing in 365d",
+    "where": "status = 'active' AND days_without_opens_and_clicks >= 365 AND unique_opens >= 1",
+    "n": 11192
+  },
+  "P10": {
+    "name": "Never opened or clicked, 180d+",
+    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '180 days' AND unique_opens = 0 AND unique_clicks = 0",
+    "n": 100726
+  },
+  "P11": {
+    "name": "Never opened or clicked, 60-180d",
+    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '60 days' AND signup_date > NOW() - INTERVAL '180 days' AND unique_opens = 0 AND unique_clicks = 0",
+    "n": 90381
+  },
+  "P12": {
+    "name": "Permanently suppressed and never opened",
+    "where": "status = 'active' AND suppression = 'permanent' AND unique_opens = 0 AND unique_clicks = 0",
+    "n": 9068
+  },
+  "P13": {
+    "name": "Bounced in last 180d",
+    "where": "status = 'active' AND bounce(within: '180 days') >= 1",
+    "n": 29364,
+    "lifetime_open_rate": 24.28
+  },
+  "T2": {
+    "name": "Never engaged, 365d+, 20+ delivered, not suppressed, free",
+    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '365 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND NOT suppression = 'permanent' AND tier = 'free'",
+    "n": 72313
+  },
+  "T2b": {
+    "name": "T2 with 40+ delivered",
+    "where": "same as T2 with unique_sends >= 40",
+    "n": 29335
+  },
+  "W1": {
+    "name": "Win-back: 180d+ silent, not T1 or T2",
+    "where": "status = 'active' AND days_without_opens_and_clicks >= 180 AND NOT suppression = 'permanent' AND (unique_opens >= 1 OR unique_clicks >= 1 OR signup_date > NOW() - INTERVAL '365 days' OR unique_sends < 20)",
+    "n": 84966,
+    "lifetime_open_rate": 5.59
+  },
+  "W2": {
+    "name": "New, never engaged: 60-180d, 15+ delivered",
+    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '60 days' AND signup_date > NOW() - INTERVAL '180 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 15 AND NOT suppression = 'permanent'",
+    "n": 20994
+  },
+  "X": {
+    "name": "Opens 90%+, never clicked, 365d+ (Apple MPP suspects)",
+    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '365 days' AND unique_clicks = 0 AND open_rate >= 90 AND unique_sends >= 20",
+    "n": 6385
+  },
+  "P14": {
+    "name": "No open or click in 90+ days (beehiiv's default trigger)",
+    "where": "status = 'active' AND days_without_opens_and_clicks >= 90",
+    "n": 303418,
+    "lifetime_open_rate": 6.86
+  },
+  "P15": {
+    "name": "P3-style rule, 365d+, import channel only",
+    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '365 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND channel = 'import'",
+    "n": 75989
+  }
+}
