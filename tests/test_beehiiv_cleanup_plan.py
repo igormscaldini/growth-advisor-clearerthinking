@@ -224,3 +224,36 @@ def test_build_writes_a_page_with_timestamp_anchors_and_the_three_sized_tables(t
     for wrapper in ("practice", "groups", "numbers"):               # Markdown inside the div must become a table
         assert re.search(rf'<div class="{wrapper}">\s*<table>', html)
     assert html.count("<table>") == 4                               # those three + the glance table
+
+
+def with_outcome(data, deleted, unsubscribed, active_after, hidden_in_b):
+    d = json.loads(json.dumps(data))
+    d["outcome_2026_12_11"] = {"group_A_deleted": deleted, "group_B_unsubscribed": unsubscribed, "active_after_14_26_utc": active_after}
+    d["AB"] = {"member_check": {"Q1_in_B": hidden_in_b}}
+    return d
+
+
+@pytest.mark.parametrize("data,expected", [
+    # round: 3,000 + 10,000 = 13,000 gone; 87,000 left + 16,000 in other publications = 103,000; 120,000 - 103,000 = 17,000 free
+    (with_outcome(ROUND, 3_000, 10_000, 87_000, 50),
+     {"done_a": "3,000", "done_b": "10,000", "done_total": "13,000", "active_after": "87,000",
+      "ws_after_done": "103,000", "ws_free_done": "17,000", "priv_in_b": "50"}),
+    # awkward: 123 + 1,321 = 1,444 gone; 6,333 left + 1,123 elsewhere = 7,456; 9,000 - 7,456 = 1,544 free
+    (with_outcome(awkward(), 123, 1_321, 6_333, 7),
+     {"done_a": "123", "done_b": "1,321", "done_total": "1,444", "active_after": "6,333",
+      "ws_after_done": "7,456", "ws_free_done": "1,544", "priv_in_b": "7"}),
+], ids=["round numbers", "awkward numbers"])
+def test_outcome_figures_match_the_hand_worked_answers(data, expected):
+    assert b.outcome_figures(data) == expected
+
+
+def test_no_outcome_block_means_no_outcome_figures():
+    assert b.outcome_figures(ROUND) == {}
+
+
+def test_real_outcome_adds_up_to_the_combined_segment():
+    """The people removed on Dec 11 are the combined segment, and the active list fell by about that many."""
+    o = REAL["outcome_2026_12_11"]
+    assert o["group_A_deleted"] + o["group_B_unsubscribed"] == REAL["AB"]["n"]
+    fall = REAL["P0"]["n"] - o["active_after_14_26_utc"]
+    assert abs(fall - REAL["AB"]["n"]) <= 500                          # sign-ups and ordinary unsubscribes of a few hours

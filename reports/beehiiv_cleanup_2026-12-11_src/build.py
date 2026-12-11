@@ -30,6 +30,7 @@ EXTRA_CSS = IDEAS_CSS + """
 .groups td:last-child{width:16%}
 .numbers td:first-child{width:38%}
 .numbers td:not(:first-child){white-space:nowrap}
+.update{border-left:4px solid #e8590c;background:#fff4e6;padding:.2rem 1.1rem;margin:1.2rem 0;border-radius:4px}
 """
 
 
@@ -129,7 +130,24 @@ def figures(d):
         f[f"{low}_avg"] = n(delivered[k] / g[k])
         f[f"{low}_delivered"] = n(delivered[k])
         f[f"buyers_in_{low}"] = n(st[f"buyers_in_{k}"])
+    f.update(outcome_figures(d))
     return f
+
+
+def outcome_figures(d):
+    """What was done on 2026-12-11 (the update box on top of the plan); empty while nothing has been done."""
+    o = d.get("outcome_2026_12_11")
+    if not o:
+        return {}
+    ws = d["workspace"]
+    ws_after = o["active_after_14_26_utc"] + sum(ws["other_publications_active"].values())
+    return {
+        "done_a": n(o["group_A_deleted"]), "done_b": n(o["group_B_unsubscribed"]),
+        "done_total": n(o["group_A_deleted"] + o["group_B_unsubscribed"]),
+        "active_after": n(o["active_after_14_26_utc"]),
+        "ws_after_done": n(ws_after), "ws_free_done": n(ws["max_subscriptions"] - ws_after),
+        "priv_in_b": n(d["AB"]["member_check"]["Q1_in_B"]),
+    }
 
 
 def fill(md, values):

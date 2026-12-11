@@ -1,372 +1,411 @@
 {
-  "_note": "Counts from beehiiv's own segment engine: static probe segments created through the connector on 2026-12-11 (P, T, W, S, B, C, K, M probes 11:35-12:02 UTC; Q probes 12:15-12:17 UTC) and read back. Nobody was removed. Six were kept in beehiiv as the proposed cleanup segments (see 'kept'); the other probes were deleted the same day and can be rebuilt from 'where'.",
-  "P0": {
-    "name": "All active",
-    "where": "status = 'active'",
-    "n": 677665
-  },
-  "P1": {
-    "name": "Active but permanently suppressed",
-    "where": "status = 'active' AND suppression = 'permanent'",
-    "n": 20800,
-    "lifetime_open_rate": 24.17
-  },
-  "P2": {
-    "name": "Active, any suppression",
-    "where": "status = 'active' AND suppression = 'any'",
-    "n": 21892
-  },
-  "P3": {
-    "name": "Never opened or clicked, 180d+, 20+ delivered",
-    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '180 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20",
-    "n": 95935
-  },
-  "P4": {
-    "name": "No open or click in 365+ days",
-    "where": "status = 'active' AND days_without_opens_and_clicks >= 365",
-    "n": 88710
-  },
-  "P5": {
-    "name": "No open or click in 180+ days",
-    "where": "status = 'active' AND days_without_opens_and_clicks >= 180",
-    "n": 172008
-  },
-  "P6": {
-    "name": "Never opened or clicked, signed up 365d+",
-    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '365 days' AND unique_opens = 0 AND unique_clicks = 0",
-    "n": 77552
-  },
-  "P7": {
-    "name": "Paid beehiiv tier",
-    "where": "status = 'active' AND tier = 'any'",
-    "n": 0
-  },
-  "P8": {
-    "name": "365d+ without, never opened or clicked",
-    "where": "status = 'active' AND days_without_opens_and_clicks >= 365 AND unique_opens = 0 AND unique_clicks = 0",
-    "n": 77518
-  },
-  "P9": {
-    "name": "Lapsed: opened once, nothing in 365d",
-    "where": "status = 'active' AND days_without_opens_and_clicks >= 365 AND unique_opens >= 1",
-    "n": 11192
-  },
-  "P10": {
-    "name": "Never opened or clicked, 180d+",
-    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '180 days' AND unique_opens = 0 AND unique_clicks = 0",
-    "n": 100726
-  },
-  "P11": {
-    "name": "Never opened or clicked, 60-180d",
-    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '60 days' AND signup_date > NOW() - INTERVAL '180 days' AND unique_opens = 0 AND unique_clicks = 0",
-    "n": 90381
-  },
-  "P12": {
-    "name": "Permanently suppressed and never opened",
-    "where": "status = 'active' AND suppression = 'permanent' AND unique_opens = 0 AND unique_clicks = 0",
-    "n": 9068
-  },
-  "P13": {
-    "name": "Bounced in last 180d",
-    "where": "status = 'active' AND bounce(within: '180 days') >= 1",
-    "n": 29364,
-    "lifetime_open_rate": 24.28
-  },
-  "T2": {
-    "name": "Never engaged, 365d+, 20+ delivered, not suppressed, free",
-    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '365 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND NOT suppression = 'permanent' AND tier = 'free'",
-    "n": 72313
-  },
-  "T2b": {
-    "name": "T2 with 40+ delivered",
-    "where": "same as T2 with unique_sends >= 40",
-    "n": 29335
-  },
-  "W1": {
-    "name": "Win-back: 180d+ silent, not T1 or T2",
-    "where": "status = 'active' AND days_without_opens_and_clicks >= 180 AND NOT suppression = 'permanent' AND (unique_opens >= 1 OR unique_clicks >= 1 OR signup_date > NOW() - INTERVAL '365 days' OR unique_sends < 20)",
-    "n": 84966,
-    "lifetime_open_rate": 5.59
-  },
-  "W2": {
-    "name": "New, never engaged: 60-180d, 15+ delivered",
-    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '60 days' AND signup_date > NOW() - INTERVAL '180 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 15 AND NOT suppression = 'permanent'",
-    "n": 20994
-  },
-  "X": {
-    "name": "Opens 90%+, never clicked, 365d+ (Apple MPP suspects)",
-    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '365 days' AND unique_clicks = 0 AND open_rate >= 90 AND unique_sends >= 20",
-    "n": 6385
-  },
-  "P14": {
-    "name": "No open or click in 90+ days (beehiiv's default trigger)",
-    "where": "status = 'active' AND days_without_opens_and_clicks >= 90",
-    "n": 303418,
-    "lifetime_open_rate": 6.86
-  },
-  "P15": {
-    "name": "P3-style rule, 365d+, import channel only",
-    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '365 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND channel = 'import'",
-    "n": 75989
-  },
-  "S": {
-    "name": "T2 members with a sign of life, first field list",
-    "where": "T2 AND (12 custom-field signals)",
-    "n": 6341
+ "_note": "Counts from beehiiv's own segment engine: static probe segments created through the connector on 2026-12-11 (P, T, W, S, B, C, K, M probes 11:35-12:02 UTC; Q probes 12:15-12:17 UTC) and read back. Nobody was removed. Six were kept in beehiiv as the proposed cleanup segments (see 'kept'); the other probes were deleted the same day and can be rebuilt from 'where'.",
+ "P0": {
+  "name": "All active",
+  "where": "status = 'active'",
+  "n": 677665
+ },
+ "P1": {
+  "name": "Active but permanently suppressed",
+  "where": "status = 'active' AND suppression = 'permanent'",
+  "n": 20800,
+  "lifetime_open_rate": 24.17
+ },
+ "P2": {
+  "name": "Active, any suppression",
+  "where": "status = 'active' AND suppression = 'any'",
+  "n": 21892
+ },
+ "P3": {
+  "name": "Never opened or clicked, 180d+, 20+ delivered",
+  "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '180 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20",
+  "n": 95935
+ },
+ "P4": {
+  "name": "No open or click in 365+ days",
+  "where": "status = 'active' AND days_without_opens_and_clicks >= 365",
+  "n": 88710
+ },
+ "P5": {
+  "name": "No open or click in 180+ days",
+  "where": "status = 'active' AND days_without_opens_and_clicks >= 180",
+  "n": 172008
+ },
+ "P6": {
+  "name": "Never opened or clicked, signed up 365d+",
+  "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '365 days' AND unique_opens = 0 AND unique_clicks = 0",
+  "n": 77552
+ },
+ "P7": {
+  "name": "Paid beehiiv tier",
+  "where": "status = 'active' AND tier = 'any'",
+  "n": 0
+ },
+ "P8": {
+  "name": "365d+ without, never opened or clicked",
+  "where": "status = 'active' AND days_without_opens_and_clicks >= 365 AND unique_opens = 0 AND unique_clicks = 0",
+  "n": 77518
+ },
+ "P9": {
+  "name": "Lapsed: opened once, nothing in 365d",
+  "where": "status = 'active' AND days_without_opens_and_clicks >= 365 AND unique_opens >= 1",
+  "n": 11192
+ },
+ "P10": {
+  "name": "Never opened or clicked, 180d+",
+  "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '180 days' AND unique_opens = 0 AND unique_clicks = 0",
+  "n": 100726
+ },
+ "P11": {
+  "name": "Never opened or clicked, 60-180d",
+  "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '60 days' AND signup_date > NOW() - INTERVAL '180 days' AND unique_opens = 0 AND unique_clicks = 0",
+  "n": 90381
+ },
+ "P12": {
+  "name": "Permanently suppressed and never opened",
+  "where": "status = 'active' AND suppression = 'permanent' AND unique_opens = 0 AND unique_clicks = 0",
+  "n": 9068
+ },
+ "P13": {
+  "name": "Bounced in last 180d",
+  "where": "status = 'active' AND bounce(within: '180 days') >= 1",
+  "n": 29364,
+  "lifetime_open_rate": 24.28
+ },
+ "T2": {
+  "name": "Never engaged, 365d+, 20+ delivered, not suppressed, free",
+  "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '365 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND NOT suppression = 'permanent' AND tier = 'free'",
+  "n": 72313
+ },
+ "T2b": {
+  "name": "T2 with 40+ delivered",
+  "where": "same as T2 with unique_sends >= 40",
+  "n": 29335
+ },
+ "W1": {
+  "name": "Win-back: 180d+ silent, not T1 or T2",
+  "where": "status = 'active' AND days_without_opens_and_clicks >= 180 AND NOT suppression = 'permanent' AND (unique_opens >= 1 OR unique_clicks >= 1 OR signup_date > NOW() - INTERVAL '365 days' OR unique_sends < 20)",
+  "n": 84966,
+  "lifetime_open_rate": 5.59
+ },
+ "W2": {
+  "name": "New, never engaged: 60-180d, 15+ delivered",
+  "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '60 days' AND signup_date > NOW() - INTERVAL '180 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 15 AND NOT suppression = 'permanent'",
+  "n": 20994
+ },
+ "X": {
+  "name": "Opens 90%+, never clicked, 365d+ (Apple MPP suspects)",
+  "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '365 days' AND unique_clicks = 0 AND open_rate >= 90 AND unique_sends >= 20",
+  "n": 6385
+ },
+ "P14": {
+  "name": "No open or click in 90+ days (beehiiv's default trigger)",
+  "where": "status = 'active' AND days_without_opens_and_clicks >= 90",
+  "n": 303418,
+  "lifetime_open_rate": 6.86
+ },
+ "P15": {
+  "name": "P3-style rule, 365d+, import channel only",
+  "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '365 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND channel = 'import'",
+  "n": 75989
+ },
+ "S": {
+  "name": "T2 members with a sign of life, first field list",
+  "where": "T2 AND (12 custom-field signals)",
+  "n": 6341
+ },
+ "B": {
+  "name": "Never engaged 12mo+, 20+ emails, no sign of life",
+  "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '365 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND NOT suppression = 'permanent' AND NOT (any of: tools tried (pipe list), tools tried (deprecated), utm sources, PDF purchase, Cognitive purchase, supporter tier, CT+ tier, beta testers, decision challenge, critical thinking challenge, habits workshop, disagreement workshop, MLA tags, dating app updates)",
+  "n": 65961
+ },
+ "S2": {
+  "name": "Never engaged 12mo+, 20+ emails, WITH a sign of life",
+  "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '365 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND NOT suppression = 'permanent' AND (any of: tools tried (pipe list), tools tried (deprecated), utm sources, PDF purchase, Cognitive purchase, supporter tier, CT+ tier, beta testers, decision challenge, critical thinking challenge, habits workshop, disagreement workshop, MLA tags, dating app updates)",
+  "n": 6351
+ },
+ "C_all": {
+  "name": "Lapsed: opened or clicked once, silent 180d+",
+  "where": "status = 'active' AND NOT suppression = 'permanent' AND days_without_opens_and_clicks >= 180 AND (unique_opens >= 1 OR unique_clicks >= 1)",
+  "n": 63694
+ },
+ "C": {
+  "name": "Lapsed, silent 180d+, 8+ emails delivered in those 180 days",
+  "where": "status = 'active' AND NOT suppression = 'permanent' AND days_without_opens_and_clicks >= 180 AND (unique_opens >= 1 OR unique_clicks >= 1) AND unique_sends(within: '180 days') >= 8",
+  "n": 63665,
+  "lifetime_open_rate": 6.33
+ },
+ "B2": {
+  "name": "Never engaged, signed up 6 to 12 months ago, 20+ emails",
+  "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '180 days' AND signup_date > NOW() - INTERVAL '365 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND NOT suppression = 'permanent'",
+  "n": 19263
+ },
+ "K1": {
+  "name": "Has a verified click (ever)",
+  "where": "status = 'active' AND verified_unique_clicks >= 1",
+  "n": 35906
+ },
+ "K0": {
+  "name": "Verified click but zero recorded opens",
+  "where": "status = 'active' AND verified_unique_clicks >= 1 AND unique_opens = 0",
+  "n": 0
+ },
+ "M2": {
+  "name": "Any record flagged All Unsubs From MailChimp",
+  "where": "custom_field(all_unsubs_from_mailchimp) = 'true'",
+  "n": 0
+ },
+ "kept": {
+  "A": {
+   "probe": "P1",
+   "id": "seg_a30883d2-daaa-4818-aabb-50b3002809d2",
+   "where": "status = 'active' AND suppression = 'permanent'",
+   "deleted_from_beehiiv": "2026-12-11"
   },
   "B": {
-    "name": "Never engaged 12mo+, 20+ emails, no sign of life",
-    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '365 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND NOT suppression = 'permanent' AND NOT (any of: tools tried (pipe list), tools tried (deprecated), utm sources, PDF purchase, Cognitive purchase, supporter tier, CT+ tier, beta testers, decision challenge, critical thinking challenge, habits workshop, disagreement workshop, MLA tags, dating app updates)",
-    "n": 65961
-  },
-  "S2": {
-    "name": "Never engaged 12mo+, 20+ emails, WITH a sign of life",
-    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '365 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND NOT suppression = 'permanent' AND (any of: tools tried (pipe list), tools tried (deprecated), utm sources, PDF purchase, Cognitive purchase, supporter tier, CT+ tier, beta testers, decision challenge, critical thinking challenge, habits workshop, disagreement workshop, MLA tags, dating app updates)",
-    "n": 6351
-  },
-  "C_all": {
-    "name": "Lapsed: opened or clicked once, silent 180d+",
-    "where": "status = 'active' AND NOT suppression = 'permanent' AND days_without_opens_and_clicks >= 180 AND (unique_opens >= 1 OR unique_clicks >= 1)",
-    "n": 63694
+   "probe": "B",
+   "id": "seg_63d0405e-6f01-4504-be20-dfbd3418094c",
+   "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '1 year' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND NOT (custom_field('e69ec4dc-9d54-4362-baae-0ca8a96bdb4e') EXISTS OR custom_field('3d47aa2c-7b34-4398-9423-e57540ddbd53') EXISTS OR custom_field('9dac1d37-556e-4910-a02c-0c015a9f49c1') EXISTS OR custom_field('9c8cdb42-d934-41b6-8874-acb4afdff1ee') = 'true' OR custom_field('50920c87-ced8-468b-9cbd-aaff29f06529') = 'true' OR custom_field('fb44992e-74ce-4e74-a63b-8e0ca87481b0') EXISTS OR custom_field('a89bd9f2-0f8b-49d9-8616-fbaffe6dfff8') EXISTS OR custom_field('30c2ea9b-98e9-4f9a-a931-55b762687910') = 'true' OR custom_field('cf32c310-5c16-48b7-8ecd-4e5ab1ca0e32') = 'true' OR custom_field('1033cb8f-e495-48fb-9f49-bc0cf9011df6') = 'true' OR custom_field('9e609f78-99f2-4155-bb25-691b1b12e2fe') = 'true' OR custom_field('4fbda06b-5681-4943-af22-054ea2e354aa') = 'true' OR custom_field('edf57d83-fcf8-4ddf-92e1-479cd2c56f51') EXISTS OR custom_field('3f8cf07f-2b7d-43b5-ab85-c0eacd63f408') = 'true') AND NOT suppression = 'permanent'",
+   "deleted_from_beehiiv": "2026-12-11"
   },
   "C": {
-    "name": "Lapsed, silent 180d+, 8+ emails delivered in those 180 days",
-    "where": "status = 'active' AND NOT suppression = 'permanent' AND days_without_opens_and_clicks >= 180 AND (unique_opens >= 1 OR unique_clicks >= 1) AND unique_sends(within: '180 days') >= 8",
-    "n": 63665,
-    "lifetime_open_rate": 6.33
+   "probe": "C",
+   "id": "seg_133fd700-cccb-42ee-818f-b41d0cc6baa3",
+   "where": "status = 'active' AND days_without_opens_and_clicks >= 180 AND (unique_opens >= 1 OR unique_clicks >= 1) AND unique_sends(within: '6 months') >= 8 AND NOT suppression = 'permanent'",
+   "deleted_from_beehiiv": "2026-12-11",
+   "members_14_16_utc": 63644
   },
-  "B2": {
-    "name": "Never engaged, signed up 6 to 12 months ago, 20+ emails",
-    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '180 days' AND signup_date > NOW() - INTERVAL '365 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND NOT suppression = 'permanent'",
-    "n": 19263
+  "D": {
+   "probe": "S2",
+   "id": "seg_903f4a1b-67e0-449a-be89-3cda0bac0214",
+   "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '1 year' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND (custom_field('e69ec4dc-9d54-4362-baae-0ca8a96bdb4e') EXISTS OR custom_field('3d47aa2c-7b34-4398-9423-e57540ddbd53') EXISTS OR custom_field('9dac1d37-556e-4910-a02c-0c015a9f49c1') EXISTS OR custom_field('9c8cdb42-d934-41b6-8874-acb4afdff1ee') = 'true' OR custom_field('50920c87-ced8-468b-9cbd-aaff29f06529') = 'true' OR custom_field('fb44992e-74ce-4e74-a63b-8e0ca87481b0') EXISTS OR custom_field('a89bd9f2-0f8b-49d9-8616-fbaffe6dfff8') EXISTS OR custom_field('30c2ea9b-98e9-4f9a-a931-55b762687910') = 'true' OR custom_field('cf32c310-5c16-48b7-8ecd-4e5ab1ca0e32') = 'true' OR custom_field('1033cb8f-e495-48fb-9f49-bc0cf9011df6') = 'true' OR custom_field('9e609f78-99f2-4155-bb25-691b1b12e2fe') = 'true' OR custom_field('4fbda06b-5681-4943-af22-054ea2e354aa') = 'true' OR custom_field('edf57d83-fcf8-4ddf-92e1-479cd2c56f51') EXISTS OR custom_field('3f8cf07f-2b7d-43b5-ab85-c0eacd63f408') = 'true') AND NOT suppression = 'permanent'",
+   "deleted_from_beehiiv": "2026-12-11",
+   "members_14_16_utc": 6350
   },
-  "K1": {
-    "name": "Has a verified click (ever)",
-    "where": "status = 'active' AND verified_unique_clicks >= 1",
-    "n": 35906
+  "E": {
+   "probe": "B2",
+   "id": "seg_73a9a74b-7ae4-4fb0-9757-d21016c65e2d",
+   "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '6 months' AND signup_date > NOW() - INTERVAL '1 year' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND NOT suppression = 'permanent'",
+   "deleted_from_beehiiv": "2026-12-11",
+   "members_14_16_utc": 19249
   },
-  "K0": {
-    "name": "Verified click but zero recorded opens",
-    "where": "status = 'active' AND verified_unique_clicks >= 1 AND unique_opens = 0",
-    "n": 0
-  },
-  "M2": {
-    "name": "Any record flagged All Unsubs From MailChimp",
-    "where": "custom_field(all_unsubs_from_mailchimp) = 'true'",
-    "n": 0
-  },
-  "kept": {
-    "A": {
-      "probe": "P1",
-      "id": "seg_a30883d2-daaa-4818-aabb-50b3002809d2"
-    },
-    "B": {
-      "probe": "B",
-      "id": "seg_63d0405e-6f01-4504-be20-dfbd3418094c"
-    },
-    "C": {
-      "probe": "C",
-      "id": "seg_133fd700-cccb-42ee-818f-b41d0cc6baa3"
-    },
-    "D": {
-      "probe": "S2",
-      "id": "seg_903f4a1b-67e0-449a-be89-3cda0bac0214"
-    },
-    "E": {
-      "probe": "B2",
-      "id": "seg_73a9a74b-7ae4-4fb0-9757-d21016c65e2d"
-    },
-    "F": {
-      "probe": "W2",
-      "id": "seg_86fff2ae-0d87-4550-8539-fb78c0d4aa1f"
-    }
-  },
-  "stripe": {
-    "_note": "fetch_overlap.py, 2026-12-11 (counts only; emails never written). Buyers = Stripe customers + paid Checkout Sessions + customers of current subscriptions, all time; 'paying' = subscription active, past_due or trialing today. buyers_in_X / paying_in_X = active beehiiv subscribers of kept segment X. results_endpoint_member_counts = each segment's size counted from /segments/{id}/results, a second measurement that matched the engine's count for all six.",
-    "buyer_addresses": 1359,
-    "found_in_beehiiv": 1256,
-    "active_in_beehiiv": 991,
-    "buyers_in_P1_suppressed": 14,
-    "buyers_in_T2_never_engaged": 35,
-    "current_paying_subscribers": 92,
-    "current_paying_matching_removal_rule": 0,
-    "current_paying_active_engaged": 82,
-    "current_paying_active_never_opened_newer": 5,
-    "current_paying_beehiiv_inactive": 4,
-    "current_paying_beehiiv_invalid": 1,
-    "buyers_in_B": 18,
-    "paying_in_B": 0,
-    "buyers_never_opened_in_B": 18,
-    "buyers_in_D": 17,
-    "paying_in_D": 0,
-    "buyers_never_opened_in_D": 17,
-    "buyers_in_C": 48,
-    "paying_in_C": 0,
-    "buyers_never_opened_in_C": 0,
-    "buyers_in_E": 25,
-    "paying_in_E": 0,
-    "buyers_never_opened_in_E": 25,
-    "buyers_in_F": 14,
-    "paying_in_F": 0,
-    "buyers_never_opened_in_F": 14,
-    "buyers_in_A": 14,
-    "paying_in_A": 0,
-    "buyers_never_opened_in_A": 6,
-    "results_endpoint_member_counts": {
-      "A": 20800,
-      "B": 65961,
-      "C": 63665,
-      "D": 6351,
-      "E": 19263,
-      "F": 20994
-    }
-  },
-  "Q1": {
-    "name": "Never-engaged 12-month core (B + D rule) at image-blocking mail providers",
-    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '1 year' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND NOT suppression = 'permanent' AND (email ends with @proton.me, @protonmail.com, @protonmail.ch, @pm.me, @tutanota.com, @tutanota.de, @tuta.io, @tutamail.com, @keemail.me, @tuta.com, @hey.com or @duck.com)",
-    "n": 703,
-    "delivered": 27290
-  },
-  "Q2": {
-    "name": "All active at image-blocking mail providers",
-    "where": "status = 'active' AND (email ends with @proton.me, @protonmail.com, @protonmail.ch, @pm.me, @tutanota.com, @tutanota.de, @tuta.io, @tutamail.com, @keemail.me, @tuta.com, @hey.com or @duck.com)",
-    "n": 5164,
-    "delivered": 119802,
-    "lifetime_open_rate": 4.65
-  },
-  "Q3": {
-    "name": "Active at image-blocking mail providers with any open or click ever",
-    "where": "status = 'active' AND (unique_opens >= 1 OR unique_clicks >= 1) AND (email ends with @proton.me, @protonmail.com, @protonmail.ch, @pm.me, @tutanota.com, @tutanota.de, @tuta.io, @tutamail.com, @keemail.me, @tuta.com, @hey.com or @duck.com)",
-    "n": 1090
-  },
-  "Q4": {
-    "name": "Active with any open or click ever",
-    "where": "status = 'active' AND (unique_opens >= 1 OR unique_clicks >= 1)",
-    "n": 462150
-  },
-  "kept_metrics": {
-    "_note": "get_segment metrics of the six kept segments, read 2026-12-11. 'delivered' = total_delivered, lifetime.",
-    "A": {
-      "sent": 791086,
-      "delivered": 617530,
-      "unique_opens": 149233,
-      "lifetime_open_rate": 24.17
-    },
-    "B": {
-      "sent": 2608842,
-      "delivered": 2589502,
-      "unique_opens": 0,
-      "verified_clicks": 0
-    },
-    "C": {
-      "delivered": 5044395,
-      "lifetime_open_rate": 6.33
-    },
-    "D": {
-      "delivered": 252192,
-      "unique_opens": 0
-    },
-    "E": {
-      "delivered": 631325,
-      "unique_opens": 0
-    },
-    "F": {
-      "delivered": 363875,
-      "unique_opens": 0
-    }
-  },
-  "workspace": {
-    "_note": "get_workspace and list_publications, 2026-12-11. beehiiv's plan article says tiers are set by the active subscribers of all publications in the workspace together. The Nov 6 audit recorded max_subscriptions 700,000.",
-    "plan": "Enterprise",
-    "max_subscriptions": 800000,
-    "max_subscriptions_on_2026_11_06": 700000,
-    "other_publications_active": {
-      "Dating App": 109272,
-      "Spark Wave": 1951,
-      "12 Levers": 1646,
-      "Transparent Replications": 439,
-      "Clearer Research": 4
-    },
-    "dating_app_created": "2026-11-18"
-  },
-  "context": {
-    "_note": "Regular editions from frontend/public/snapshot.json generated 2026-12-11 (newsletter_editions.py rules); goal 4 = average unique opens per regular edition, last 90 days.",
-    "goal_avg_unique_opens": 93602,
-    "goal_editions": 20,
-    "goal_target": 100000,
-    "whole_list_editions_since_oct_22": 6,
-    "whole_list_avg_recipients": 638271,
-    "whole_list_avg_unique_opens": 133086,
-    "last_whole_list_edition": {
-      "date": "2026-12-03",
-      "recipients": 645726,
-      "unique_opens": 121286
-    },
-    "june_2026_sunset_flow": {
-      "email_1_sent": 21646,
-      "email_1_open_rate": 1.83,
-      "email_2_sent": 19296,
-      "email_2_open_rate": 1.19,
-      "days_live": 8
-    }
-  },
-  "AB": {
-    "_note": "One segment for step 1, created 2026-12-11 13:52 UTC at Igor's request: groups A and B together. beehiiv allows 20 conditions and no group inside a group, so the rule is a top-level OR of two AND branches, B's 14 sign-of-life conditions are negated one by one (NOT EXISTS / != 'true') and unique_clicks = 0 is left out (probe E7: no active subscriber has a click without an open). Nobody was removed.",
-    "name": "Cleanup A + B: suppressed + never opened 12+ months",
-    "id": "seg_c5f78f48-7cf4-4ebf-a9a6-de9b5403f59d",
-    "where": "(status = 'active' AND suppression = 'permanent') OR (status = 'active' AND signup_date <= NOW() - INTERVAL '1 year' AND unique_opens = 0 AND unique_sends >= 20 AND each of B's 14 sign-of-life custom fields negated: NOT EXISTS for the six text/list fields, != 'true' for the eight boolean fields)",
-    "n": 86743,
-    "recount_13_53_utc": {
-      "A": 20800,
-      "B": 65943
-    },
-    "conditions_used": 20,
-    "member_check": {
-      "_note": "check_union.py, 2026-12-11 about 13:54-14:03 UTC: member ids from /segments/{id}/results for the combined segment, A and B (all three recalculated 13:52-13:53 UTC), compared as sets. The combined segment's own metrics read slightly below A + B (sent 3,397,333 against 3,399,243; delivered 3,205,702 against 3,206,347) although the members are identical: a quirk of beehiiv's segment metrics, which the plan does not use.",
-      "combined": 86743,
-      "A": 20800,
-      "B": 65943,
-      "overlap_between_A_and_B": 0,
-      "missing_from_combined": 0,
-      "extra_in_combined": 0,
-      "exact": true,
-      "image_blocking_core_Q1": 703,
-      "Q1_in_B": 554,
-      "Q1_in_A": 0
-    }
-  },
-  "afternoon_probes": {
-    "_note": "Static probes created and deleted 2026-12-11 13:49-13:59 UTC. 'core' = active, signed up 1+ year ago, unique_opens = 0, unique_sends >= 20, not permanently suppressed.",
-    "E2_B_with_15_single_NOTs": 65943,
-    "E5_B_with_NOT_EXISTS_and_not_equal_true": 65943,
-    "E7_active_with_a_click_but_no_open": 0,
-    "Q1_core_at_image_blocking_providers": 703,
-    "core_with_each_sign_of_life": {
-      "Tools Tried (Pipe-Separated)": 469,
-      "Tools Tried (DEPRECATED)": 53,
-      "UTM Sources (Comma-Separated)": 370,
-      "Personality Test PDF Purchase": 2,
-      "Cognitive Assessment Purchase": 4,
-      "Supporter Tier": 1,
-      "Clearer Thinking Plus Tier": 0,
-      "Beta Testers": 5945,
-      "7-Day Decision Making Challenge": 5,
-      "7-Day Critical Thinking Challenge": 2,
-      "Form New Habits Workshop": 2,
-      "Disagreement Workshop Sign-ups (2025)": 0,
-      "MLA Tags (Comma-Separated)": 13,
-      "Dating App Updates": 80
-    },
-    "active_never_opened_with_disagreement_workshop_flag_any_tenure": 7,
-    "first_open_ever": {
-      "_note": "Active, 1+ year, 20+ emails delivered, not suppressed, whose only open(s) ever fall inside the window (no sign-of-life filter).",
-      "last_day_one_open": 324,
-      "last_day_with_verified_click": 11,
-      "last_week_one_open": 652,
-      "last_week_two_opens": 52,
-      "last_month_one_open": 3416,
-      "last_month_with_verified_click": 90
-    },
-    "never_opened_1y_20_sends_unsubscribed_in_last_day": 10
+  "F": {
+   "probe": "W2",
+   "id": "seg_86fff2ae-0d87-4550-8539-fb78c0d4aa1f",
+   "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '2 months' AND signup_date > NOW() - INTERVAL '6 months' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 15 AND NOT suppression = 'permanent'",
+   "deleted_from_beehiiv": "2026-12-11",
+   "members_14_16_utc": 20967
   }
+ },
+ "kept_note": "The six segments were deleted from beehiiv on 2026-12-11 at Igor's request (deleting a segment changes no subscriber); only the combined 'Cleanup A + B' segment (block AB) remains. 'where' is the exact rule as beehiiv stored it, so C to F can be rebuilt with save_segment for the January step. The ids are kept for the record and no longer resolve.",
+ "stripe": {
+  "_note": "fetch_overlap.py, 2026-12-11 (counts only; emails never written). Buyers = Stripe customers + paid Checkout Sessions + customers of current subscriptions, all time; 'paying' = subscription active, past_due or trialing today. buyers_in_X / paying_in_X = active beehiiv subscribers of kept segment X. results_endpoint_member_counts = each segment's size counted from /segments/{id}/results, a second measurement that matched the engine's count for all six.",
+  "buyer_addresses": 1359,
+  "found_in_beehiiv": 1256,
+  "active_in_beehiiv": 991,
+  "buyers_in_P1_suppressed": 14,
+  "buyers_in_T2_never_engaged": 35,
+  "current_paying_subscribers": 92,
+  "current_paying_matching_removal_rule": 0,
+  "current_paying_active_engaged": 82,
+  "current_paying_active_never_opened_newer": 5,
+  "current_paying_beehiiv_inactive": 4,
+  "current_paying_beehiiv_invalid": 1,
+  "buyers_in_B": 18,
+  "paying_in_B": 0,
+  "buyers_never_opened_in_B": 18,
+  "buyers_in_D": 17,
+  "paying_in_D": 0,
+  "buyers_never_opened_in_D": 17,
+  "buyers_in_C": 48,
+  "paying_in_C": 0,
+  "buyers_never_opened_in_C": 0,
+  "buyers_in_E": 25,
+  "paying_in_E": 0,
+  "buyers_never_opened_in_E": 25,
+  "buyers_in_F": 14,
+  "paying_in_F": 0,
+  "buyers_never_opened_in_F": 14,
+  "buyers_in_A": 14,
+  "paying_in_A": 0,
+  "buyers_never_opened_in_A": 6,
+  "results_endpoint_member_counts": {
+   "A": 20800,
+   "B": 65961,
+   "C": 63665,
+   "D": 6351,
+   "E": 19263,
+   "F": 20994
+  }
+ },
+ "Q1": {
+  "name": "Never-engaged 12-month core (B + D rule) at image-blocking mail providers",
+  "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '1 year' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND NOT suppression = 'permanent' AND (email ends with @proton.me, @protonmail.com, @protonmail.ch, @pm.me, @tutanota.com, @tutanota.de, @tuta.io, @tutamail.com, @keemail.me, @tuta.com, @hey.com or @duck.com)",
+  "n": 703,
+  "delivered": 27290
+ },
+ "Q2": {
+  "name": "All active at image-blocking mail providers",
+  "where": "status = 'active' AND (email ends with @proton.me, @protonmail.com, @protonmail.ch, @pm.me, @tutanota.com, @tutanota.de, @tuta.io, @tutamail.com, @keemail.me, @tuta.com, @hey.com or @duck.com)",
+  "n": 5164,
+  "delivered": 119802,
+  "lifetime_open_rate": 4.65
+ },
+ "Q3": {
+  "name": "Active at image-blocking mail providers with any open or click ever",
+  "where": "status = 'active' AND (unique_opens >= 1 OR unique_clicks >= 1) AND (email ends with @proton.me, @protonmail.com, @protonmail.ch, @pm.me, @tutanota.com, @tutanota.de, @tuta.io, @tutamail.com, @keemail.me, @tuta.com, @hey.com or @duck.com)",
+  "n": 1090
+ },
+ "Q4": {
+  "name": "Active with any open or click ever",
+  "where": "status = 'active' AND (unique_opens >= 1 OR unique_clicks >= 1)",
+  "n": 462150
+ },
+ "kept_metrics": {
+  "_note": "get_segment metrics of the six kept segments, read 2026-12-11. 'delivered' = total_delivered, lifetime.",
+  "A": {
+   "sent": 791086,
+   "delivered": 617530,
+   "unique_opens": 149233,
+   "lifetime_open_rate": 24.17
+  },
+  "B": {
+   "sent": 2608842,
+   "delivered": 2589502,
+   "unique_opens": 0,
+   "verified_clicks": 0
+  },
+  "C": {
+   "delivered": 5044395,
+   "lifetime_open_rate": 6.33
+  },
+  "D": {
+   "delivered": 252192,
+   "unique_opens": 0
+  },
+  "E": {
+   "delivered": 631325,
+   "unique_opens": 0
+  },
+  "F": {
+   "delivered": 363875,
+   "unique_opens": 0
+  }
+ },
+ "workspace": {
+  "_note": "get_workspace and list_publications, 2026-12-11. beehiiv's plan article says tiers are set by the active subscribers of all publications in the workspace together. The Nov 6 audit recorded max_subscriptions 700,000.",
+  "plan": "Enterprise",
+  "max_subscriptions": 800000,
+  "max_subscriptions_on_2026_11_06": 700000,
+  "other_publications_active": {
+   "Dating App": 109272,
+   "Spark Wave": 1951,
+   "12 Levers": 1646,
+   "Transparent Replications": 439,
+   "Clearer Research": 4
+  },
+  "dating_app_created": "2026-11-18"
+ },
+ "context": {
+  "_note": "Regular editions from frontend/public/snapshot.json generated 2026-12-11 (newsletter_editions.py rules); goal 4 = average unique opens per regular edition, last 90 days.",
+  "goal_avg_unique_opens": 93602,
+  "goal_editions": 20,
+  "goal_target": 100000,
+  "whole_list_editions_since_oct_22": 6,
+  "whole_list_avg_recipients": 638271,
+  "whole_list_avg_unique_opens": 133086,
+  "last_whole_list_edition": {
+   "date": "2026-12-03",
+   "recipients": 645726,
+   "unique_opens": 121286
+  },
+  "june_2026_sunset_flow": {
+   "email_1_sent": 21646,
+   "email_1_open_rate": 1.83,
+   "email_2_sent": 19296,
+   "email_2_open_rate": 1.19,
+   "days_live": 8
+  }
+ },
+ "AB": {
+  "_note": "One segment for step 1, created 2026-12-11 13:52 UTC at Igor's request: groups A and B together. beehiiv allows 20 conditions and no group inside a group, so the rule is a top-level OR of two AND branches, B's 14 sign-of-life conditions are negated one by one (NOT EXISTS / != 'true') and unique_clicks = 0 is left out (probe E7: no active subscriber has a click without an open). Nobody was removed.",
+  "name": "Cleanup A + B: suppressed + never opened 12+ months",
+  "id": "seg_c5f78f48-7cf4-4ebf-a9a6-de9b5403f59d",
+  "where": "(status = 'active' AND suppression = 'permanent') OR (status = 'active' AND signup_date <= NOW() - INTERVAL '1 year' AND unique_opens = 0 AND unique_sends >= 20 AND each of B's 14 sign-of-life custom fields negated: NOT EXISTS for the six text/list fields, != 'true' for the eight boolean fields)",
+  "n": 86743,
+  "recount_13_53_utc": {
+   "A": 20800,
+   "B": 65943
+  },
+  "conditions_used": 20,
+  "member_check": {
+   "_note": "check_union.py, 2026-12-11 about 13:54-14:03 UTC: member ids from /segments/{id}/results for the combined segment, A and B (all three recalculated 13:52-13:53 UTC), compared as sets. The combined segment's own metrics read slightly below A + B (sent 3,397,333 against 3,399,243; delivered 3,205,702 against 3,206,347) although the members are identical: a quirk of beehiiv's segment metrics, which the plan does not use.",
+   "combined": 86743,
+   "A": 20800,
+   "B": 65943,
+   "overlap_between_A_and_B": 0,
+   "missing_from_combined": 0,
+   "extra_in_combined": 0,
+   "exact": true,
+   "image_blocking_core_Q1": 703,
+   "Q1_in_B": 554,
+   "Q1_in_A": 0
+  }
+ },
+ "afternoon_probes": {
+  "_note": "Static probes created and deleted 2026-12-11 13:49-13:59 UTC. 'core' = active, signed up 1+ year ago, unique_opens = 0, unique_sends >= 20, not permanently suppressed.",
+  "E2_B_with_15_single_NOTs": 65943,
+  "E5_B_with_NOT_EXISTS_and_not_equal_true": 65943,
+  "E7_active_with_a_click_but_no_open": 0,
+  "Q1_core_at_image_blocking_providers": 703,
+  "core_with_each_sign_of_life": {
+   "Tools Tried (Pipe-Separated)": 469,
+   "Tools Tried (DEPRECATED)": 53,
+   "UTM Sources (Comma-Separated)": 370,
+   "Personality Test PDF Purchase": 2,
+   "Cognitive Assessment Purchase": 4,
+   "Supporter Tier": 1,
+   "Clearer Thinking Plus Tier": 0,
+   "Beta Testers": 5945,
+   "7-Day Decision Making Challenge": 5,
+   "7-Day Critical Thinking Challenge": 2,
+   "Form New Habits Workshop": 2,
+   "Disagreement Workshop Sign-ups (2025)": 0,
+   "MLA Tags (Comma-Separated)": 13,
+   "Dating App Updates": 80
+  },
+  "active_never_opened_with_disagreement_workshop_flag_any_tenure": 7,
+  "first_open_ever": {
+   "_note": "Active, 1+ year, 20+ emails delivered, not suppressed, whose only open(s) ever fall inside the window (no sign-of-life filter).",
+   "last_day_one_open": 324,
+   "last_day_with_verified_click": 11,
+   "last_week_one_open": 652,
+   "last_week_two_opens": 52,
+   "last_month_one_open": 3416,
+   "last_month_with_verified_click": 90
+  },
+  "never_opened_1y_20_sends_unsubscribed_in_last_day": 10
+ },
+ "outcome_2026_12_11": {
+  "_note": "What Igor did in the beehiiv UI on 2026-12-11 between about 14:04 and 14:26 UTC, as read back from beehiiv (I changed no subscriber). Group A was DELETED, not unsubscribed: 5 of the 6 records on the 11:37 UTC suppression pages now return 404 by id and by email (the sixth fits group B and is inactive), today's unsubscribed count holds group B plus ordinary unsubscribes only, 'Cleanup A' emptied at 14:07:26 UTC before the unsubscribe job reached group B, and the dashboard suppression list fell from about 21,900 rows to 1,176. Group B was unsubscribed: its records are inactive with an unsubscribe date of Dec 11. beehiiv emailed Igor two segment exports (ready 14:06:51 and 14:08:35 UTC); which segments they hold was not checked. The hold-back people (554 hidden-open addresses, 18 past buyers in group B) were unsubscribed with the rest.",
+  "group_A_deleted": 20800,
+  "group_B_unsubscribed": 65943,
+  "active_before_P0": 677665,
+  "active_after_14_26_utc": 590843,
+  "inactive_unsub_today_zero_opens_14_26_utc": 65975,
+  "growth_today_utc_at_14_25": {
+   "subscribed": 212,
+   "unsubscribed": 66853,
+   "resubscribed": 2
+  },
+  "permanently_suppressed_records_left": {
+   "active": 0,
+   "inactive": 4388
+  },
+  "suppression_list_rows": {
+   "morning_bad_address_plus_not_deliverable": 21916,
+   "after": 1176
+  },
+  "segments_C_to_F_untouched": true
+ }
 }

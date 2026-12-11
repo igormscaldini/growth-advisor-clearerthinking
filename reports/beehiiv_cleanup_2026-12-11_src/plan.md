@@ -1,5 +1,19 @@
 # beehiiv list cleanup plan
 
+<div class="update" markdown="1">
+
+**Update, December 11, 2026, afternoon: step 1 is done.** Igor acted on groups A and B in beehiiv himself, through one combined segment ("Cleanup A + B: suppressed + never opened 12+ months"). {{done_total}} people left the active list, which now has {{active_after}} subscribers. The workspace is at {{ws_after_done}} of {{ws_limit}}, with {{ws_free_done}} places free.
+
+- **Group B ({{done_b}}) was unsubscribed.** The records are Inactive, keep their history and can be reactivated.
+- **Group A ({{done_a}}) was deleted, not unsubscribed.** Those records no longer exist in beehiiv: its API answers "not found" for them and they are missing from the day's unsubscribe count. This plan advised Unsubscribe only. beehiiv emailed Igor two segment exports that afternoon; if one of them holds group A, that file is the only copy.
+- **The hold-back was not applied.** The {{priv_in_b}} addresses in group B whose opens beehiiv cannot see and its {{buyers_in_b}} past buyers were unsubscribed with the rest.
+- **Groups C to F are untouched.** The six segments "Cleanup A" to "Cleanup F" were deleted from beehiiv at Igor's request (deleting a segment changes no subscriber); their exact rules are kept in `segments.json` for the January step.
+- **One correction to point 2 below.** About 1% of the people who had never opened register a first open on each whole-list send, so removing group B gives up roughly 600 opens per whole-list edition. "Will not add a single open" stands; "stay exactly where they are" was slightly too strong.
+
+Everything below is the plan as proposed that morning, unchanged.
+
+</div>
+
 ## The short version
 
 **{{now}} subscribers ({{now_pct}} of the list) can be removed now with almost no chance of losing a reader.** They are two groups:

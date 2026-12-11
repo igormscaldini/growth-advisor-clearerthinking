@@ -27,8 +27,20 @@ code{font-size:.88em;background:#f5f5f5;padding:1px 4px;border-radius:3px}
 .groups td:last-child{width:16%}
 .numbers td:first-child{width:38%}
 .numbers td:not(:first-child){white-space:nowrap}
+.update{border-left:4px solid #e8590c;background:#fff4e6;padding:.2rem 1.1rem;margin:1.2rem 0;border-radius:4px}
 </style></head><body><h1 id="beehiiv-list-cleanup-plan">beehiiv list cleanup plan</h1>
-<p>2026-12-11 09:36am · Clearer Thinking's beehiiv list, counted with beehiiv's own segment engine on 2026-12-11. A proposal: nobody has been removed.</p>
+<p>2026-12-11 11:31am · Clearer Thinking's beehiiv list, counted with beehiiv's own segment engine on 2026-12-11. A proposal: nobody has been removed.</p>
+<div class="update">
+<p><strong>Update, December 11, 2026, afternoon: step 1 is done.</strong> Igor acted on groups A and B in beehiiv himself, through one combined segment ("Cleanup A + B: suppressed + never opened 12+ months"). 86,743 people left the active list, which now has 590,843 subscribers. The workspace is at 704,155 of 800,000, with 95,845 places free.</p>
+<ul>
+<li><strong>Group B (65,943) was unsubscribed.</strong> The records are Inactive, keep their history and can be reactivated.</li>
+<li><strong>Group A (20,800) was deleted, not unsubscribed.</strong> Those records no longer exist in beehiiv: its API answers "not found" for them and they are missing from the day's unsubscribe count. This plan advised Unsubscribe only. beehiiv emailed Igor two segment exports that afternoon; if one of them holds group A, that file is the only copy.</li>
+<li><strong>The hold-back was not applied.</strong> The 554 addresses in group B whose opens beehiiv cannot see and its 18 past buyers were unsubscribed with the rest.</li>
+<li><strong>Groups C to F are untouched.</strong> The six segments "Cleanup A" to "Cleanup F" were deleted from beehiiv at Igor's request (deleting a segment changes no subscriber); their exact rules are kept in <code>segments.json</code> for the January step.</li>
+<li><strong>One correction to point 2 below.</strong> About 1% of the people who had never opened register a first open on each whole-list send, so removing group B gives up roughly 600 opens per whole-list edition. "Will not add a single open" stands; "stay exactly where they are" was slightly too strong.</li>
+</ul>
+<p>Everything below is the plan as proposed that morning, unchanged.</p>
+</div>
 <h2 id="the-short-version">The short version</h2>
 <p><strong>86,761 subscribers (12.8% of the list) can be removed now with almost no chance of losing a reader.</strong> They are two groups:</p>
 <ul>
