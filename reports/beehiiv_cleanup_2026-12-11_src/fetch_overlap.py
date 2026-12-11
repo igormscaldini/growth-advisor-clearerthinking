@@ -102,10 +102,15 @@ def lookup(email: str):
             "opened": st.get("total_unique_opened") or 0, "clicked": st.get("total_unique_clicked") or 0}
 
 
-def main(seg_args):
+def connect():
+    """Point the helpers above at the Clearer Thinking publication (also used by check_union.py)."""
     global HEADERS, BASE
     HEADERS = {"Authorization": f"Bearer {os.environ['BEEHIIV_API_KEY'].strip()}"}
     BASE = f"{dl.BEEHIIV_BASE}/publications/{os.environ['BEEHIIV_PUB_CLEARER_THINKING'].strip()}"
+
+
+def main(seg_args):
+    connect()
     started = time.time()
     emails, current = stripe_emails()
     print(f"{len(emails)} Stripe buyer addresses, {len(current)} paying today ({time.time() - started:.0f}s)", flush=True)

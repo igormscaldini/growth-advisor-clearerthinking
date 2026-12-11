@@ -309,5 +309,51 @@
       "email_2_open_rate": 1.19,
       "days_live": 8
     }
+  },
+  "AB": {
+    "_note": "One segment for step 1, created 2026-12-11 13:52 UTC at Igor's request: groups A and B together. beehiiv allows 20 conditions and no group inside a group, so the rule is a top-level OR of two AND branches, B's 14 sign-of-life conditions are negated one by one (NOT EXISTS / != 'true') and unique_clicks = 0 is left out (probe E7: no active subscriber has a click without an open). Nobody was removed.",
+    "name": "Cleanup A + B: suppressed + never opened 12+ months",
+    "id": "seg_c5f78f48-7cf4-4ebf-a9a6-de9b5403f59d",
+    "where": "(status = 'active' AND suppression = 'permanent') OR (status = 'active' AND signup_date <= NOW() - INTERVAL '1 year' AND unique_opens = 0 AND unique_sends >= 20 AND each of B's 14 sign-of-life custom fields negated: NOT EXISTS for the six text/list fields, != 'true' for the eight boolean fields)",
+    "n": 86743,
+    "recount_13_53_utc": {
+      "A": 20800,
+      "B": 65943
+    },
+    "conditions_used": 20
+  },
+  "afternoon_probes": {
+    "_note": "Static probes created and deleted 2026-12-11 13:49-13:59 UTC. 'core' = active, signed up 1+ year ago, unique_opens = 0, unique_sends >= 20, not permanently suppressed.",
+    "E2_B_with_15_single_NOTs": 65943,
+    "E5_B_with_NOT_EXISTS_and_not_equal_true": 65943,
+    "E7_active_with_a_click_but_no_open": 0,
+    "Q1_core_at_image_blocking_providers": 703,
+    "core_with_each_sign_of_life": {
+      "Tools Tried (Pipe-Separated)": 469,
+      "Tools Tried (DEPRECATED)": 53,
+      "UTM Sources (Comma-Separated)": 370,
+      "Personality Test PDF Purchase": 2,
+      "Cognitive Assessment Purchase": 4,
+      "Supporter Tier": 1,
+      "Clearer Thinking Plus Tier": 0,
+      "Beta Testers": 5945,
+      "7-Day Decision Making Challenge": 5,
+      "7-Day Critical Thinking Challenge": 2,
+      "Form New Habits Workshop": 2,
+      "Disagreement Workshop Sign-ups (2025)": 0,
+      "MLA Tags (Comma-Separated)": 13,
+      "Dating App Updates": 80
+    },
+    "active_never_opened_with_disagreement_workshop_flag_any_tenure": 7,
+    "first_open_ever": {
+      "_note": "Active, 1+ year, 20+ emails delivered, not suppressed, whose only open(s) ever fall inside the window (no sign-of-life filter).",
+      "last_day_one_open": 324,
+      "last_day_with_verified_click": 11,
+      "last_week_one_open": 652,
+      "last_week_two_opens": 52,
+      "last_month_one_open": 3416,
+      "last_month_with_verified_click": 90
+    },
+    "never_opened_1y_20_sends_unsubscribed_in_last_day": 10
   }
 }
