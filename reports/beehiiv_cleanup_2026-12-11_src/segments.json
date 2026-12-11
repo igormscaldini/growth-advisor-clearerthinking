@@ -320,7 +320,20 @@
       "A": 20800,
       "B": 65943
     },
-    "conditions_used": 20
+    "conditions_used": 20,
+    "member_check": {
+      "_note": "check_union.py, 2026-12-11 about 13:54-14:03 UTC: member ids from /segments/{id}/results for the combined segment, A and B (all three recalculated 13:52-13:53 UTC), compared as sets. The combined segment's own metrics read slightly below A + B (sent 3,397,333 against 3,399,243; delivered 3,205,702 against 3,206,347) although the members are identical: a quirk of beehiiv's segment metrics, which the plan does not use.",
+      "combined": 86743,
+      "A": 20800,
+      "B": 65943,
+      "overlap_between_A_and_B": 0,
+      "missing_from_combined": 0,
+      "extra_in_combined": 0,
+      "exact": true,
+      "image_blocking_core_Q1": 703,
+      "Q1_in_B": 554,
+      "Q1_in_A": 0
+    }
   },
   "afternoon_probes": {
     "_note": "Static probes created and deleted 2026-12-11 13:49-13:59 UTC. 'core' = active, signed up 1+ year ago, unique_opens = 0, unique_sends >= 20, not permanently suppressed.",
