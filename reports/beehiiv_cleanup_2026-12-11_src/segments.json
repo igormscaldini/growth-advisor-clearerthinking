@@ -1,5 +1,5 @@
 {
-  "_note": "Static probe segments created through the beehiiv connector on 2026-12-11 11:35-11:40 UTC, counts typed in from list_segments. Named '[cleanup probe] ...' in beehiiv; nobody was removed. lifetime_open_rate = beehiiv's segment metric.",
+  "_note": "Counts from beehiiv's own segment engine: static probe segments created through the connector on 2026-12-11 (P, T, W, S, B, C, K, M probes 11:35-12:02 UTC; Q probes 12:15-12:17 UTC) and read back. Nobody was removed. Six were kept in beehiiv as the proposed cleanup segments (see 'kept'); the other probes were deleted the same day and can be rebuilt from 'where'.",
   "P0": {
     "name": "All active",
     "where": "status = 'active'",
@@ -108,5 +108,206 @@
     "name": "P3-style rule, 365d+, import channel only",
     "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '365 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND channel = 'import'",
     "n": 75989
+  },
+  "S": {
+    "name": "T2 members with a sign of life, first field list",
+    "where": "T2 AND (12 custom-field signals)",
+    "n": 6341
+  },
+  "B": {
+    "name": "Never engaged 12mo+, 20+ emails, no sign of life",
+    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '365 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND NOT suppression = 'permanent' AND NOT (any of: tools tried (pipe list), tools tried (deprecated), utm sources, PDF purchase, Cognitive purchase, supporter tier, CT+ tier, beta testers, decision challenge, critical thinking challenge, habits workshop, disagreement workshop, MLA tags, dating app updates)",
+    "n": 65961
+  },
+  "S2": {
+    "name": "Never engaged 12mo+, 20+ emails, WITH a sign of life",
+    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '365 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND NOT suppression = 'permanent' AND (any of: tools tried (pipe list), tools tried (deprecated), utm sources, PDF purchase, Cognitive purchase, supporter tier, CT+ tier, beta testers, decision challenge, critical thinking challenge, habits workshop, disagreement workshop, MLA tags, dating app updates)",
+    "n": 6351
+  },
+  "C_all": {
+    "name": "Lapsed: opened or clicked once, silent 180d+",
+    "where": "status = 'active' AND NOT suppression = 'permanent' AND days_without_opens_and_clicks >= 180 AND (unique_opens >= 1 OR unique_clicks >= 1)",
+    "n": 63694
+  },
+  "C": {
+    "name": "Lapsed, silent 180d+, 8+ emails delivered in those 180 days",
+    "where": "status = 'active' AND NOT suppression = 'permanent' AND days_without_opens_and_clicks >= 180 AND (unique_opens >= 1 OR unique_clicks >= 1) AND unique_sends(within: '180 days') >= 8",
+    "n": 63665,
+    "lifetime_open_rate": 6.33
+  },
+  "B2": {
+    "name": "Never engaged, signed up 6 to 12 months ago, 20+ emails",
+    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '180 days' AND signup_date > NOW() - INTERVAL '365 days' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND NOT suppression = 'permanent'",
+    "n": 19263
+  },
+  "K1": {
+    "name": "Has a verified click (ever)",
+    "where": "status = 'active' AND verified_unique_clicks >= 1",
+    "n": 35906
+  },
+  "K0": {
+    "name": "Verified click but zero recorded opens",
+    "where": "status = 'active' AND verified_unique_clicks >= 1 AND unique_opens = 0",
+    "n": 0
+  },
+  "M2": {
+    "name": "Any record flagged All Unsubs From MailChimp",
+    "where": "custom_field(all_unsubs_from_mailchimp) = 'true'",
+    "n": 0
+  },
+  "kept": {
+    "A": {
+      "probe": "P1",
+      "id": "seg_a30883d2-daaa-4818-aabb-50b3002809d2"
+    },
+    "B": {
+      "probe": "B",
+      "id": "seg_63d0405e-6f01-4504-be20-dfbd3418094c"
+    },
+    "C": {
+      "probe": "C",
+      "id": "seg_133fd700-cccb-42ee-818f-b41d0cc6baa3"
+    },
+    "D": {
+      "probe": "S2",
+      "id": "seg_903f4a1b-67e0-449a-be89-3cda0bac0214"
+    },
+    "E": {
+      "probe": "B2",
+      "id": "seg_73a9a74b-7ae4-4fb0-9757-d21016c65e2d"
+    },
+    "F": {
+      "probe": "W2",
+      "id": "seg_86fff2ae-0d87-4550-8539-fb78c0d4aa1f"
+    }
+  },
+  "stripe": {
+    "_note": "fetch_overlap.py, 2026-12-11 (counts only; emails never written). Buyers = Stripe customers + paid Checkout Sessions + customers of current subscriptions, all time; 'paying' = subscription active, past_due or trialing today. buyers_in_X / paying_in_X = active beehiiv subscribers of kept segment X. results_endpoint_member_counts = each segment's size counted from /segments/{id}/results, a second measurement that matched the engine's count for all six.",
+    "buyer_addresses": 1359,
+    "found_in_beehiiv": 1256,
+    "active_in_beehiiv": 991,
+    "buyers_in_P1_suppressed": 14,
+    "buyers_in_T2_never_engaged": 35,
+    "current_paying_subscribers": 92,
+    "current_paying_matching_removal_rule": 0,
+    "current_paying_active_engaged": 82,
+    "current_paying_active_never_opened_newer": 5,
+    "current_paying_beehiiv_inactive": 4,
+    "current_paying_beehiiv_invalid": 1,
+    "buyers_in_B": 18,
+    "paying_in_B": 0,
+    "buyers_never_opened_in_B": 18,
+    "buyers_in_D": 17,
+    "paying_in_D": 0,
+    "buyers_never_opened_in_D": 17,
+    "buyers_in_C": 48,
+    "paying_in_C": 0,
+    "buyers_never_opened_in_C": 0,
+    "buyers_in_E": 25,
+    "paying_in_E": 0,
+    "buyers_never_opened_in_E": 25,
+    "buyers_in_F": 14,
+    "paying_in_F": 0,
+    "buyers_never_opened_in_F": 14,
+    "buyers_in_A": 14,
+    "paying_in_A": 0,
+    "buyers_never_opened_in_A": 6,
+    "results_endpoint_member_counts": {
+      "A": 20800,
+      "B": 65961,
+      "C": 63665,
+      "D": 6351,
+      "E": 19263,
+      "F": 20994
+    }
+  },
+  "Q1": {
+    "name": "Never-engaged 12-month core (B + D rule) at image-blocking mail providers",
+    "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '1 year' AND unique_opens = 0 AND unique_clicks = 0 AND unique_sends >= 20 AND NOT suppression = 'permanent' AND (email ends with @proton.me, @protonmail.com, @protonmail.ch, @pm.me, @tutanota.com, @tutanota.de, @tuta.io, @tutamail.com, @keemail.me, @tuta.com, @hey.com or @duck.com)",
+    "n": 703,
+    "delivered": 27290
+  },
+  "Q2": {
+    "name": "All active at image-blocking mail providers",
+    "where": "status = 'active' AND (email ends with @proton.me, @protonmail.com, @protonmail.ch, @pm.me, @tutanota.com, @tutanota.de, @tuta.io, @tutamail.com, @keemail.me, @tuta.com, @hey.com or @duck.com)",
+    "n": 5164,
+    "delivered": 119802,
+    "lifetime_open_rate": 4.65
+  },
+  "Q3": {
+    "name": "Active at image-blocking mail providers with any open or click ever",
+    "where": "status = 'active' AND (unique_opens >= 1 OR unique_clicks >= 1) AND (email ends with @proton.me, @protonmail.com, @protonmail.ch, @pm.me, @tutanota.com, @tutanota.de, @tuta.io, @tutamail.com, @keemail.me, @tuta.com, @hey.com or @duck.com)",
+    "n": 1090
+  },
+  "Q4": {
+    "name": "Active with any open or click ever",
+    "where": "status = 'active' AND (unique_opens >= 1 OR unique_clicks >= 1)",
+    "n": 462150
+  },
+  "kept_metrics": {
+    "_note": "get_segment metrics of the six kept segments, read 2026-12-11. 'delivered' = total_delivered, lifetime.",
+    "A": {
+      "sent": 791086,
+      "delivered": 617530,
+      "unique_opens": 149233,
+      "lifetime_open_rate": 24.17
+    },
+    "B": {
+      "sent": 2608842,
+      "delivered": 2589502,
+      "unique_opens": 0,
+      "verified_clicks": 0
+    },
+    "C": {
+      "delivered": 5044395,
+      "lifetime_open_rate": 6.33
+    },
+    "D": {
+      "delivered": 252192,
+      "unique_opens": 0
+    },
+    "E": {
+      "delivered": 631325,
+      "unique_opens": 0
+    },
+    "F": {
+      "delivered": 363875,
+      "unique_opens": 0
+    }
+  },
+  "workspace": {
+    "_note": "get_workspace and list_publications, 2026-12-11. beehiiv's plan article says tiers are set by the active subscribers of all publications in the workspace together. The Nov 6 audit recorded max_subscriptions 700,000.",
+    "plan": "Enterprise",
+    "max_subscriptions": 800000,
+    "max_subscriptions_on_2026_11_06": 700000,
+    "other_publications_active": {
+      "Dating App": 109272,
+      "Spark Wave": 1951,
+      "12 Levers": 1646,
+      "Transparent Replications": 439,
+      "Clearer Research": 4
+    },
+    "dating_app_created": "2026-11-18"
+  },
+  "context": {
+    "_note": "Regular editions from frontend/public/snapshot.json generated 2026-12-11 (newsletter_editions.py rules); goal 4 = average unique opens per regular edition, last 90 days.",
+    "goal_avg_unique_opens": 93602,
+    "goal_editions": 20,
+    "goal_target": 100000,
+    "whole_list_editions_since_oct_22": 6,
+    "whole_list_avg_recipients": 638271,
+    "whole_list_avg_unique_opens": 133086,
+    "last_whole_list_edition": {
+      "date": "2026-12-03",
+      "recipients": 645726,
+      "unique_opens": 121286
+    },
+    "june_2026_sunset_flow": {
+      "email_1_sent": 21646,
+      "email_1_open_rate": 1.83,
+      "email_2_sent": 19296,
+      "email_2_open_rate": 1.19,
+      "days_live": 8
+    }
   }
 }

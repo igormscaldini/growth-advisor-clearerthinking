@@ -1,0 +1,475 @@
+<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>beehiiv list cleanup plan</title><style>
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;max-width:760px;margin:40px auto;padding:0 20px;color:#222;line-height:1.55;font-size:17px}
+h1{font-size:30px;line-height:1.2;margin-bottom:6px}
+h1+p{color:#666;font-size:15px;margin-top:0}
+h2{font-size:24px;margin-top:48px;border-top:1px solid #e5e5e5;padding-top:24px}
+h3{font-size:19px;margin-top:28px}
+li{margin:6px 0}
+ol li{padding-left:4px}
+a{color:#1a5fb4;word-break:break-all}
+strong{color:#111}
+
+body{max-width:920px}
+a{word-break:normal;overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.45;margin:18px 0}
+th{text-align:left;font-weight:600;color:#555;border-bottom:2px solid #ddd;padding:8px 10px}
+td{vertical-align:top;border-bottom:1px solid #eee;padding:9px 10px}
+code{font-size:.88em;background:#f5f5f5;padding:1px 4px;border-radius:3px}
+.score{display:inline-block;font-size:13px;font-weight:700;padding:2px 9px;border-radius:11px;margin-right:6px;vertical-align:middle;white-space:nowrap}
+.score.hi{background:#e3f3e8;color:#1c6b36}
+.score.mid{background:#fcf1d2;color:#7a5a00}
+.score.lo{background:#eeeeee;color:#666}
+
+.practice td:first-child{width:19%}
+.practice td:last-child{width:15%}
+.groups td:first-child{width:19%}
+.groups td:nth-child(2),.groups td:nth-child(3){white-space:nowrap}
+.groups td:last-child{width:16%}
+.numbers td:first-child{width:38%}
+.numbers td:not(:first-child){white-space:nowrap}
+</style></head><body><h1 id="beehiiv-list-cleanup-plan">beehiiv list cleanup plan</h1>
+<p>2026-12-11 09:36am · Clearer Thinking's beehiiv list, counted with beehiiv's own segment engine on 2026-12-11. A proposal: nobody has been removed.</p>
+<h2 id="the-short-version">The short version</h2>
+<p><strong>86,761 subscribers (12.8% of the list) can be removed now with almost no chance of losing a reader.</strong> They are two groups:</p>
+<ul>
+<li><strong>A. 20,800 addresses that beehiiv already refuses to send to.</strong> They hard-bounced or were rejected by the mailbox provider, yet they still count as Active.</li>
+<li><strong>B. 65,961 people who have been on the list for more than a year, were delivered 39 emails each on average, and never opened or clicked one.</strong> Their records show no tool use, no purchase, no workshop and no partner sign-up.</li>
+</ul>
+<p><strong>Another 110,273 (16.3%) are probably gone as well, but they should get one or two emails first</strong>, in January: 46,608 who have never opened anything but are newer or show some other sign of life, and 63,665 who once read Clearer Thinking and have been silent for at least six months.</p>
+<p><strong>The other 480,631 (70.9%) are not touched.</strong></p>
+<p>"Remove" always means beehiiv's Unsubscribe: the status becomes Inactive, the record and its history stay, and the person can sign up again. Nothing is deleted. Nobody has been removed so far: the six groups sit in beehiiv as segments named "Cleanup A" to "Cleanup F", each marked as a proposal.</p>
+<p>Four things you did not ask about and should know before you decide:</p>
+<ol>
+<li><strong>The workspace is at 98.9% of its subscriber limit.</strong> beehiiv's plan article says the limit counts the active subscribers of every publication in a workspace together. Clearer Thinking has 677,665; the other five publications have 113,312, of which 109,272 are the Dating App list created on Nov 18. That makes 790,977 against a limit of 800,000, so 9,023 places are left. A viral wave like October's (32,000 sign-ups in three days) would use that up in a day. Step 1 alone brings the workspace down to 704,216.</li>
+<li><strong>Removing these people will not add a single open.</strong> They open nothing today, so unique opens per edition (goal 4: 93,602 now, 100,000 wanted) stay exactly where they are. The open rate rises, but only because the same opens are divided by fewer recipients. What you really get is a cleaner signal to Gmail, room under the limit and a list number you can defend.</li>
+<li><strong>Who receives each send still matters more than who is on the list.</strong> 303,418 people (44.8%) have not opened or clicked in 90 days, and whole-list articles still go to nearly all of them. Recommendation 1 of the <a href="large_newsletter_list_management_2026-11-09.html">Nov 9 report</a> (send regular editions to engaged readers only) does more for Gmail than this cleanup and takes nobody off the list. The cleanup does not replace it.</li>
+<li><strong>5 paying CT+ members cannot receive Clearer Thinking's emails.</strong> 4 are Inactive in beehiiv and 1 is marked invalid. I found this while checking the 92 people who pay for a subscription today against the six groups (none of them is in one). It deserves a separate look.</li>
+</ol>
+<h2 id="what-good-practice-says">What good practice says</h2>
+<p>beehiiv's own pages were re-read today. The other sources come from the research done for the Nov 9 report.</p>
+<div class="practice">
+<table>
+<thead>
+<tr>
+<th>Who</th>
+<th>What they do or advise</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Google, rules for bulk senders</td>
+<td>"Consider unsubscribing recipients who don't open or read your messages." Keep spam complaints under 0.10%, never above 0.30%.</td>
+<td><a href="https://support.google.com/a/answer/81126">Google</a></td>
+</tr>
+<tr>
+<td>Yahoo</td>
+<td>"Consider sending a reconfirmation email to inactive subscribers periodically."</td>
+<td><a href="https://senders.yahooinc.com/best-practices/">Yahoo</a></td>
+</tr>
+<tr>
+<td>beehiiv, Gmail guide (updated 2026-11-19)</td>
+<td>"Send only to Gmail addresses that have opened or clicked recently (generally within the last 3-6 months, shorter if you're a daily sender)." Dead accounts accept mail that nobody sees: "Pruning these addresses is critical, even without bounce signals." A fix takes 7 to 14 days to show at Gmail. A dormant list should be mailed again gradually, never in one blast.</td>
+<td><a href="https://www.beehiiv.com/support/article/33800492064663-gmail-specific-best-practices-for-email-delivery">beehiiv</a></td>
+</tr>
+<tr>
+<td>beehiiv, managing subscribers (updated 2026-11-30)</td>
+<td>Build a segment of the inactive (its own example is an open rate of 0%), then Unsubscribe in bulk "if you want to stop sending to a group of subscribers without permanently removing their data". Deleting "is a permanent action and cannot be undone".</td>
+<td><a href="https://www.beehiiv.com/support/article/12428610562327-managing-your-subscribers-on-beehiiv">beehiiv</a></td>
+</tr>
+<tr>
+<td>beehiiv, re-engagement automation (updated 2026-11-30)</td>
+<td>The stock template starts at 90 days without opens or clicks, sends check-in emails, then sets the status to Inactive. It skips anyone who signed up inside the window.</td>
+<td><a href="https://www.beehiiv.com/support/article/16666074781975-how-to-create-an-automation-for-re-engaging-subscribers">beehiiv</a></td>
+</tr>
+<tr>
+<td>beehiiv blog</td>
+<td>Clean every 1 to 3 months, and at once if bounces pass 2% or spam flags reach 0.1%. A win-back is three emails (days 0, 4 and 7); more than four "typically hurts more than it helps".</td>
+<td><a href="https://www.beehiiv.com/blog/list-hygiene-the-most-underrated-way-to-increase-your-open-rates">list hygiene</a>, <a href="https://www.beehiiv.com/blog/re-engagement-email-campaign">win-back</a></td>
+</tr>
+<tr>
+<td>Morning Brew (2019)</td>
+<td>60 days without an open, one email, removal after 48 hours. Tyler Denk says he "churned nearly 100,000 un-engaged subscribers".</td>
+<td><a href="https://digiday.com/media/publishers-reengage-dormant-email-subscribers">Digiday</a>, <a href="https://www.linkedin.com/posts/tyler-denk_when-i-joined-morning-brew8-months-ago-activity-6359020374172200960-86-f">Denk</a></td>
+</tr>
+<tr>
+<td>1440 (2020)</td>
+<td>A new subscriber has "14 days (10 messages) to open an email before they become automatically removed from the list".</td>
+<td><a href="https://www.campaignmonitor.com/blog/email-marketing/1440-media-high-open-rates/">Campaign Monitor</a></td>
+</tr>
+<tr>
+<td>HubSpot, owner of The Hustle</td>
+<td>Stops mailing someone who never engaged after 11 emails, and a former reader after 16. The record is kept.</td>
+<td><a href="https://knowledge.hubspot.com/marketing-email/what-is-graymail-and-how-can-i-avoid-sending-my-email-to-unengaged-contacts">HubSpot</a></td>
+</tr>
+<tr>
+<td>Matt McGarry, newsletter consultant</td>
+<td>"I recommend unsubscribing them and excluding them from future newsletter sends." Win-back of two emails, four at most.</td>
+<td><a href="https://www.newsletteroperator.com/p/winback-and-clean-email-list">Newsletter Operator</a></td>
+</tr>
+<tr>
+<td>Dan Oshinsky, ex BuzzFeed and The New Yorker</td>
+<td>A weekly sender should act after 4 to 6 months of silence, with at least three emails over two weeks. Expect 2% to 5% back on a first campaign.</td>
+<td><a href="https://inboxcollective.com/how-to-set-up-a-reactivation-campaign-to-win-back-inactive-email-subscribers/">Inbox Collective</a></td>
+</tr>
+<tr>
+<td>The Wall Street Journal (2019)</td>
+<td>Fewer than 1% of the readers it tried to win back started reading again.</td>
+<td><a href="https://digiday.com/media/publishers-reengage-dormant-email-subscribers">Digiday</a></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>What they agree on</strong></p>
+<ol>
+<li>An address that bounces goes at once.</li>
+<li>Someone who has never engaged gets less patience than someone who once read: 10 to 16 unopened emails, not a year of them. Group B has had 39.</li>
+<li>One to three emails before removal, then act. Very few people come back.</li>
+<li>Unsubscribe or exclude; do not delete. beehiiv's automation article is the exception: it suggests deleting whoever the automation marks Inactive. I would not. beehiiv defines an active subscriber as one "who hasn't unsubscribed or been marked inactive", and the plan limit counts active subscribers only, so deleting gains nothing and erases the tool and purchase history on every record.</li>
+<li>Cleaning is a standing rule, not a yearly event.</li>
+</ol>
+<p><strong>Where this plan is deliberately slower than the textbook</strong></p>
+<p>beehiiv's stock rule (90 days without an open or click) would put 303,418 people, 44.8% of the list, into a removal flow today. I do not recommend starting there, for three reasons. CT's Gmail opens broke in August (<a href="ohi_open_rate_drop_2026-11-06.html">open-rate report, Nov 6</a>), which points to mail landing where people do not look, so part of that silence is not disinterest. 93,878 of the people who have never opened are too new, or have had too few emails, to be judged. And a win-back blast to 300,000 silent addresses from a domain in that state is exactly the kind of send beehiiv's Gmail guide warns against. So the plan takes the certain cases now, the six-month cases in January, and moves toward 90 days only after that.</p>
+<h2 id="the-list-today">The list today</h2>
+<p>677,665 active subscribers on 2026-12-11. The six groups cannot overlap: each rule excludes the others.</p>
+<div class="groups">
+<table>
+<thead>
+<tr>
+<th>Group</th>
+<th>People</th>
+<th>Share</th>
+<th>Who they are</th>
+<th>Proposed action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>A. Undeliverable</strong></td>
+<td>20,800</td>
+<td>3.1%</td>
+<td>On beehiiv's permanent suppression list. beehiiv drops them from every send. 11,732 opened at least one email before the address died.</td>
+<td>Unsubscribe now</td>
+</tr>
+<tr>
+<td><strong>B. Never opened, 12+ months</strong></td>
+<td>65,961</td>
+<td>9.7%</td>
+<td>On the list over a year, 20 or more emails delivered (2,589,502 in total), no open and no click, no sign of life on the record.</td>
+<td>Unsubscribe now</td>
+</tr>
+<tr>
+<td><strong>D. Never opened, 12+ months, but a sign of life</strong></td>
+<td>6,351</td>
+<td>0.9%</td>
+<td>Same as B, except the record shows a tool used, a purchase, a CT+ tier, a workshop or challenge, or a partner tag. 40 emails each on average.</td>
+<td>One email, then unsubscribe</td>
+</tr>
+<tr>
+<td><strong>E. Never opened, 6 to 12 months</strong></td>
+<td>19,263</td>
+<td>2.8%</td>
+<td>20 or more emails delivered (33 on average), nothing opened.</td>
+<td>One email, then unsubscribe</td>
+</tr>
+<tr>
+<td><strong>F. Never opened, 2 to 6 months</strong></td>
+<td>20,994</td>
+<td>3.1%</td>
+<td>15 or more emails delivered (17 on average), nothing opened.</td>
+<td>One email, then unsubscribe</td>
+</tr>
+<tr>
+<td><strong>C. Lapsed readers</strong></td>
+<td>63,665</td>
+<td>9.4%</td>
+<td>Opened or clicked at some point (lifetime open rate 6%), then nothing for 180 days or more, with at least 8 emails delivered in that time.</td>
+<td>Two emails, then unsubscribe</td>
+</tr>
+<tr>
+<td><strong>Everyone else</strong></td>
+<td>480,631</td>
+<td>70.9%</td>
+<td>Readers, recent sign-ups, and people silent for less than six months.</td>
+<td>Keep</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>How to read this:</p>
+<ul>
+<li><strong>"Never opened" means no trace at all.</strong> beehiiv records an open when an email's images load, and also whenever a link is clicked. These people did neither, on any email.</li>
+<li><strong>Group B is almost entirely the 2025 migration.</strong> At least 97% of it arrived through an import (about 339,000 records were imported in September and October 2025). "12+ months" is counted from the day a record entered beehiiv, and beehiiv knows nothing of what happened before that.</li>
+<li><strong>Together the groups cover the six-month silent.</strong> Of the 172,008 people with no open or click in 180 days, all but about 4,800 are in one of the six groups. Those few have had too few emails to judge.</li>
+<li><strong>What the plan leaves alone on purpose.</strong> 131,410 people have been silent for 90 to 180 days; apart from those who are also in A or F, they stay. So do 93,878 who have never opened but joined less than 60 days ago or have had fewer than 15 to 20 emails (for example, 90,381 never-openers joined 2 to 6 months ago and only 20,994 of them have had 15 emails). Both are work for the standing rules in step 3.</li>
+<li><strong>The whole picture.</strong> 215,515 active subscribers (31.8%) have never opened or clicked anything. Only 35,906 (5.3%) have ever made a click that beehiiv counts as human, which is why this plan judges people on opens and clicks together and never on clicks alone.</li>
+</ul>
+<h2 id="the-plan">The plan</h2>
+<h3 id="ground-rules">Ground rules</h3>
+<ol>
+<li><strong>Unsubscribe, never Delete.</strong> Inactive subscribers get no email and do not count toward the plan limit, and their history stays.</li>
+<li><strong>Export before every action.</strong> The CSV holds email addresses, so it is stored privately and never in the project folder, which is public on GitHub.</li>
+<li><strong>Recount right before acting.</strong> Segments are recalculated and compared with today's numbers. A change of more than 2% stops the step until it is explained.</li>
+<li><strong>A hold for the two known blind spots.</strong> Before anything is removed, a tag goes on up to 825 records. First, the 122 past Stripe buyers found in groups B to F (18 of them in B): customers are left alone by every rule in this plan. Second, up to 703 people in B with addresses at Proton, Tuta, Hey or Duck, who move to the email-first track. Those services block or strip tracking images, so their readers look dead when they are not: only 21% of CT's 5,164 subscribers there show any open or click, against 68.2% for the list.</li>
+<li><strong>Anything that sends email goes out in batches</strong>, and nothing goes out between Dec 20 and Jan 3 (beehiiv itself warns that holiday open rates run low).</li>
+<li><strong>Paying members are never removed by a rule.</strong> None of the 92 is in a group today; the standing rules in step 3 get the same exemption.</li>
+</ol>
+<h3 id="step-1-unsubscribe-a-and-b-no-email-involved">Step 1: unsubscribe A and B (no email involved)</h3>
+<ul>
+<li><strong>What.</strong> 20,800 + 65,961 = 86,761 people. The list goes from 677,665 to 590,904.</li>
+<li><strong>When.</strong> Any day after you approve. The week of Dec 14 is best: before the next whole-list article and before the year-end appeal.</li>
+<li><strong>Why no last-chance email for B.</strong> They have ignored 39 emails each. One more is not new information, and it is one more low-open send from a domain that cannot afford them. When CT last tried a last-chance flow, in June 2026, its two emails went to 21,646 and 19,296 disengaged subscribers and were opened by 1.83% and 1.19%. This narrows what I recommended on Nov 9 (one last-chance email for every never-opener): the strict core skips it, everyone else still gets it.</li>
+<li><strong>Effort.</strong> About ten minutes of clicks for you, after my checks. The exact steps are at the end.</li>
+</ul>
+<h3 id="step-2-email-first-then-unsubscribe-from-the-week-of-jan-4-2027">Step 2: email first, then unsubscribe (from the week of Jan 4, 2027)</h3>
+<ul>
+<li><strong>Who.</strong> D, E and F (46,608 people) get one last-chance email with a single "keep me subscribed" button. C (63,665 people) gets two emails five to seven days apart. Anyone who opens or clicks stays. Everyone else is set to Inactive seven days after their last email.</li>
+<li><strong>How.</strong> Two beehiiv automations (email, wait, check, set Inactive), with each batch enrolled from its segment. Batches of 20,000 to 30,000 a week: D and E first, F the week after, then C in two or three parts. Finished in the second half of February.</li>
+<li><strong>Stop rule.</strong> A batch that draws more than 1 spam report per 1,000 delivered (beehiiv's count leaves out Gmail), or a visible drop in Gmail opens on the next regular edition, pauses the rest.</li>
+<li><strong>What to expect.</strong> Little. The Wall Street Journal got under 1% back, Oshinsky sees 2% to 5%, CT's June test was opened by under 2%. At 1% to 5%, between 1,100 and 5,500 people stay and the list ends between 481,000 and 486,000, before new sign-ups.</li>
+<li><strong>Copy.</strong> The three emails are written by the email writer and checked against the CT voice guide before anything is loaded. They are not drafted here.</li>
+</ul>
+<h3 id="step-3-standing-rules-so-the-pile-does-not-grow-back">Step 3: standing rules, so the pile does not grow back</h3>
+<ul>
+<li><strong>Lapsed readers.</strong> An automation on beehiiv's unengaged trigger at 180 days without an open or click: two emails, then Inactive. Tighten toward 120 and then 90 days only once Google Postmaster Tools shows where the domain stands.</li>
+<li><strong>New sign-ups who never open.</strong> Segment F stays on as the rule (60 days on the list, 15 emails delivered, nothing opened): one email, then Inactive.</li>
+<li><strong>Undeliverable addresses.</strong> Segment A stays on: whoever lands in it is set Inactive, with no email. Monthly by hand or by automation.</li>
+<li><strong>A quarterly look</strong> at the six counts, and a named owner. The June 2026 sunset flow was switched off after 8 days and nobody wrote down why.</li>
+</ul>
+<h2 id="what-will-change-in-the-numbers">What will change in the numbers</h2>
+<div class="numbers">
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Today</th>
+<th>After step 1</th>
+<th>After step 2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Clearer Thinking active subscribers</td>
+<td>677,665</td>
+<td>590,904</td>
+<td>481,000 to 486,000</td>
+</tr>
+<tr>
+<td>Workspace total, against the 800,000 limit</td>
+<td>790,977</td>
+<td>704,216</td>
+<td>about 597,000</td>
+</tr>
+<tr>
+<td>Open rate of a whole-list article (the 2026-12-03 edition: 121,286 opens)</td>
+<td>18.8%</td>
+<td>about 20.9%</td>
+<td>about 25.8%</td>
+</tr>
+<tr>
+<td>Unique opens per edition (goal 4)</td>
+<td>93,602</td>
+<td>no change from this</td>
+<td>no change from this</td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>The open-rate rise is arithmetic.</strong> The same 121,286 opens are divided by fewer recipients. Any real gain would have to come from Gmail placing CT's mail better, which no one can promise or put a number on. beehiiv says such changes take 7 to 14 days to show.</li>
+<li><strong>The dashboard and the Friday letter will show a drop of about 86,761 in one week</strong>, and beehiiv will log it as unsubscribes. I will annotate both so it is not read as churn.</li>
+<li><strong>Sponsors.</strong> The price sheet sells opens, so it does not change. Anything that quotes list size should be checked first. beehiiv's public description said "Join over 300,000 subscribers" on Nov 6, which stays true.</li>
+</ul>
+<h2 id="the-options-scored">The options, scored</h2>
+<table>
+<thead>
+<tr>
+<th>Score</th>
+<th>Recommendation</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="score hi">9/10</span></td>
+<td><a href="#rec-1">1. Unsubscribe the addresses beehiiv already refuses to mail (group A)</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score hi">9/10</span></td>
+<td><a href="#rec-2">2. Unsubscribe the never-opened core (group B)</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score hi">8/10</span></td>
+<td><a href="#rec-3">3. Standing rules so the pile does not grow back (step 3)</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score hi">8/10</span></td>
+<td><a href="#rec-4">4. Keep the email-first groups out of regular sends until their email goes out</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score hi">7/10</span></td>
+<td><a href="#rec-5">5. Win back, then unsubscribe, the lapsed readers (group C)</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score hi">7/10</span></td>
+<td><a href="#rec-6">6. One last-chance email for the newer and "sign of life" never-openers (groups D, E and F)</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score mid">6/10</span></td>
+<td><a href="#rec-7">7. Finish the disposable-address cleanup beehiiv flagged in February</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score lo">4/10</span></td>
+<td><a href="#rec-8">8. Run the rest of the list through a verification service</a></td>
+<td>Leave alone</td>
+</tr>
+<tr>
+<td><span class="score lo">3/10</span></td>
+<td><a href="#rec-9">9. Apply beehiiv's stock 90-day rule to the whole list now</a></td>
+<td>Leave alone</td>
+</tr>
+<tr>
+<td><span class="score lo">2/10</span></td>
+<td><a href="#rec-10">10. Delete instead of unsubscribe</a></td>
+<td>Leave alone</td>
+</tr>
+</tbody>
+</table>
+<h3 id="rec-1"><span class="score hi">9/10</span> 1. Unsubscribe the addresses beehiiv already refuses to mail (group A)</h3>
+<ul>
+<li><strong>What it is.</strong> 20,800 Active subscribers are on beehiiv's permanent suppression list. beehiiv drops them from every send at send time but keeps counting them as subscribers.</li>
+<li><strong>In plain terms.</strong> These mailboxes bounced hard or were rejected by the mailbox provider. They get nothing from CT today.</li>
+<li><strong>For.</strong> No reach is lost, because nothing reaches them now. It makes the subscriber number honest and frees 20,800 places under the workspace limit.</li>
+<li><strong>Against.</strong> It does nothing for deliverability, since they are already not mailed. 11,732 of them were real readers once (lifetime open rate 24%); if such an address comes back to life, nothing re-adds it.</li>
+<li><strong>Score: 9/10.</strong></li>
+</ul>
+<h3 id="rec-2"><span class="score hi">9/10</span> 2. Unsubscribe the never-opened core (group B)</h3>
+<ul>
+<li><strong>What it is.</strong> 65,961 people: 12 months or more on the list, 20 or more emails delivered, no open, no click, none of 14 signs of life on the record, not suppressed. No email first.</li>
+<li><strong>For.</strong> It is the strongest evidence the account can give: 2,589,502 emails delivered to this group and not one opened. Google tells bulk senders to consider unsubscribing exactly these people, and beehiiv calls pruning them "critical, even without bounce signals". They are also the addresses most likely to be abandoned mailboxes.</li>
+<li><strong>Against.</strong> An open is only recorded when images load, so a reader whose mail service blocks images looks the same as a dead address. The plan holds back the up to 703 it can identify, but company mail filters that do the same cannot be listed. Skipping the last-chance email departs from my Nov 9 advice. The headline list number falls by 9.7% in one click.</li>
+<li><strong>Score: 9/10.</strong></li>
+</ul>
+<h3 id="rec-3"><span class="score hi">8/10</span> 3. Standing rules so the pile does not grow back (step 3)</h3>
+<ul>
+<li><strong>What it is.</strong> Three automations: lapsed readers at 180 days (two emails, then Inactive), new sign-ups who open none of their first 15 emails in 60 days (one email, then Inactive), and undeliverable addresses (Inactive, no email).</li>
+<li><strong>In plain terms.</strong> A one-off cleanup lasts a few months. The 93,878 never-openers who are too new to judge today are next year's group B unless a rule catches them as they cross the line.</li>
+<li><strong>For.</strong> Every newsletter in the research that describes its practice removes continuously, and beehiiv's own advice is to clean every 1 to 3 months. Once built it costs nothing.</li>
+<li><strong>Against.</strong> It sends a trickle of low-open email every week from a domain whose Gmail standing is already damaged. Someone has to own it. beehiiv's trigger cannot tell an automatic Apple Mail open from a human one, so some dead Apple addresses will pass forever.</li>
+<li><strong>Score: 8/10.</strong></li>
+</ul>
+<h3 id="rec-4"><span class="score hi">8/10</span> 4. Keep the email-first groups out of regular sends until their email goes out</h3>
+<ul>
+<li><strong>What it is.</strong> From the next send until January, add segments C, D, E and F as exclusions on every regular edition. After step 1 that makes each whole-list send about 19% smaller.</li>
+<li><strong>In plain terms.</strong> They stay subscribed and nothing on their record changes. They just stop receiving newsletters they have not opened in six months, or ever, until the January email asks whether they want to stay.</li>
+<li><strong>For.</strong> By definition none of these 110,273 people has opened or clicked anything in 180 days (C) or ever (D, E, F), so the opens given up are close to zero. It matches beehiiv's Gmail guidance (mail only people who engaged in the last 3 to 6 months), it covers the year-end appeal, and removing the exclusion undoes it.</li>
+<li><strong>Against.</strong> It must be remembered on every post, and none of the 23 posts audited on Nov 6 used an exclusion segment. Whoever moved articles back to the whole list on Oct 16 had a reason I have not seen. Excluded people cannot drift back by themselves, so this only makes sense if the January emails really go out.</li>
+<li><strong>Score: 8/10.</strong></li>
+</ul>
+<h3 id="rec-5"><span class="score hi">7/10</span> 5. Win back, then unsubscribe, the lapsed readers (group C)</h3>
+<ul>
+<li><strong>What it is.</strong> Two emails, five to seven days apart, to the 63,665 people who once opened and have been silent for 180 days or more. Whoever opens or clicks stays; the rest become Inactive.</li>
+<li><strong>For.</strong> These are the only people in the plan who ever read CT, so they have earned a question before removal. Six months is the patient end of the ranges beehiiv (3 to 6 months) and Oshinsky (4 to 6 months for a weekly sender) give. Winning one back costs nothing, against about $3 to buy a new subscriber with ads.</li>
+<li><strong>Against.</strong> Expect 1% to 5% to return. It means up to 127,330 emails that almost nobody opens, sent from a domain Gmail already distrusts, which is why they go out in batches with a stop rule. If Gmail has been hiding CT's mail from some of them, the win-back email will be hidden too.</li>
+<li><strong>Score: 7/10.</strong></li>
+</ul>
+<h3 id="rec-6"><span class="score hi">7/10</span> 6. One last-chance email for the newer and "sign of life" never-openers (groups D, E and F)</h3>
+<ul>
+<li><strong>What it is.</strong> One email with a single "keep me subscribed" button to 46,608 people, then Inactive after seven days without an open or click.</li>
+<li><strong>For.</strong> D has a reason to exist on the list (a tool used, a purchase), E and F have had less time than B, and all three may include readers whose opens are invisible. One email settles it cheaply, and a click is counted even when images are blocked.</li>
+<li><strong>Against.</strong> The honest forecast is that almost all of them are removed anyway, so for E in particular (6 to 12 months, 33 unopened emails) the email mostly buys a clear conscience. It delays their removal by a month.</li>
+<li><strong>Score: 7/10.</strong></li>
+</ul>
+<h3 id="rec-7"><span class="score mid">6/10</span> 7. Finish the disposable-address cleanup beehiiv flagged in February</h3>
+<ul>
+<li><strong>What it is.</strong> On Feb 19 beehiiv itself created a segment of 772 "Subscribers using disposable/throwaway domains" with the note "We recommend using the segment actions below to unsubscribe them from your list". By the Nov 6 audit nothing had been done; those addresses had received 9,121 emails and produced 12 opens. The audit also found eight look-alike domains (about 900 to 1,600 addresses) with zero opens.</li>
+<li><strong>For.</strong> beehiiv asked for it, the evidence is clear, and it is one click.</li>
+<li><strong>Against.</strong> It is small, the figures are five weeks old and not rechecked, and the eight domains need a human look before anyone acts on them. Many of these addresses will already be inside group B.</li>
+<li><strong>Score: 6/10.</strong></li>
+</ul>
+<h3 id="rec-8"><span class="score lo">4/10</span> 8. Run the rest of the list through a verification service</h3>
+<ul>
+<li><strong>What it is.</strong> Upload the addresses to a checker such as NeverBounce or ZeroBounce, which tests whether each mailbox exists and flags known bad ones.</li>
+<li><strong>In plain terms.</strong> A service knocks on every mailbox door and reports which ones do not answer.</li>
+<li><strong>For.</strong> It finds dead mailboxes before they bounce, and beehiiv suggests a cleaning service before a large list is migrated.</li>
+<li><strong>Against.</strong> It means handing the whole subscriber list to an outside company, which is a privacy decision for Spencer. It costs money (I have no verified price). beehiiv already suppresses whatever bounces. And it cannot see the commonest problem here, mailboxes that still accept mail nobody reads, which only engagement rules catch.</li>
+<li><strong>Score: 4/10.</strong></li>
+</ul>
+<h3 id="rec-9"><span class="score lo">3/10</span> 9. Apply beehiiv's stock 90-day rule to the whole list now</h3>
+<ul>
+<li><strong>What it is.</strong> Switch on the stock re-engagement template for everyone with no open or click in 90 days: 303,418 people.</li>
+<li><strong>For.</strong> It is the platform's default and one setup.</li>
+<li><strong>Against.</strong> It puts 44.8% of the list in a removal flow at once, including people Gmail may be hiding CT's mail from and newer sign-ups with a handful of emails. It is a 300,000-address win-back blast from a damaged domain. Step 3 gets to the same rule in stages.</li>
+<li><strong>Score: 3/10.</strong></li>
+</ul>
+<h3 id="rec-10"><span class="score lo">2/10</span> 10. Delete instead of unsubscribe</h3>
+<ul>
+<li><strong>What it is.</strong> Use Delete on the same segments, as beehiiv's automation article suggests.</li>
+<li><strong>For.</strong> The cleanest end state if a platform bills for every stored record.</li>
+<li><strong>Against.</strong> beehiiv does not: the limit counts active subscribers only. Delete is the one step that cannot be undone, it erases tool and purchase history, and a deleted address can be imported again by accident, while an Inactive one is skipped by imports.</li>
+<li><strong>Score: 2/10.</strong></li>
+</ul>
+<h2 id="decisions-i-need-from-you">Decisions I need from you</h2>
+<ol>
+<li><strong>Step 1.</strong> Unsubscribe A and B? I recommend yes, in the week of Dec 14.</li>
+<li><strong>The hold tag.</strong> May I add a tag to up to 825 records before step 1 (past buyers, and the addresses that hide opens)? It changes nothing they receive.</li>
+<li><strong>Option 4.</strong> Exclude C, D, E and F from regular sends until January? It partly reverses the Oct 16 move to whole-list sends, so it is probably Spencer's or Travis's call too.</li>
+<li><strong>Step 2.</strong> Shall I have the three emails written for a start in the week of Jan 4? And should E get the email (my recommendation) or go with B now?</li>
+<li><strong>Step 3.</strong> Are 180 days, and 60 days with 15 emails, the standing rules you want?</li>
+<li><strong>Sign-off.</strong> Who else must agree? The number Spencer and sponsors see will fall by 12.8% overnight.</li>
+<li><strong>Billing.</strong> Someone with access to the contract should ask beehiiv how the 800,000 limit is counted and what each tier costs. The limit was 700,000 on Nov 6. After step 1 the workspace stands at 704,216; removing E as well would bring it to 684,953.</li>
+</ol>
+<h2 id="how-step-1-is-done-once-you-say-yes">How step 1 is done, once you say yes</h2>
+<p><strong>My part first</strong></p>
+<ol>
+<li>Recalculate segments A and B and compare with today's counts. If either moved by more than 2%, I stop and tell you why.</li>
+<li>Add the hold tag (testing on one record first), change the rules of B to F to skip tagged people, and read the new counts.</li>
+<li>Send you the two final numbers.</li>
+</ol>
+<p><strong>Your part (about ten minutes)</strong></p>
+<ol>
+<li>Open <a href="https://app.beehiiv.com/segments">app.beehiiv.com/segments</a> and search for <code>Cleanup A</code>.</li>
+<li>Open it. On the <strong>Overview</strong> tab, check that the subscriber count is the number I sent.</li>
+<li>Click <strong>Quick Export</strong> and keep the file somewhere private. It contains email addresses.</li>
+<li>Click the <strong>down arrow next to Quick Export</strong>, choose <strong>Unsubscribe</strong> (not Delete), and confirm.</li>
+<li>Do steps 1 to 4 again for <code>Cleanup B</code>.</li>
+<li>Tell me it is done.</li>
+</ol>
+<p><strong>My part after</strong></p>
+<ol>
+<li>Confirm that the active count fell by the expected amount and that both segments emptied. beehiiv says bulk deletions on very large segments can take time to process, and I expect the same of Unsubscribe.</li>
+<li>Annotate the dashboard and the advisor's memory.</li>
+<li>Watch the next two whole-list sends by mailbox provider: opens, bounces, unsubscribes, spam reports.</li>
+</ol>
+<p><strong>If something goes wrong.</strong> A plain re-import will not bring anyone back, because beehiiv's importer skips Inactive addresses. beehiiv's API can reactivate a subscription (<code>reactivate_existing</code>, which its reference says "should be used only if the subscriber is knowingly resubscribing"). With the export I could restore a wrongly removed group that way. I have not tested it.</p>
+<h2 id="what-i-checked-and-what-i-did-not">What I checked and what I did not</h2>
+<p><strong>Checked</strong></p>
+<ul>
+<li>Every count comes from beehiiv's own segment engine, through about 30 temporary segments created and deleted today. Only the six "Cleanup" segments remain.</li>
+<li>The six rules exclude each other, and the totals reconcile: B plus D equals the group they were split from (72,312 against 72,313, counted minutes apart), the never-engaged and lapsed halves of the 365-day group add up exactly (77,518 + 11,192 = 88,710), and the member lists pulled through a different beehiiv endpoint matched the engine's count for every one of the six segments.</li>
+<li>All 1,359 Stripe buyer addresses were looked up in beehiiv one by one: 1,256 are there and 991 are active. Past buyers per group: 14 in A, 18 in B, 48 in C, 17 in D, 25 in E, 14 in F. Of the 92 people paying for a subscription today, 0 are in any of the six groups: 82 are active readers, 5 are active but have not opened yet and fall outside every rule, 4 are Inactive and 1 is invalid. Addresses stayed in memory and were not written anywhere.</li>
+<li>beehiiv's rules were read today in five help articles updated between Nov 19 and Nov 30, 2026, and in its developer reference.</li>
+</ul>
+<p><strong>Not checked</strong></p>
+<ul>
+<li>There is no independent recount of the engagement data itself. The subscriber-by-subscriber walk was stopped at your request because it took too long. The recount and the export in step 1 are the safeguard.</li>
+<li>The click path for Unsubscribe comes from beehiiv's article (updated 2026-11-30). I have not clicked it.</li>
+<li>Whether the Enterprise contract counts all publications toward the limit, what a tier costs, and why the limit rose from 700,000 to 800,000. The timing fits the Dating App publication created on Nov 18, but that is my inference. Its subscribers are probably also on the CT list and so may count twice; not checked.</li>
+<li>The quotes from Google, Yahoo and the newsletter operators come from the Nov 6 research notes and were not fetched again today.</li>
+<li>The figures in option 7 are from the Nov 6 audit.</li>
+<li>Company mail filters that block images cannot be sized.</li>
+<li>Whether beehiiv sends any notice to people who are unsubscribed in bulk. Its article mentions none.</li>
+</ul>
+<h2 id="sources">Sources</h2>
+<ul>
+<li>beehiiv help: <a href="https://www.beehiiv.com/support/article/12428610562327-managing-your-subscribers-on-beehiiv">Managing your subscribers</a>, <a href="https://www.beehiiv.com/support/article/16666074781975-how-to-create-an-automation-for-re-engaging-subscribers">Re-engagement automation</a>, <a href="https://www.beehiiv.com/support/article/33800492064663-gmail-specific-best-practices-for-email-delivery">Gmail-specific best practices</a>, <a href="https://www.beehiiv.com/support/article/39295580451095-understanding-your-suppression-list">Understanding your Suppression list</a>, <a href="https://www.beehiiv.com/support/article/23874462928663-plan-types-and-subscriber-plan-tier-pricing">Plan types and subscriber tiers</a>, <a href="https://www.beehiiv.com/support/article/42699429776279-understanding-unexpected-subscriber-count-changes">Understanding unexpected subscriber count changes</a>. Developer reference: <a href="https://developers.beehiiv.com/api-reference/subscriptions/create">Create subscription</a>.</li>
+<li>Earlier CT work: <a href="large_newsletter_list_management_2026-11-09.html">How big newsletters manage their lists, and 17 recommendations</a> (Nov 9), <a href="ohi_open_rate_drop_2026-11-06.html">Why One Helpful Idea opens fell</a> (Nov 6), <a href="net_growth_diagnosis_2026-11-27.html">Why net growth goes negative</a> (Nov 29). Research notes and the Nov 6 account audit: <code>research_notes/Large newsletter list management/</code>.</li>
+<li>Numbers: <code>reports/beehiiv_cleanup_2026-12-11_src/segments.json</code> (every count and the rule behind it). The Stripe check is <code>fetch_overlap.py</code> in the same folder.</li>
+</ul></body></html>
