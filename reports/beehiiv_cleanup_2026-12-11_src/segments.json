@@ -407,5 +407,51 @@
    "after": 1176
   },
   "segments_C_to_F_untouched": true
+ },
+ "reply_to_stay_2026_12_13": {
+  "_note": "2026-12-13, at Igor's request after the thread with Spencer ('Heads up: what to expect from open rates over the holidays'): a segment of group B as it stands after the Dec 11 unsubscribe, and a beehiiv DRAFT email asking those people to reply if they want to stay. Nobody was reactivated, tagged or emailed. beehiiv only sends to Active subscribers, so the draft reaches nobody until Igor has the group reactivated.",
+  "email_segment": {
+   "id": "seg_30b5c49b-4cb6-4ecd-ae2d-35d19a2a29ad",
+   "name": "Cleanup B: unsubscribed Dec 11, 2026 (reply-to-stay email)",
+   "type": "static",
+   "where": "status = 'inactive' AND unsub_date >= DATE '2026-12-11T14:00:00Z' AND unsub_date < DATE '2026-12-11T14:40:00Z' AND signup_date <= DATE '2025-12-11T14:00:00Z' AND unique_opens = 0 AND unique_sends >= 20 AND B's 14 sign-of-life custom fields negated one by one (as in AB)",
+   "n": 65773,
+   "conditions_used": 20
+  },
+  "opened_after_cut_segment": {
+   "id": "seg_348c442e-7806-45eb-b891-5c3d5c3ef044",
+   "name": "Cleanup B: opened after the Dec 11 unsubscribe (not in the reply-to-stay email)",
+   "type": "static",
+   "where": "same as email_segment but unique_opens >= 1 AND unique_opens <= 2, without the 2025 disagreement-workshop condition (20-condition limit)",
+   "n": 168,
+   "unique_opens_total": 176
+  },
+  "draft_post": {
+   "id": "post_b86facc2-3d6a-4373-81be-dc5c21baa8e4",
+   "title": "Cleanup B - reply to stay on the list (Dec 2026)",
+   "subject": "Reply to stay on the Clearer Thinking list",
+   "audience": "email only, include segment seg_30b5c49b-4cb6-4ecd-ae2d-35d19a2a29ad",
+   "status": "draft"
+  },
+  "probes_11_45_utc": {
+   "_note": "Static probe segments, all deleted after reading. 'Window' = inactive with unsub_date in 2026-12-11 14:00-14:40 UTC (the bulk job ran about 14:04-14:26).",
+   "window_all": 65974,
+   "window_1plus_opens": 198,
+   "window_1plus_opens_total_opens": 531,
+   "whole_utc_day_zero_opens": 65820,
+   "B_rule_1plus_opens": 174,
+   "B_rule_1plus_opens_total_opens": 338,
+   "B_rule_3plus_opens": 6,
+   "B_rule_3plus_opens_total_opens": 162,
+   "exactly_one_open_all_within_3_days_no_flag_conditions": 160,
+   "active_resubscribed_since_cut_12mo_tenure": 1
+  },
+  "reconciliation": {
+   "_note": "Group B was 65,943 on the 13:53 UTC recount of Dec 11. Anyone matching B's rule then is in B by definition, so B members still at zero opens = 65,773 and B members with an open registered after the count = 65,943 - 65,773 = 170. Of the 174 people in the window who fit B's other conditions and show opens today, 170 are those B members and 4 are ordinary readers who unsubscribed themselves inside the same 40 minutes (the six with 3+ opens average 27 opens). 168 of the 170 have one or two opens and can be isolated by rule; the other 2 have 3+ and cannot be told from the 4 ordinary unsubscribers. No B member has resubscribed (the one active resubscriber has 58 opens).",
+   "B_at_13_53_utc_dec_11": 65943,
+   "B_still_zero_opens": 65773,
+   "B_opened_after_count": 170,
+   "ordinary_unsubscribers_in_window": 31
+  }
  }
 }
