@@ -409,7 +409,7 @@
   "segments_C_to_F_untouched": true
  },
  "reply_to_stay_2026_12_13": {
-  "_note": "2026-12-13, at Igor's request after the thread with Spencer ('Heads up: what to expect from open rates over the holidays'): a segment of group B as it stands after the Dec 11 unsubscribe, and a beehiiv DRAFT email asking those people to reply if they want to stay. Nobody was reactivated, tagged or emailed. beehiiv only sends to Active subscribers, so the draft reaches nobody until Igor has the group reactivated.",
+  "_note": "2026-12-13, at Igor's request after the thread with Spencer ('Heads up: what to expect from open rates over the holidays'): a segment of group B as it stands after the Dec 11 unsubscribe, and a beehiiv DRAFT email asking those people to reply if they want to stay. Later the same day Igor asked for everyone in the email segment to be resubscribed so the email can reach them: done, see `reactivation`. The email itself is still a draft; nothing was sent.",
   "email_segment": {
    "id": "seg_30b5c49b-4cb6-4ecd-ae2d-35d19a2a29ad",
    "name": "Cleanup B: unsubscribed Dec 11, 2026 (reply-to-stay email)",
@@ -452,6 +452,22 @@
    "B_still_zero_opens": 65773,
    "B_opened_after_count": 170,
    "ordinary_unsubscribers_in_window": 31
+  },
+  "reactivation": {
+   "_note": "Igor, 2026-12-13: 'resubscribe everyone in the segment Cleanup B: unsubscribed Dec 11, 2026 (reply-to-stay email)'. Done with reactivate_segment.py through beehiiv's bulk status endpoint (PUT /publications/{pub}/subscriptions, new_status active), a 3-record pilot first, then 66 batches of up to 1,000. Every job finished 'complete' with an empty error_log. Verified by reading each member back from /segments/{id}/members. No welcome email and no automation enrolment (the six live automations' enrolled counts were identical before and after; activity of 5 records checked). The 168 in opened_after_cut_segment were NOT reactivated (not asked).",
+   "segment_id": "seg_30b5c49b-4cb6-4ecd-ae2d-35d19a2a29ad",
+   "pilot_at": "2026-12-13 12:38 UTC",
+   "batches_submitted_from": "2026-12-13 12:40 UTC",
+   "batches_submitted_to": "2026-12-13 12:41 UTC",
+   "submitted": 65773,
+   "skipped_by_beehiiv": 0,
+   "verified_active": 65773,
+   "verified_other_status": 0,
+   "ct_active_before": 591109,
+   "ct_active_after": 656879,
+   "workspace_after_estimate": 770191,
+   "workspace_after_estimate_note": "Dec 11 workspace total (704,155) minus CT active then (590,843) plus CT active now; assumes the other publications did not move. Limit 800,000.",
+   "last_job_completed_at": "2026-12-13 12:46 UTC"
   }
  }
 }
