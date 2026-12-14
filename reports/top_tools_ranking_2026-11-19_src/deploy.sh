@@ -3,7 +3,7 @@
 # Refresh first:  fetch_data.py -> cross_check.py -> build_page.py   (all in this folder, run with .venv/bin/python)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-CLONE="$HOME/Documents/Claude/ct-top-tools"
+CLONE="$ROOT/../published-pages/ct-top-tools"   # the Pages clone, beside this repo
 cp "$ROOT/reports/top_tools_ranking_2026-11-19.html" "$CLONE/index.html"
 cd "$CLONE"
 git add index.html

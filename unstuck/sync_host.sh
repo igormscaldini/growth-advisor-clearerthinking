@@ -5,7 +5,7 @@
 # After running: commit and push the team repo on a feature branch (never main from an agent).
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)/assets"
-TEAM="${TEAM_REPO:-$HOME/Documents/Claude/clearer-thinking-programs-static}"
+TEAM="${TEAM_REPO:-$(cd "$(dirname "$0")/../.." && pwd)/programs-static}"   # the team repo clone, beside this repo
 DEST="$TEAM/src/data/programs/unstuck"
 [ -d "$TEAM/.git" ] || { echo "team repo not found at $TEAM" >&2; exit 1; }
 mkdir -p "$DEST/static/img"

@@ -5,7 +5,7 @@
 # The AI proxy deploys separately: cd unstuck/unstuck-suggest-api && npx vercel --prod
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
-DEST="$HOME/Documents/Claude/unstuck-prototype"
+DEST="$SRC/../../published-pages/unstuck-prototype"   # the Pages clone, beside this repo
 [ -d "$DEST/.git" ] || { echo "Pages repo not found at $DEST" >&2; exit 1; }
 rsync -a --delete \
   --exclude .git --exclude .env --exclude '.env.*' --exclude .vercel --exclude node_modules \

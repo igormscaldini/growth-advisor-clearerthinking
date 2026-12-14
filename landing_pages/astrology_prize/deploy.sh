@@ -4,7 +4,7 @@
 # The source of truth stays here; edit here, run this, never edit the Pages repo by hand.
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
-DEST="$HOME/Documents/Claude/astrology-prize"
+DEST="$SRC/../../../published-pages/astrology-prize"   # the Pages clone, beside this repo
 FILES=(index.html logic.js ct-logo.svg ct-logo-on-dark.svg og.png)
 [ -d "$DEST/.git" ] || { echo "Pages repo not found at $DEST" >&2; exit 1; }
 for f in "${FILES[@]}"; do cp "$SRC/$f" "$DEST/$f"; done

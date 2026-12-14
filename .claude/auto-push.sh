@@ -3,7 +3,7 @@
 # .gitignore keeps secrets, personal-data CSVs and large binaries out of the (public) repo.
 set +e
 
-REPO_DIR="/Users/igorscaldini/Documents/Claude/Growth Advisor - Clearer Thinking"
+REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 LOG_FILE="$REPO_DIR/.claude/auto-push.log"
 
 cd "$REPO_DIR" || exit 0

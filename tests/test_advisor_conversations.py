@@ -72,9 +72,10 @@ def test_should_digest_rules():
 
 def test_project_dir_name_matches_claude_code_convention():
     from pathlib import Path
-    root = Path("/Users/igorscaldini/Documents/Claude/Growth Advisor - Clearer Thinking")
+    root = Path("/Users/igorscaldini/Documents/Claude/Growth Advisor - Clearer Thinking")  # a path with spaces
     assert ac.project_dir_name(root) == "-Users-igorscaldini-Documents-Claude-Growth-Advisor---Clearer-Thinking"
-    assert ac.TRANSCRIPTS_DIR.parent.name == "projects"
+    assert ac.TRANSCRIPT_DIRS == (ac.REPO_TRANSCRIPTS, ac.WORKSPACE_TRANSCRIPTS)
+    assert all(d.parent.name == "projects" for d in ac.TRANSCRIPT_DIRS)
 
 
 # --- sweep lock and dry run ------------------------------------------------------------
@@ -108,7 +109,7 @@ def test_sweep_skips_when_another_sweep_holds_the_lock(monkeypatch, tmp_path):
     lock.write_text("4242")
     monkeypatch.setattr(ac, "LOCK_FILE", lock)
     monkeypatch.setattr(ac, "_pid_alive", lambda pid: True)
-    monkeypatch.setattr(ac, "TRANSCRIPTS_DIR", tmp_path)
+    monkeypatch.setattr(ac, "TRANSCRIPT_DIRS", (tmp_path,))
     _write(tmp_path, [_rec("user", [{"type": "text", "text": "hello " * 100}])])
     calls = []
     monkeypatch.setattr(ac, "process_session", lambda *a, **k: calls.append(a))
@@ -131,3 +132,62 @@ def test_dry_run_lists_without_calling_claude(monkeypatch, tmp_path, capsys):
     assert ac.process_session(path, "sweep", dry_run=True, push=False) is None
     assert "would digest 58351d99" in capsys.readouterr().err
     assert not (tmp_path / "state.json").exists()
+
+
+# --- sessions started in the master folder: only Clearer Thinking work is digested ------
+def _tool(name, **inp):
+    return _rec("assistant", [{"type": "tool_use", "id": "t1", "name": name, "input": inp}])
+
+
+def test_touches_clearer_thinking_reads_tool_inputs_only(monkeypatch, tmp_path):
+    monkeypatch.setattr(ac, "CT_MARKER", "clearer-thinking/")
+    monkeypatch.setattr(ac, "ct_skill_names", lambda: {"ct-writer"})
+
+    def touched(*records):
+        return ac.touches_clearer_thinking(_write(tmp_path, list(records)))
+
+    ask = _rec("user", [{"type": "text", "text": "what is in clearer-thinking/growth-advisor/GOALS.md?"}])
+    listing = _rec("user", [{"type": "tool_result", "tool_use_id": "t1", "content": "clearer-thinking/\npositly/"}])
+    assert touched(ask) is False                                  # Igor naming the folder is not work on it
+    assert touched(ask, _tool("Read", file_path="/w/Claude/clearer-thinking/growth-advisor/GOALS.md")) is True
+    assert touched(_tool("Bash", command="ls clearer-thinking/coach")) is True          # relative path
+    assert touched(_tool("Read", file_path="/w/Claude/positly/outbound/PROJECT.md")) is False
+    assert touched(_tool("Bash", command="ls"), listing) is False  # a tool PRINTING the folder name
+    assert touched(_tool("Bash", command="gh repo view willfind/clearer-thinking-programs-static")) is False
+    assert touched(_tool("Skill", skill="ct-writer")) is True
+    assert touched(_tool("Skill", skill="growth-advisor:ct-writer")) is True            # directory-scoped name
+    assert touched(_tool("Skill", skill="invoice-generator")) is False
+    assert touched() is False                                     # no records at all
+
+
+def test_master_folder_sessions_are_digested_only_for_clearer_thinking(monkeypatch, tmp_path, capsys):
+    master, repo = tmp_path / "master", tmp_path / "repo"
+    master.mkdir()
+    repo.mkdir()
+    monkeypatch.setattr(ac, "WORKSPACE_TRANSCRIPTS", master)
+    monkeypatch.setattr(ac, "TRANSCRIPT_DIRS", (repo, master))
+    monkeypatch.setattr(ac, "CT_MARKER", "clearer-thinking/")
+    monkeypatch.setattr(ac, "ct_skill_names", lambda: set())
+    monkeypatch.setattr(ac, "STATE_FILE", tmp_path / "state.json")
+    monkeypatch.setattr(ac, "LOCK_FILE", tmp_path / "digest.lock")
+    monkeypatch.setattr(ac, "_claude", lambda *a, **k: (_ for _ in ()).throw(AssertionError("Claude was called")))
+    talk = [_rec("user", [{"type": "text", "text": "Please look into this for me " * 20}]),
+            _rec("assistant", [{"type": "text", "text": "Here is what I found. " * 20}])]
+
+    def session(folder, sid, *extra):
+        (folder / f"{sid}.jsonl").write_text("\n".join(json.dumps(r) for r in [*talk, *extra]) + "\n")
+
+    session(master, "aaaaaaaa-positly", _tool("Read", file_path="/w/Claude/positly/outbound/PROJECT.md"))
+    session(master, "bbbbbbbb-ct", _tool("Read", file_path="/w/Claude/clearer-thinking/growth-advisor/GOALS.md"))
+    session(repo, "cccccccc-repo", _tool("Read", file_path="GOALS.md"))   # started in the repo: always digested
+
+    ac.sweep("sweep", dry_run=True, push=False, only_idle=False)
+    err = capsys.readouterr().err
+    assert "would digest bbbbbbbb" in err and "would digest cccccccc" in err
+    assert "would digest aaaaaaaa" not in err
+    assert "skip aaaaaaaa: started in the master folder" in err
+    assert not (tmp_path / "state.json").exists()                 # a dry run records nothing
+
+    assert ac.transcript_for("bbbbbbbb-ct") == master / "bbbbbbbb-ct.jsonl"   # found in whichever folder has it
+    assert ac.transcript_for("cccccccc-repo") == repo / "cccccccc-repo.jsonl"
+    assert ac.transcript_for("unknown") == repo / "unknown.jsonl"

@@ -1,11 +1,19 @@
 """Turn Claude Code session transcripts into the advisor's encrypted conversation memory.
 
-Every Claude Code session in this project is logged as a JSONL transcript under
+Every Claude Code session is logged as a JSONL transcript under
 ~/.claude/projects/<project>/<session-id>.jsonl. This script reads one, strips it down to
 what matters (Igor's messages, the assistant's replies, abbreviated tool activity), asks
 Claude to write the advisor's notes about it, and stores those notes encrypted in
 advisor_memory/conversations/ (see advisor_memory.py), committing and pushing so the Friday
 letter (which runs on GitHub Actions) can read them.
+
+Which sessions (since 2026-12-14, when this repo moved to <master folder>/clearer-thinking/
+growth-advisor and Igor began starting Claude Code in the master folder, which also holds his
+Positly and personal work): a session started in the master folder is digested only when it
+worked on Clearer Thinking, meaning one of its tool calls names a path under clearer-thinking/
+or runs one of this repo's skills (touches_clearer_thinking). A Clearer Thinking session that
+only used connectors (beehiiv, Gmail) and touched no file is therefore NOT digested. A session
+started in this repo itself is always digested.
 
 How it gets triggered:
   .claude/on-stop.sh calls `advisor_conversations.py --hook` on every Claude Code Stop and
@@ -46,7 +54,12 @@ def project_dir_name(root: Path) -> str:
     return re.sub(r"[/ ]", "-", str(root))
 
 
-TRANSCRIPTS_DIR = Path.home() / ".claude" / "projects" / project_dir_name(ROOT)
+WORKSPACE = ROOT.parent.parent              # the master folder Igor starts Claude Code in
+CT_MARKER = ROOT.parent.name + "/"          # "clearer-thinking/": any path under the Clearer Thinking folder
+PROJECTS_DIR = Path.home() / ".claude" / "projects"
+REPO_TRANSCRIPTS = PROJECTS_DIR / project_dir_name(ROOT)            # sessions started in this repo
+WORKSPACE_TRANSCRIPTS = PROJECTS_DIR / project_dir_name(WORKSPACE)  # sessions started in the master folder
+TRANSCRIPT_DIRS = (REPO_TRANSCRIPTS, WORKSPACE_TRANSCRIPTS)
 STATE_FILE = ROOT / ".claude" / "conversation_digest_state.json"
 LOCK_FILE = ROOT / ".claude" / "digest.lock"
 LOCK_STALE_MINUTES = 90        # a lock older than this whose process is gone is ignored
@@ -84,7 +97,7 @@ Anything he said about what he cares about, how he wants things done, and correc
 ## Open threads
 Unfinished work, pending decisions, things he said he would do or wants next.
 
-Rules: plain and specific, no filler. Never use em dashes. Do not reproduce email addresses or other personal data of third parties (write "a list of 518 subscriber emails", not the emails). If a section has nothing, write "Nothing notable."."""
+Rules: plain and specific, no filler. Never use em dashes. A session can also cover Igor's other work (Positly, personal projects): leave that out unless it bears on Clearer Thinking. Do not reproduce email addresses or other personal data of third parties (write "a list of 518 subscriber emails", not the emails). If a section has nothing, write "Nothing notable."."""
 
 PARTIAL_NOTE = ("This transcript is long, so you are seeing part {i} of {n}. Write the notes for this "
                 "part only, in the same format; they will be merged with the other parts afterwards.")
@@ -167,6 +180,38 @@ def extract_turns(path: Path) -> list[dict]:
 
 def count_prompts(turns: list[dict]) -> int:
     return sum(1 for t in turns if t["prompt"])
+
+
+def ct_skill_names() -> set[str]:
+    """The names of this repo's Claude Code skills (ct-writer, ct-carousel, ...)."""
+    skills = ROOT / ".claude" / "skills"
+    return {p.name for p in skills.iterdir() if p.is_dir()} if skills.is_dir() else set()
+
+
+def touches_clearer_thinking(path: Path) -> bool:
+    """True when one of the session's tool calls names a path under the Clearer Thinking folder
+    or runs one of this repo's skills. Only tool INPUTS count: what Igor typed and what a tool
+    printed (a listing of the master folder, say) do not make a session Clearer Thinking work."""
+    skills = ct_skill_names()
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            if '"tool_use"' not in line:
+                continue
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            content = (rec.get("message") or {}).get("content")
+            for block in content if isinstance(content, list) else []:
+                if not isinstance(block, dict) or block.get("type") != "tool_use":
+                    continue
+                inp = block.get("input")
+                skill = str(inp.get("skill", "")) if isinstance(inp, dict) else ""
+                if block.get("name") == "Skill" and skill.split(":")[-1] in skills:
+                    return True
+                if CT_MARKER in json.dumps(inp, default=str, ensure_ascii=False):
+                    return True
+    return False
 
 
 def session_title(path: Path) -> str:
@@ -271,7 +316,9 @@ def should_digest(entry: dict | None, n_prompts: int, reason: str, now: datetime
 
 
 def transcript_for(session_id: str) -> Path:
-    return TRANSCRIPTS_DIR / f"{session_id}.jsonl"
+    """That session's transcript: in whichever folder has it (this repo's when neither does)."""
+    name = f"{session_id}.jsonl"
+    return next((d / name for d in TRANSCRIPT_DIRS if (d / name).exists()), TRANSCRIPT_DIRS[0] / name)
 
 
 def process_session(path: Path, reason: str, dry_run: bool = False, push: bool = True,
@@ -288,6 +335,9 @@ def process_session(path: Path, reason: str, dry_run: bool = False, push: bool =
         return None
     if sum(len(t["text"]) for t in turns) < MIN_TRANSCRIPT_CHARS:
         log(f"skip {session_id[:8]}: too short")
+        return None
+    if path.parent == WORKSPACE_TRANSCRIPTS and not touches_clearer_thinking(path):
+        log(f"skip {session_id[:8]}: started in the master folder, no Clearer Thinking work")
         return None
 
     title = session_title(path)
@@ -358,15 +408,16 @@ def release_sweep_lock() -> None:
 
 
 def sweep(reason: str, dry_run: bool, push: bool, only_idle: bool) -> None:
-    if not TRANSCRIPTS_DIR.exists():
-        log(f"no transcripts dir at {TRANSCRIPTS_DIR}")
+    dirs = [d for d in TRANSCRIPT_DIRS if d.exists()]
+    if not dirs:
+        log(f"no transcripts dir at {' or '.join(str(d) for d in TRANSCRIPT_DIRS)}")
         return
     if not acquire_sweep_lock():
         log("another sweep is running (see .claude/digest.lock); skipping")
         return
     try:
         cutoff = datetime.now(timezone.utc) - timedelta(minutes=IDLE_MINUTES)
-        for path in sorted(TRANSCRIPTS_DIR.glob("*.jsonl"), key=lambda p: p.stat().st_mtime):
+        for path in sorted((p for d in dirs for p in d.glob("*.jsonl")), key=lambda p: p.stat().st_mtime):
             mtime = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc)
             if only_idle and mtime > cutoff:
                 continue
@@ -383,7 +434,7 @@ def main() -> int:
     ap.add_argument("--hook", action="store_true", help="read Claude Code hook JSON from stdin")
     ap.add_argument("--session", help="session id to digest")
     ap.add_argument("--transcript", help="transcript .jsonl path to digest")
-    ap.add_argument("--sweep", action="store_true", help="process every transcript in the project")
+    ap.add_argument("--sweep", action="store_true", help="process every transcript (this repo's and the master folder's)")
     ap.add_argument("--force", action="store_true", help="ignore debounce / nothing-new checks")
     ap.add_argument("--dry-run", action="store_true", help="print the digest, write nothing")
     ap.add_argument("--no-push", action="store_true", help="write locally but don't commit/push")
