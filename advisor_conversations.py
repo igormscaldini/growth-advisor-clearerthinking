@@ -338,6 +338,10 @@ def process_session(path: Path, reason: str, dry_run: bool = False, push: bool =
         return None
     if path.parent == WORKSPACE_TRANSCRIPTS and not touches_clearer_thinking(path):
         log(f"skip {session_id[:8]}: started in the master folder, no Clearer Thinking work")
+        if not dry_run:
+            # Remember how far it was read, so later sweeps pass over it until something new is typed there.
+            state[session_id] = {"prompts": n_prompts, "skipped": "no Clearer Thinking work"}
+            save_state(state)
         return None
 
     title = session_title(path)

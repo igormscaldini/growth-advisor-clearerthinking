@@ -191,3 +191,35 @@ def test_master_folder_sessions_are_digested_only_for_clearer_thinking(monkeypat
     assert ac.transcript_for("bbbbbbbb-ct") == master / "bbbbbbbb-ct.jsonl"   # found in whichever folder has it
     assert ac.transcript_for("cccccccc-repo") == repo / "cccccccc-repo.jsonl"
     assert ac.transcript_for("unknown") == repo / "unknown.jsonl"
+
+
+def test_a_skipped_master_session_is_not_read_again_until_it_grows(monkeypatch, tmp_path, capsys):
+    master = tmp_path / "master"
+    master.mkdir()
+    monkeypatch.setattr(ac, "WORKSPACE_TRANSCRIPTS", master)
+    monkeypatch.setattr(ac, "TRANSCRIPT_DIRS", (tmp_path / "repo", master))
+    monkeypatch.setattr(ac, "CT_MARKER", "clearer-thinking/")
+    monkeypatch.setattr(ac, "ct_skill_names", lambda: set())
+    monkeypatch.setattr(ac, "STATE_FILE", tmp_path / "state.json")
+    monkeypatch.setattr(ac, "_claude", lambda *a, **k: (_ for _ in ()).throw(AssertionError("Claude was called")))
+    ask = _rec("user", [{"type": "text", "text": "Please look into this for me " * 20}])
+    answer = _rec("assistant", [{"type": "text", "text": "Here is what I found. " * 20}])
+    path = master / "aaaaaaaa-positly.jsonl"
+    records = [ask, answer, _tool("Read", file_path="/w/Claude/positly/outbound/PROJECT.md")]
+    path.write_text("\n".join(json.dumps(r) for r in records) + "\n")
+
+    assert ac.process_session(path, "sweep", push=False) is None
+    assert "no Clearer Thinking work" in capsys.readouterr().err
+    assert json.loads((tmp_path / "state.json").read_text())["aaaaaaaa-positly"]["prompts"] == 1
+
+    scans = []
+    real = ac.touches_clearer_thinking
+    monkeypatch.setattr(ac, "touches_clearer_thinking", lambda p: scans.append(p) or real(p))
+    assert ac.process_session(path, "sweep", push=False) is None      # nothing new: passed over unread
+    assert scans == [] and "prompts=1 done=1" in capsys.readouterr().err
+
+    # Igor comes back to that session and now works on Clearer Thinking: it is looked at again.
+    records += [ask, answer, _tool("Read", file_path="/w/Claude/clearer-thinking/growth-advisor/GOALS.md")]
+    path.write_text("\n".join(json.dumps(r) for r in records) + "\n")
+    ac.process_session(path, "sweep", dry_run=True, push=False)
+    assert scans == [path] and "would digest aaaaaaaa" in capsys.readouterr().err
