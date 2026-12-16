@@ -5,13 +5,18 @@ beehiiv, Search Console and Google Ads; a Next.js dashboard; and an AI advisor t
 weekly letter, answers replies, and remembers every conversation. Read GOALS.md before any
 discussion of goals, targets or priorities: hitting those goals is Igor's 2026 priority.
 
-Location (since 2026-12-14): `<master folder>/clearer-thinking/growth-advisor`, moved from `Growth Advisor - Clearer
-Thinking`. Igor starts Claude Code in the master folder (`~/Documents/Claude`), whose CLAUDE.md maps every project; sibling
+Location (since 2026-12-16): `<master folder>/work/clearer-thinking/growth-advisor` (2026-12-14 to 16 it was
+`<master folder>/clearer-thinking/growth-advisor`, before that `Growth Advisor - Clearer Thinking`). Igor starts Claude Code
+in the master folder (`~/Documents/Claude`), whose CLAUDE.md maps every project; sibling
 paths below are relative to this repo (`../newsletter-ratings`, `../programs-static`, `../published-pages/<name>`). Commands
 in this file and in the skills assume this repo is the working directory: `cd` here first. The memory notes cited below
-(`project_...`, `reference_...`, `feedback_...`) were copied into the master folder's Claude memory that day. If this folder
-ever moves again: re-run `bash bots/install_granola_sync.sh` (the launchd plist stores absolute paths) and fix the two
-console-script paths inside `.venv` (or rebuild it).
+(`project_...`, `reference_...`, `feedback_...`) were copied into the master folder's Claude memory on 2026-12-14. If this folder
+ever moves again, four things name its location and all four broke on 2026-12-16: the master folder's hook command
+(`.claude/settings.json`) and its skill and agent links (until fixed, no auto-push, no digest, no skills); the Granola job
+(re-run `bash bots/install_granola_sync.sh`, the launchd plist stores absolute paths); the absolute path inside every
+`.venv/bin` script and `activate` (rewrite it or rebuild the venv; `.venv/bin/python -m ...` keeps working meanwhile); and
+`~/.claude/scripts/gh-pages-prototype.sh` (its `BASE_DIR`). `advisor_conversations.find_workspace` finds the master folder by
+its hook registration at any depth, and `tests/test_advisor_conversations.py` fails when that hook path is stale.
 
 ## Layout
 - `bots/README.md`: index of every recurring bot (GitHub Actions, Claude cloud routines) with schedule, code and how to run or pause it. Update it whenever a bot is added,
@@ -465,7 +470,7 @@ console-script paths inside `.venv` (or rebuild it).
 - Session digests are produced by `.claude/on-stop.sh`, registered as Stop + SessionEnd hooks in TWO places: the master
   folder's `.claude/settings.json` (where Igor starts Claude Code) and this repo's `.claude/settings.local.json` (a session
   started here). Claude Code snapshots hooks at startup, so hook edits apply from the next session. A master-folder session
-  is digested ONLY when it worked on Clearer Thinking: a tool call named a path under `clearer-thinking/` or ran one of this
+  is digested ONLY when it worked on Clearer Thinking: a tool call named a path under `clearer-thinking/` (now `work/clearer-thinking/`, which still matches) or ran one of this
   repo's skills (`touches_clearer_thinking`; Igor's choice 2026-12-14, so Positly and personal sessions stay out). Known gap:
   a CT session that only used connectors (beehiiv, Gmail) and touched no file is skipped. Sessions started in this repo are
   always digested. Catch-up manually with `python advisor_conversations.py --sweep`.
