@@ -78,6 +78,43 @@ def test_project_dir_name_matches_claude_code_convention():
     assert all(d.parent.name == "projects" for d in ac.TRANSCRIPT_DIRS)
 
 
+def _master(folder, hook="x/.claude/on-stop.sh"):
+    """Give `folder` a .claude/settings.json whose Stop hook runs `hook`."""
+    (folder / ".claude").mkdir(parents=True)
+    (folder / ".claude" / "settings.json").write_text(json.dumps(
+        {"hooks": {"Stop": [{"matcher": "", "hooks": [{"type": "command", "command": hook}]}]}}))
+
+
+def test_find_workspace_is_the_folder_that_registers_the_hook_at_any_depth(tmp_path):
+    # The layout of 2026-12-14 (two levels up) and of 2026-12-16 (three levels up).
+    for master, repo in (("m2", "m2/clearer-thinking/growth-advisor"),
+                         ("m3", "m3/work/clearer-thinking/growth-advisor")):
+        (tmp_path / repo).mkdir(parents=True)
+        _master(tmp_path / master)
+        assert ac.find_workspace(tmp_path / repo) == tmp_path / master
+
+
+def test_find_workspace_skips_settings_without_the_hook_and_falls_back(tmp_path):
+    repo = tmp_path / "master" / "work" / "clearer-thinking" / "growth-advisor"
+    repo.mkdir(parents=True)
+    _master(tmp_path / "master" / "work", hook="echo unrelated")   # a settings file that is not ours
+    assert ac.find_workspace(repo) == repo.parent                   # nothing registers the hook: no master folder
+    _master(tmp_path / "master")
+    assert ac.find_workspace(repo) == tmp_path / "master"           # found above the unrelated one
+    _master(repo)                                                   # the repo's own settings never count
+    assert ac.find_workspace(repo) == tmp_path / "master"
+
+
+def test_workspace_is_the_folder_whose_settings_run_this_repos_hook():
+    # The real layout: a wrong master folder is silent (its sessions are skipped), so check it here.
+    settings = ac.WORKSPACE / ".claude" / "settings.json"
+    if not settings.is_file():   # CI checkout: the repo is alone, there is no master folder
+        assert ac.WORKSPACE == ac.ROOT.parent
+        return
+    hook = f"{ac.ROOT.relative_to(ac.WORKSPACE)}/.claude/on-stop.sh"
+    assert hook in settings.read_text(encoding="utf-8")
+
+
 # --- sweep lock and dry run ------------------------------------------------------------
 def test_sweep_lock_is_exclusive_and_recovers_from_dead_owner(monkeypatch, tmp_path):
     lock = tmp_path / "digest.lock"

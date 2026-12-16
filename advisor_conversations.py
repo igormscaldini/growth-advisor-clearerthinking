@@ -7,11 +7,12 @@ Claude to write the advisor's notes about it, and stores those notes encrypted i
 advisor_memory/conversations/ (see advisor_memory.py), committing and pushing so the Friday
 letter (which runs on GitHub Actions) can read them.
 
-Which sessions (since 2026-12-14, when this repo moved to <master folder>/clearer-thinking/
-growth-advisor and Igor began starting Claude Code in the master folder, which also holds his
-Positly and personal work): a session started in the master folder is digested only when it
-worked on Clearer Thinking, meaning one of its tool calls names a path under clearer-thinking/
-or runs one of this repo's skills (touches_clearer_thinking). A Clearer Thinking session that
+Which sessions (since 2026-12-14, when this repo moved inside the master folder and Igor began
+starting Claude Code there; the master folder also holds his Positly and personal work, and
+since 2026-12-16 this repo sits at <master folder>/work/clearer-thinking/growth-advisor): a
+session started in the master folder is digested only when it worked on Clearer Thinking,
+meaning one of its tool calls names a path under clearer-thinking/ or runs one of this repo's
+skills (touches_clearer_thinking). A Clearer Thinking session that
 only used connectors (beehiiv, Gmail) and touched no file is therefore NOT digested. A session
 started in this repo itself is always digested.
 
@@ -54,7 +55,20 @@ def project_dir_name(root: Path) -> str:
     return re.sub(r"[/ ]", "-", str(root))
 
 
-WORKSPACE = ROOT.parent.parent              # the master folder Igor starts Claude Code in
+def find_workspace(repo: Path) -> Path:
+    """The master folder Igor starts Claude Code in: the nearest folder above this repo whose
+    .claude/settings.json registers this repo's on-stop.sh hook. It is looked up, not counted
+    in levels, because Igor regroups the folders (two levels up on 2026-12-14, three since
+    2026-12-16) and a wrong guess fails silently: master-folder sessions just stop being
+    digested. With no such folder the repo's parent is returned, which has no transcripts."""
+    for folder in repo.parents:
+        settings = folder / ".claude" / "settings.json"
+        if settings.is_file() and "on-stop.sh" in settings.read_text(encoding="utf-8", errors="ignore"):
+            return folder
+    return repo.parent
+
+
+WORKSPACE = find_workspace(ROOT)            # the master folder Igor starts Claude Code in
 CT_MARKER = ROOT.parent.name + "/"          # "clearer-thinking/": any path under the Clearer Thinking folder
 PROJECTS_DIR = Path.home() / ".claude" / "projects"
 REPO_TRANSCRIPTS = PROJECTS_DIR / project_dir_name(ROOT)            # sessions started in this repo
