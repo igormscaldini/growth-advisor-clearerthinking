@@ -1104,3 +1104,191 @@ def test_churn_shortcut_sends_the_full_recipe_to_the_model_and_waits_for_yes(wir
     assert "angel@overcome.org.uk" in seen["system"] and seen["contacts"] == ["angel@overcome.org.uk"]
     assert calls["plans"][0]["changes"][0]["kind"] == "cancel_subscription"
     assert "Reply \"yes\"" in calls["reports"][0]
+
+
+# --- hand-over to the Mac runner (2026-12-20) ------------------------------------------------------
+def mac_msg(body, mid="m9", internal=900, thread="t9"):
+    return gmail_msg(mid, ["SENT"], {"To": TASK, "Subject": "task", "Message-ID": f"<{mid}@x>"}, body, internal, thread)
+
+
+def bot_msg(kind, internal, mid=None, labels=("SENT", "INBOX")):
+    return gmail_msg(mid or f"b{internal}", list(labels), {"To": TASK, tb.BOT_HEADER: kind}, "report", internal, "t9")
+
+
+def test_mac_thread_follows_the_bots_latest_reply():
+    item = tb.parse_task(mac_msg("and the newest one?"))
+    assert not tb.mac_thread([mac_msg("x", "m1", 100)], item)
+    for kind in (tb.HANDOFF, tb.MAC_REPORT, tb.MAC_PLAN):
+        assert tb.mac_thread([mac_msg("x", "m1", 100), bot_msg(kind, 200)], item), kind
+    # the cloud bot answered last: the thread is back here
+    assert not tb.mac_thread([bot_msg(tb.MAC_REPORT, 200), bot_msg("report", 300)], item)
+    # a later reply does not count, nor does a header on mail Gmail did not file as sent by Igor
+    assert not tb.mac_thread([bot_msg(tb.MAC_REPORT, 950)], item)
+    assert not tb.mac_thread([bot_msg(tb.MAC_REPORT, 200, labels=("INBOX",))], item)
+
+
+def test_mac_route_is_decided_by_rule():
+    typed = tb.parse_task(mac_msg("Mac, build the Positly NPS report"))
+    plain = tb.parse_task(mac_msg("how many sign-ups last week?"))
+    mac_history = [bot_msg(tb.MAC_REPORT, 200)]
+    assert tb.mac_route(typed, [], "other", enabled=True) == "keyword"
+    assert tb.mac_route(plain, mac_history, "other", enabled=True) == "thread"
+    assert tb.mac_route(plain, [], "other", enabled=True) == ""
+    # never while the Mac runner is not installed, and never for an answer to one of this bot's plans
+    assert tb.mac_route(typed, mac_history, "other", enabled=False) == ""
+    assert tb.mac_route(typed, mac_history, "approve", enabled=True) == ""
+    assert tb.mac_route(plain, mac_history, "reject", enabled=True) == ""
+    assert tb.shortcut_of("make a sheet")[0] is None and tb.shortcut_of("macro trends?")[0] is None
+
+
+@pytest.fixture
+def mac_wired(monkeypatch):
+    calls = {"labels": [], "reports": [], "kinds": []}
+    thread = [mac_msg("mac build the Positly NPS report")]
+    monkeypatch.setattr(tb, "MAC_ENABLED", True)
+    monkeypatch.setattr(tb, "thread_of", lambda svc, tid: thread)
+    monkeypatch.setattr(tb, "modify_labels", lambda svc, mid, add=(), remove=(): calls["labels"].append((mid, list(add), list(remove))))
+    monkeypatch.setattr(tb, "send_report", lambda svc, item, body, label, plan=None, kind=None, attachments=():
+                        calls["reports"].append(body) or calls["kinds"].append(kind))
+    monkeypatch.setattr(tb, "run_model", lambda system, user: pytest.fail("the model must not run"))
+    return thread, calls
+
+
+LABELS3 = {tb.LABEL_TAKEN: "L1", tb.LABEL_DRAFTS: "L2", tb.LABEL_MAC: "L3"}
+
+
+def test_the_mac_keyword_hands_the_task_over_without_a_model(mac_wired):
+    thread, calls = mac_wired
+    log = FakeLog()
+    assert tb.process(object(), thread[0], LABELS3, log, [], dry_run=False) == tl.WAITING_MAC
+    # taken first (so the cloud never repeats it), then labelled for the Mac
+    assert calls["labels"] == [("m9", ["L1"], ["INBOX", "UNREAD"]), ("m9", ["L3"], [])]
+    assert calls["kinds"] == [tb.HANDOFF]
+    assert calls["reports"][0].startswith("This one is for your Mac: you started it with the word mac.")
+    assert "Status: Waiting for your Mac | Task #1" in calls["reports"][0]
+    assert log.rows["m9"]["Status"] == tl.WAITING_MAC and log.rows["m9"]["Instruction"] == "mac build the Positly NPS report"
+
+
+def test_a_follow_up_in_a_mac_thread_goes_over_silently(mac_wired):
+    thread, calls = mac_wired
+    thread[:] = [mac_msg("mac build the report", "m1", 100), bot_msg(tb.MAC_PLAN, 200), mac_msg("yes")]
+    log = FakeLog()
+    assert tb.process(object(), thread[2], LABELS3, log, [], dry_run=False) == tl.WAITING_MAC
+    assert calls["labels"] == [("m9", ["L1"], ["INBOX", "UNREAD"]), ("m9", ["L3"], [])]
+    assert calls["reports"] == [] and log.rows == {}        # no notice, and the Mac keeps that task's row
+
+
+def test_without_the_mac_runner_the_keyword_is_an_ordinary_instruction(mac_wired, monkeypatch):
+    thread, calls = mac_wired
+    monkeypatch.setattr(tb, "MAC_ENABLED", False)
+    seen = {}
+
+    def fake_model(system, user):
+        seen["system"], seen["user"] = system, user
+        ctx = ta.load_context()
+        ctx["outcome"] = {"status": "cannot_do", "about": "", "summary": "Cannot build reports."}
+        ta.save_context(ctx)
+        return "I cannot build reports from here."
+
+    monkeypatch.setattr(tb, "run_model", fake_model)
+    monkeypatch.setattr(tb, "data_tools", lambda: ([], {}))
+    monkeypatch.setattr(tb, "background", lambda: "")
+    assert tb.process(object(), thread[0], LABELS3, FakeLog(), [], dry_run=False) == tl.NEEDS_YOU
+    assert "hand_to_mac" not in seen["system"] and "mac build the Positly NPS report" in seen["user"]
+    assert calls["labels"] == [("m9", ["L1"], ["INBOX", "UNREAD"])]
+
+
+def test_the_model_can_hand_a_task_to_the_mac(mac_wired, monkeypatch):
+    thread, calls = mac_wired
+    thread[:] = [mac_msg("claude, make my invoice for the first half of December")]
+    seen = {}
+
+    def fake_model(system, user):
+        seen["system"] = system
+        assert ta.TOOL_FNS["hand_to_mac"](reason="make the invoice for Dec 1 to 15.") == {
+            "handed_over": True, "next": "Call finish with status done and stop. Do nothing else for this task."}
+        return "Handing over."
+
+    monkeypatch.setattr(tb, "run_model", fake_model)
+    monkeypatch.setattr(tb, "data_tools", lambda: ([], {}))
+    monkeypatch.setattr(tb, "background", lambda: "")
+    log = FakeLog()
+    assert tb.process(object(), thread[0], LABELS3, log, [], dry_run=False) == tl.WAITING_MAC
+    assert "hand_to_mac" in seen["system"] and "5b. Igor also has Claude Code on his Mac" in seen["system"]
+    assert calls["labels"][-1] == ("m9", ["L3"], [])
+    assert calls["reports"] == ["This one is for your Mac: make the invoice for Dec 1 to 15.\nIt starts within a minute "
+                                "if the Mac is on and awake, otherwise when it wakes, and the answer comes in this "
+                                f"thread.\n\nStatus: Waiting for your Mac | Task #1 | All tasks: {tb.PAGE_URL}"]
+    assert log.rows["m9"]["Status"] == tl.WAITING_MAC
+    assert log.rows["m9"]["Summary"] == "Handed to your Mac: make the invoice for Dec 1 to 15."
+
+
+def test_hand_to_mac_is_all_or_nothing(tmp_path, monkeypatch):
+    monkeypatch.setenv(ta.CONTEXT_ENV, str(tmp_path / "ctx.json"))
+    ta.save_context(ta.new_context("t", [JANE], [OWN]))
+    assert "not set up" in ta.TOOL_FNS["hand_to_mac"](reason="x")["refused"]          # the Mac runner is not installed
+    ctx = ta.new_context("t", [JANE], [OWN], mac_enabled=True)
+    ctx["plan"] = [{"kind": "unsubscribe_newsletter", "email": JANE, "text": "Unsubscribe"}]
+    ta.save_context(ctx)
+    assert "already proposed" in ta.TOOL_FNS["hand_to_mac"](reason="x")["refused"]
+    assert ta.load_context()["handoff"] is None
+    ta.save_context(ta.new_context("t", [JANE], [OWN], mode=ta.EXECUTE, mac_enabled=True))
+    assert "approved a plan" in ta.TOOL_FNS["hand_to_mac"](reason="x")["refused"]
+    ta.save_context(ta.new_context("t", [JANE], [OWN], mac_enabled=True))
+    assert ta.TOOL_FNS["hand_to_mac"](reason="build the report")["handed_over"] is True
+    assert ta.load_context()["handoff"] == {"reason": "build the report"}
+
+
+def test_catalogue_offers_the_hand_over_only_with_a_mac_runner():
+    assert [t["name"] for t in ta.catalogue(False)] == [t["name"] for t in ta.TOOLS]
+    names = [t["name"] for t in ta.catalogue(True)]
+    assert names[-2:] == ["hand_to_mac", "finish"] and len(names) == len(ta.TOOLS) + 1
+    assert "hand_to_mac" not in tb.system_prompt([], "today", mac=False)
+    assert "hand_to_mac" in tb.system_prompt([], "today", mac=True)
+    assert "hand_to_mac" not in tb.system_prompt([], "today", mode=ta.EXECUTE, mac=True)   # nothing to hand over after a yes
+
+
+def test_report_message_kind_and_attachments(tmp_path):
+    item = tb.parse_task(mac_msg("mac build the report"))
+    plain = tb.report_message(item, "Done.", tb.MAC_REPORT)
+    assert plain[tb.BOT_HEADER] == "mac" and plain["To"] == TASK and plain["Subject"] == "Re: task"
+    assert plain["In-Reply-To"] == "<m9@x>" and not plain.is_multipart()
+    page = tmp_path / "report.html"
+    page.write_text("<html>ok</html>")
+    data = tmp_path / "numbers.csv"
+    data.write_text("a,b\n1,2\n")
+    multi = tb.report_message(item, "Built.", tb.MAC_PLAN, attachments=[str(page), str(data)])
+    assert multi.is_multipart() and multi[tb.BOT_HEADER] == "mac-plan"
+    body, first, second = multi.get_payload()
+    assert body.get_payload(decode=True).decode() == "Built."
+    assert first.get_filename() == "report.html" and first.get_content_type() == "text/html"
+    assert first.get_payload(decode=True) == b"<html>ok</html>"
+    assert second.get_filename() == "numbers.csv" and second.get_payload(decode=True) == b"a,b\n1,2\n"
+
+
+def test_label_ids_adds_the_mac_label_only_where_the_mac_runner_is():
+    class Labels:
+        def __init__(self):
+            self.made = []
+
+        def users(self):
+            return self
+
+        def labels(self):
+            return self
+
+        def list(self, userId):
+            return _Exec({"labels": [{"name": tb.LABEL_TAKEN, "id": "L1"}]})
+
+        def create(self, userId, body):
+            self.made.append(body["name"])
+            return _Exec({"id": f"new-{len(self.made)}"})
+
+    svc = Labels()
+    assert tb.label_ids(svc, create=True, mac=False) == {tb.LABEL_TAKEN: "L1", tb.LABEL_DRAFTS: "new-1", tb.LABEL_MAC: ""}
+    assert svc.made == [tb.LABEL_DRAFTS]
+    svc = Labels()
+    assert tb.label_ids(svc, create=True, mac=True)[tb.LABEL_MAC] == "new-2" and svc.made == [tb.LABEL_DRAFTS, tb.LABEL_MAC]
+    svc = Labels()
+    assert tb.label_ids(svc, create=False, mac=True) == {tb.LABEL_TAKEN: "L1", tb.LABEL_DRAFTS: "", tb.LABEL_MAC: ""}
+    assert svc.made == []

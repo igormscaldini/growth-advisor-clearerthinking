@@ -66,4 +66,8 @@ jobs:
           GA4_PROPERTY_ID: ${{ secrets.GA4_PROPERTY_ID }}
           GSC_SITE_URL: ${{ secrets.GSC_SITE_URL }}
           ADVISOR_MEMORY_KEY: ${{ secrets.ADVISOR_MEMORY_KEY }}
+          # "1" once the Mac runner is installed (bots/install_task_mac.sh sets this repository
+          # variable): tasks about anything outside Clearer Thinking's accounts are then handed to
+          # task_mac.py on Igor's Mac. Unset or "0": this bot behaves exactly as before.
+          TASK_MAC_ENABLED: ${{ vars.TASK_MAC_ENABLED }}
         run: python task_bot.py

@@ -93,3 +93,11 @@ test("the password gate: right password only, and a cookie that cannot be forged
   assert.equal(sessionOk(undefined, "correct horse"), false);
   assert.equal(sessionOk(cookie, undefined), false);
 });
+
+test("the Mac runner's statuses sort between running work and finished work", () => {
+  const tasks = rowsToTasks([
+    ["Message ID", "Status"], ["a", "Done"], ["b", "Waiting for your Mac"], ["c", "Running on your Mac"],
+    ["d", "Awaiting your OK"], ["e", "Failed"],
+  ]);
+  assert.deepEqual(statusesPresent(tasks), ["Awaiting your OK", "Running on your Mac", "Waiting for your Mac", "Failed", "Done"]);
+});

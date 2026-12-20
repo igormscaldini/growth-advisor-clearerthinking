@@ -13,8 +13,9 @@ export const SESSION_DAYS = 180;
 
 /** Display order: what needs Igor first, finished work last. */
 export const STATUSES = [
-  "Awaiting your OK", "Needs you", "Drafts waiting", "Running", "Failed", "Done", "Cancelled", "Replaced", "Expired",
-] as const;
+  "Awaiting your OK", "Needs you", "Drafts waiting", "Running", "Running on your Mac", "Waiting for your Mac",
+  "Failed", "Done", "Cancelled", "Replaced", "Expired",
+] as const; // the two Mac statuses are written by task_mac.py and task_bot.hand_off (task_log.py)
 
 export type Task = {
   id: string;

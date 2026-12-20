@@ -27,6 +27,8 @@ const PILL: Record<string, string> = {
   "Needs you": "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
   "Drafts waiting": "bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200",
   Running: "bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200",
+  "Running on your Mac": "bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200",
+  "Waiting for your Mac": "bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200",
   Failed: "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200",
   Done: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
 };
@@ -38,6 +40,8 @@ const HINT: Record<string, string> = {
   "Needs you": "The bot stopped to ask you something. Reply in the Gmail thread.",
   "Drafts waiting": "Changes are made. Emails are in your Gmail drafts for you to send.",
   Running: "Being worked on right now.",
+  "Running on your Mac": "Claude Code is working on it in your folder, on your Mac.",
+  "Waiting for your Mac": "Handed to your Mac. It starts when the Mac is on and awake, and the answer comes in the Gmail thread.",
   Failed: "Did not finish. The Gmail thread says what was and was not done.",
 };
 
