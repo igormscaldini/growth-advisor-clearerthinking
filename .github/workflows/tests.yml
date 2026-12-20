@@ -21,4 +21,8 @@ jobs:
       # needed by those modules and their tests; without either, the whole run dies at collection
       # (red from 2026-09-19 to 2026-10-02 for statsmodels, and from 2026-11-06 for markdown).
       - run: pip install -r requirements.txt pytest statsmodels markdown
+      # tests/test_unstuck.py runs the Unstuck proxy's node tests, which import its npm dependency
+      # (obscenity, since 2026-12-01). Without this install that one test failed here while passing
+      # on Igor's Mac, and every run was red from 2026-12-01 to 2026-12-20.
+      - run: npm ci --prefix unstuck/unstuck-suggest-api
       - run: pytest -q

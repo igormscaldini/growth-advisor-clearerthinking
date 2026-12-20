@@ -11,6 +11,7 @@ Last verified: 2026-10-02 (states and last runs below are from that day).
 | [Accountability partner intros](#accountability-partner-intros) | Pairs the procrastination-workshop opt-ins (Nov 30 evening ET) and emails each pair from igor@clearerthinking.org (Dec 1, from 9am ET) | Match hourly Dec 1 00:00-05:00, send hourly Dec 1 14:00-23:00 | GitHub Actions | 2026-11-26 | One round (Dec 1); cloud test passed 2026-11-26; delete after Dec 1 or extend for Jan 1 / Feb 1 |
 | [Unstuck reminder emails](#unstuck-reminder-emails) | The morning after a day someone finished at least one Unstuck round, emails them that day's progress and a nudge (double opt-in, one-click stop) | Daily 13:00 (Vercel Cron) | Vercel Cron, project unstuck-suggest-api (Igor's personal account) | 2026-12-01 | Built; OFF until Igor sets up Resend (`unstuck/unstuck-suggest-api/README.md`) |
 | [Task bot](#task-bot) | Carries out instructions Igor emails to his +claude address (beehiiv unsubscribe, Stripe cancel at period end, Gmail drafts) and logs them on /tasks | Within a minute of each task email (Vercel Cron check), plus the throttled schedule | GitHub Actions + Vercel Cron | 2026-11-18 | Live on the schedule; waiting on Igor to run `bots/set_task_bot_secrets.sh` (page password, GitHub token for the fast start, Stripe write key) |
+| [Task runner on the Mac](#task-runner-on-the-mac) | Carries out emailed tasks about any project in the Claude folder with Claude Code on Igor's Mac; local work at once, anything outward after his yes | Every minute while the Mac is awake | launchd on Igor's Mac | 2026-12-20 | Built and tested; OFF until `bash bots/install_task_mac.sh` is run |
 | [Inbox drafter](#inbox-drafter) | Leaves a reply draft in Gmail for each new email from a person that needs one (never sends) | Daily 6 AM Sao Paulo (09:00 UTC, Vercel Cron), throttled schedule as fallback | GitHub Actions + Vercel Cron | 2026-11-29 | Paused 2026-12-06 (Igor) |
 | [UQP researcher outreach send](#uqp-researcher-outreach-send) | Sends 10 "UQP researcher outreach" Gmail drafts per weekday (temporary) | Weekdays hourly 14:30-21:30 (sends from 9:30am ET) | GitHub Actions | 2026-11-12 | Active until the 90 remaining drafts are gone (Nov 25); delete afterwards |
 | [Daily site health check](#daily-site-health-check) | Six checks of the CT site; emails only when one does not pass | Daily 10:00 | GitHub Actions | 2026-10-01 | Active. Only run so far (manual, 2026-10-01) reported failed sign-up links on /plus and /coaching |
@@ -136,6 +137,13 @@ The Friday letter can also run as a cloud routine instead of through GitHub Acti
 A Monday 12:00 São Paulo email with the newsletter rating results, sent by a Vercel cron in the separate `ct-newsletter-ratings` project (its README has the details).
 
 ## On Igor's Mac
+
+### Task runner on the Mac
+
+- **Does:** the Mac half of the email task bot. The cloud bot hands over every task that is not a Clearer Thinking account action (first word "mac", a follow-up in a Mac thread, or its own judgement) by labelling the email "Claude tasks/For Mac"; `task_mac.py` picks it up, runs Claude Code in the master folder and replies in the thread. Local work is free, anything that leaves the Mac waits for Igor's yes, a forwarded email is read-only until his yes, and it never sends email.
+- **Code:** `task_mac.py`, `task_mac_guard.py` (the permission hook that enforces the phases), installer `bash bots/install_task_mac.sh` (`--status`, `--remove`). Switch: repository variable `TASK_MAC_ENABLED`. Guide, limits and fixes: [TASK_BOT.md](TASK_BOT.md#tasks-for-your-mac-any-project-in-the-claude-folder).
+- **Why the Mac:** the task is "work in my folder", and the folder, its repositories and Claude Code's connectors exist only there. So it runs only while the Mac is awake; a task sent meanwhile waits (status "Waiting for your Mac") and starts on wake.
+- **Where failures show up:** the reply in the thread, the task's row on the Tasks tab, and `<master folder>/.claude/task-mac/task_mac.log` (local).
 
 ### Granola meeting-notes sync
 

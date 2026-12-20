@@ -79,6 +79,7 @@ ATTACH_MAX_FILES, ATTACH_MAX_BYTES = 5, 18 * 1024 * 1024
 MAX_STEPS, STEP_CHARS = 12, 400
 KEEP_TAKEN_DAYS = 30
 CAFFEINATE = "/usr/bin/caffeinate"
+HEARTBEAT = "heartbeat"
 HOME = Path.home()
 
 
@@ -698,7 +699,7 @@ def recover_dead_run(svc, labels: dict, tasklog, state: dict, state_path: Path) 
         msg = svc.users().messages().get(userId="me", id=dead["id"], format="full").execute()
         item = tb.parse_task(msg)
         tb.send_report(svc, item, actions.clean_copy(
-            "This task stopped before it could report (the Mac restarted or the run was killed). Local edits may "
+            "This task stopped before it could report (the Mac restarted, the run was killed or it hit an error). Local edits may "
             "be half done. Reply to this email to continue where it stopped.\n\n"
             f"Status: {task_log.FAILED} | Ran on your Mac | All tasks: {tb.PAGE_URL}"),
             labels.get(tb.LABEL_TAKEN, ""), kind=tb.MAC_REPORT)
@@ -745,6 +746,8 @@ def main() -> int:
         except Exception as e:  # noqa: BLE001 - offline, asleep a second ago, Gmail hiccup: try again next minute
             log(f"could not reach Gmail ({type(e).__name__}); trying again next minute")
             return 0
+        if not args.dry_run:              # proof for the installer and --status that the job runs and reaches Gmail
+            (sdir / HEARTBEAT).write_text(datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
         if args.dry_run:
             own = tb.own_addresses()
             for msg in pending:
@@ -777,8 +780,9 @@ def main() -> int:
                 statuses.append(process(svc, msg, labels, tasklog, state, state_path, ws))
             except Exception as e:  # noqa: BLE001
                 log(f"task {msg.get('id')}: crashed ({type(e).__name__}: {e})")
-                state["running"] = None
-                save_state(state_path, state)
+                # never silent: the same note a killed run gets, so Igor knows and can reply to continue
+                state["running"] = state.get("running") or {"id": msg.get("id"), "key": msg.get("id")}
+                recover_dead_run(svc, labels, tasklog, state, state_path)
                 statuses.append(task_log.FAILED)
         return 1 if task_log.FAILED in statuses else 0
 

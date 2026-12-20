@@ -28,6 +28,10 @@ def bash(command, phase=g.NORMAL):
     "git -C work/positly/seo-automation log --oneline -5",
     "git stash push -m wip",
     "git pull --rebase --autostash origin main",
+    "ls -la ~/Downloads/task_mac_test.txt; cat ~/Downloads/task_mac_test.txt",       # refused in the first live test
+    "echo 64 > ~/Downloads/task_mac_test.txt",
+    ".venv/bin/python -m pytest tests/test_task_mac.py tests/test_task_mac_guard.py -q",
+    "grep -rn task-machine docs/ && cat notes/my-task-mac-notes.md",
     "cd work/clearer-thinking/growth-advisor && .venv/bin/python -m pytest -q",
     ".venv/bin/python fetch_snapshot.py",
     "cat frontend/vercel.json",
@@ -125,6 +129,11 @@ def test_outside_actions_wait_for_a_yes_and_run_after_it(command):
     "cd /tmp && /Users/x/.local/bin/claude -p hi --dangerously-skip-permissions",
     "echo hi | claude -p",
     "sed -i '' 's/deny/allow/' task_mac_guard.py",
+    "cat work/clearer-thinking/growth-advisor/task_mac_guard.py",
+    ".venv/bin/python task_mac.py",
+    "cd .claude && cat task-mac/state.json",
+    "rm -r .claude/task-mac",
+    "bash bots/install_task_mac.sh --remove",
     "echo '{}' > .claude/settings.json",
     "rm ~/Library/LaunchAgents/com.clearerthinking.task-mac.plist",
     "security find-generic-password -s Claude -w",
@@ -176,6 +185,9 @@ def test_edits_stay_inside_the_folder_and_never_touch_the_runner_or_settings():
     for tool in ("Edit", "Write"):
         assert g.decide(tool, {"file_path": inside}, g.NORMAL, ROOTS, WS)[0]
         assert g.decide(tool, {"file_path": "~/Downloads/export.csv"}, g.NORMAL, ROOTS, WS)[0]
+        assert g.decide(tool, {"file_path": "~/Downloads/task_mac_test.txt"}, g.NORMAL, ROOTS, WS)[0]
+        assert g.decide(tool, {"file_path": os.path.join(WS, "work/clearer-thinking/growth-advisor/tests/test_task_mac.py")},
+                        g.NORMAL, ROOTS, WS)[0]
         assert not g.decide(tool, {"file_path": inside}, g.LOCKED, ROOTS, WS)[0]
         for bad in ("/etc/hosts", "~/.zshrc", "~/.claude/settings.json", ".claude/settings.json", ".mcp.json",
                     "work/clearer-thinking/growth-advisor/task_mac_guard.py",

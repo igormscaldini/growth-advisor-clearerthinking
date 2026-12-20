@@ -103,8 +103,10 @@ def is_protected_path(path: str) -> bool:
     if not parts:
         return False
     name = parts[-1]
-    if name.startswith("task_mac") or name in ("install_task_mac.sh", "on-stop.sh", "auto-push.sh",
-                                               ".mcp.json", ".claude.json"):
+    # Exact names: a deliverable that merely starts with "task_mac" is an ordinary file (the first
+    # live test, 2026-12-20, was refused its own ~/Downloads/task_mac_test.txt by a looser rule).
+    if name in ("task_mac.py", "task_mac_guard.py", "install_task_mac.sh", "on-stop.sh", "auto-push.sh",
+                ".mcp.json", ".claude.json"):
         return True
     if name in ("settings.json", "settings.local.json") and ".claude" in parts:
         return True
@@ -148,7 +150,10 @@ ALWAYS_BASH = [   # refused in every phase
     (_prog("launchctl|crontab|at"), "scheduling jobs on this Mac is never allowed"),
     (_prog("claude"), "starting another Claude session is never allowed"),
     (_prog("security") + r"\s+(?:find|dump|export|unlock|delete|add|set)", "the macOS keychain is off limits"),
-    (r"task[_-]mac|LaunchAgents|\.claude/settings|\.mcp\.json|on-stop\.sh|auto-push\.sh",
+    # the two runner files and its installer by exact name (not tests/test_task_mac.py, not a file
+    # that merely starts with task_mac), and its state folder as a whole path component
+    (r"(?<![\w-])task_mac(?:_guard)?\.py\b|install_task_mac\.sh|(?<![\w-])task-mac(?![\w-])"
+     r"|LaunchAgents|\.claude/settings|\.mcp\.json|on-stop\.sh|auto-push\.sh",
      "the runner's own files, the hooks and Claude's settings are off limits"),
     (_prog("rm") + r"\s+(?:-\w+\s+)*-\w*[rR]\w*\s+(?:-\w+\s+)*[\"']?"
      r"(?:/|~|\$HOME|\$\{HOME\}|/Users/[^/\s\"']+|\.\.?|\*)(?:/\*?)?[\"']?(?=\s|$|[;&|])",

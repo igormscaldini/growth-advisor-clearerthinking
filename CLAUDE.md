@@ -103,6 +103,21 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   `.to_dict()`) and `current_period_end` sits on the subscription ITEMS; beehiiv unsubscribe is `PUT /subscriptions/{id}` with
   `{"unsubscribe": true}` (status becomes `inactive`; the existing key can write); the Vercel CLI works as `npx vercel` in `frontend/`
   (`printf value | npx vercel env add NAME production`).
+- Task runner on the Mac (2026-12-20; guide in `bots/TASK_BOT.md`, "Tasks for your Mac"): the email task bot's second half, for tasks about ANY project in
+  the master folder. Igor's three decisions that day: a Mac runner beside the cloud bot (not a replacement); local work free, everything that leaves the Mac
+  on his yes; an email carrying other people's text runs read-only until his yes. Hand-over: the cloud bot stays first reader and labels the email
+  "Claude tasks/For Mac" (`task_bot.mac_route`: first word `mac`, or a follow-up in a thread whose latest bot reply has header value `handoff`/`mac`/`mac-plan`,
+  both by rule; or the model's `hand_to_mac` tool), all behind the repo VARIABLE `TASK_MAC_ENABLED` (set by `bots/install_task_mac.sh`, unset = the cloud bot is
+  unchanged). `task_mac.py` (launchd `com.clearerthinking.task-mac`, every minute) runs `claude -p --permission-mode dontAsk` in the master folder, one email
+  thread = one Claude Code session (`--session-id`, then `--resume`), state in `<master>/.claude/task-mac/`. `task_mac_guard.py` is a PreToolUse hook that
+  decides every tool call by phase (`locked`, `normal`, `approved`, plus `tainted` once a run read the inbox); never in any phase: sending email, browser or
+  desktop control, secret files, sudo, the runner's own files. The final message's `NEEDS YOUR YES:` / `FILES:` / `STATUS:` blocks become the plan, the
+  attachments and the status. Its sessions set `CT_TASK_MAC=1`, which makes `on-stop.sh` exit at once (no auto-push, no digest). Claude Code facts verified
+  live while building (CLI 2.1.322): a hook that CRASHES does not fail closed in dontAsk mode (the command still ran), so the guard answers deny on any error
+  and each run also gets static `permissions.deny` rules; `--tools` is IGNORED on `--resume` (Bash stayed), while denying whole tools in `--settings` does
+  remove them on a resumed session; `--strict-mcp-config` with no config drops every connector for that run; `Read(**/.env)` deny rules also stop `cat .env`
+  in Bash. The guard recognises outward commands by NAME only (`OUTWARD_BASH`, `KNOWN_CHANGERS`, change flags): add a new account-changing script to
+  `KNOWN_CHANGERS`. Test without the cloud bot: `messages.insert` a task with labels SENT + "Claude tasks" + "Claude tasks/For Mac", then `python task_mac.py`.
 - Granola meeting notes (2026-11-23): `granola_sync.py` runs on Igor's MAC (launchd, `bots/install_granola_sync.sh`; README has
   why and how), headless Claude Code with only the claude.ai Granola connector -> encrypted `advisor_memory/meetings/`. Read by
   the letter (`gather_meetings`, stale after 3 days -> PARTIAL + preflight) and the `meeting_notes` tool (reply + task bot).
