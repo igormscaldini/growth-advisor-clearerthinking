@@ -81,7 +81,7 @@ class Invalid(Exception):
 # --- context (the per-task record shared by the bot and its tool child processes) -----------
 def new_context(task_id: str, allowed_emails, own_addresses, contacts=None, reply_targets=None,
                 default_from: str = "", from_name: str = "", dry_run: bool = False,
-                mode: str = PLAN, approved=None, planned_drafts=None) -> dict:
+                mode: str = PLAN, approved=None, planned_drafts=None, mac_enabled: bool = False) -> dict:
     own = sorted({norm(a) for a in own_addresses if a})
     return {
         "task_id": task_id,
@@ -101,6 +101,8 @@ def new_context(task_id: str, allowed_emails, own_addresses, contacts=None, repl
         "actions": [],
         "refusals": [],
         "outcome": None,
+        "mac_enabled": bool(mac_enabled),   # the Mac runner is installed: hand_to_mac is on offer
+        "handoff": None,                    # {"reason": ...} once the model handed the task to the Mac
     }
 
 
@@ -812,6 +814,22 @@ def tool_create_slides(ctx, title=None, slides=None, **_):
 
 
 @tool
+def tool_hand_to_mac(ctx, reason=None, **_):
+    """Pass the whole task to Claude Code on Igor's Mac (task_mac.py). Nothing happens here: the bot
+    labels the email for the Mac after the model stops. All or nothing, so a task is never half
+    done in two places."""
+    if not ctx.get("mac_enabled"):
+        raise Refused("The Mac runner is not set up, so a task cannot be handed over. Say what you cannot do.")
+    if ctx.get("mode") != PLAN:
+        raise Refused("Igor already approved a plan for this task; finish it here.")
+    if ctx.get("plan") or ctx.get("drafts_plan") or any(a.get("changed") or a.get("draft") for a in ctx["actions"]):
+        raise Refused("You already proposed changes or wrote drafts for this task. Finish your part and tell "
+                      "Igor to send the rest as a separate email that starts with the word mac.")
+    ctx["handoff"] = {"reason": clean_copy(reason or "")[:300]}
+    return {"handed_over": True, "next": "Call finish with status done and stop. Do nothing else for this task."}
+
+
+@tool
 def tool_finish(ctx, status=None, about=None, summary=None, understood=None, **_):
     status = str(status or "").strip().lower()
     if status not in OUTCOMES:
@@ -830,6 +848,7 @@ TOOL_FNS = {
     "create_doc": tool_create_doc,
     "create_sheet": tool_create_sheet,
     "create_slides": tool_create_slides,
+    "hand_to_mac": tool_hand_to_mac,
     "finish": tool_finish,
     # The change tools. Not in TOOLS (the model is never told about them): task_bot.py calls them
     # itself with the approved arguments, and require_approved refuses anything else.
@@ -925,3 +944,23 @@ TOOLS = [
                         "blocking."}}},
     },
 ]
+
+# Offered only when the Mac runner is installed (TASK_MAC_ENABLED): see catalogue().
+MAC_TOOL = {
+    "name": "hand_to_mac",
+    "description": "Hand the WHOLE task to Claude Code on Igor's Mac, which has his entire work folder: every "
+                   "project's files and code (Clearer Thinking, Positly, Thought Saver, personal), reports, "
+                   "landing pages, his skills (invoices, images, copy, GuidedTrack) and his connectors. Use it "
+                   "when the task is not a Clearer Thinking account action or a question these tools can "
+                   "answer. Nothing else may have been proposed or drafted for the task. After it, call finish.",
+    "input_schema": {"type": "object", "properties": {
+        "reason": {"type": "string", "description": "One plain line: what the task is, e.g. \"build the "
+                   "Positly NPS report\". Igor sees it."}}},
+}
+
+
+def catalogue(mac_enabled: bool = False) -> list[dict]:
+    """The tools the model is told about: TOOLS, plus the hand-over when the Mac runner exists."""
+    if not mac_enabled:
+        return TOOLS
+    return [*TOOLS[:-1], MAC_TOOL, TOOLS[-1]]     # finish stays last

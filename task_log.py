@@ -31,6 +31,9 @@ KEY_COLUMN = "Message ID"
 RUNNING, DONE, DRAFTS_WAITING, NEEDS_YOU, FAILED = "Running", "Done", "Drafts waiting", "Needs you", "Failed"
 # Confirm-first (2026-11-20): a plan waits for Igor's yes; "no" cancels it; a correction replaces it.
 AWAITING, CANCELLED, REPLACED, EXPIRED = "Awaiting your OK", "Cancelled", "Replaced", "Expired"
+# The Mac runner (task_mac.py, 2026-12-20): a task the cloud bot hands over waits for Igor's Mac, then
+# runs there. Neither counts as a stale "Running": the Mac may be asleep for hours, a run may take long.
+WAITING_MAC, RUNNING_MAC = "Waiting for your Mac", "Running on your Mac"
 STALE_RUNNING_MINUTES = 30
 CELL_LIMIT = 4000   # keeps one runaway text from bloating the sheet (a cell allows 50,000)
 
