@@ -78,6 +78,7 @@ LATE_MINUTES = 10                # say so in the report when the Mac took longer
 ATTACH_MAX_FILES, ATTACH_MAX_BYTES = 5, 18 * 1024 * 1024
 MAX_STEPS, STEP_CHARS = 12, 400
 KEEP_TAKEN_DAYS = 30
+CAFFEINATE = "/usr/bin/caffeinate"
 HOME = Path.home()
 
 
@@ -507,6 +508,8 @@ def run_session(ws: Path, phase: str, prompt: str, session_id: str, resume: bool
     settings_path.write_text(json.dumps(settings_for(phase, guard_command())), encoding="utf-8")
     cmd = claude_command(mem.find_claude_binary(), phase, session_id, resume, str(settings_path),
                          os.getenv("TASK_MAC_MODEL") or "")
+    if os.access(CAFFEINATE, os.X_OK):       # no idle sleep in the middle of a task (a closed lid still sleeps)
+        cmd = [CAFFEINATE, "-i", *cmd]
     try:
         proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=str(ws),
                               env=child_env(phase, write_roots(ws), log_path, taint_path), timeout=RUN_TIMEOUT_S)
@@ -733,11 +736,15 @@ def main() -> int:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             return 0                      # another run is at work (a long task): nothing to do this minute
-        svc = tb.gmail_service()
-        labels = tb.label_ids(svc, create=not args.dry_run, mac=True)
         state_path = sdir / "state.json"
         state = load_state(state_path)
-        pending = find_for_mac(svc, labels.get(tb.LABEL_MAC, ""))
+        try:
+            svc = tb.gmail_service()
+            labels = tb.label_ids(svc, create=not args.dry_run, mac=True)
+            pending = find_for_mac(svc, labels.get(tb.LABEL_MAC, ""))
+        except Exception as e:  # noqa: BLE001 - offline, asleep a second ago, Gmail hiccup: try again next minute
+            log(f"could not reach Gmail ({type(e).__name__}); trying again next minute")
+            return 0
         if args.dry_run:
             own = tb.own_addresses()
             for msg in pending:

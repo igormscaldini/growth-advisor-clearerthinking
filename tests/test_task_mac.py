@@ -7,6 +7,7 @@ file lives in pytest's tmp_path.
 import base64
 import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -279,6 +280,42 @@ def test_claude_command():
     locked = tm.claude_command("/bin/claude", guard.LOCKED, "sid", True, "/s.json", model="some-model")
     assert locked[locked.index("--resume") + 1] == "sid" and "--session-id" not in locked
     assert "--strict-mcp-config" in locked and locked[-2:] == ["--model", "some-model"]
+
+
+def test_run_session_starts_claude_in_the_master_folder_with_the_guard(monkeypatch, tmp_path):
+    import advisor_memory as mem
+
+    seen = {}
+
+    class Proc:
+        stdout, stderr, returncode = json.dumps({"result": "You asked: x.\nDone.", "session_id": "sid"}), "", 0
+
+    def fake_run(cmd, **kwargs):
+        seen.update(cmd=cmd, **kwargs)
+        log = Path(kwargs["env"][guard.ENV_LOG])
+        log.write_text(json.dumps({"allowed": False, "outward": True, "what": "Bash: git push", "why": "x"}) + "\n")
+        Path(kwargs["env"][guard.ENV_TAINT]).write_text("mcp__claude_ai_Gmail__get_thread")
+        return Proc()
+
+    monkeypatch.setattr(mem, "find_claude_binary", lambda: "/bin/claude")
+    monkeypatch.setattr(tm.subprocess, "run", fake_run)
+    monkeypatch.setattr(tm, "CAFFEINATE", "/nonexistent/caffeinate")
+    ws, run_dir = tmp_path / "ws", tmp_path / "run"
+    ws.mkdir()
+    out = tm.run_session(ws, guard.NORMAL, "the prompt", "sid", False, run_dir)
+    assert out["text"] == "You asked: x.\nDone." and out["tainted"] and [r["what"] for r in out["refused"]] == ["Bash: git push"]
+    assert seen["cwd"] == str(ws) and seen["input"] == "the prompt" and seen["timeout"] == tm.RUN_TIMEOUT_S
+    assert seen["cmd"][0] == "/bin/claude" and seen["env"]["CT_TASK_MAC"] == "1"
+    settings = json.loads((run_dir / "settings.json").read_text())
+    assert "task_mac_guard.py" in settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+    assert os.path.realpath(ws) in seen["env"][guard.ENV_ROOTS].split(os.pathsep)
+
+    def too_slow(cmd, **kwargs):
+        raise tm.subprocess.TimeoutExpired(cmd, 1)
+
+    monkeypatch.setattr(tm.subprocess, "run", too_slow)
+    slow = tm.run_session(ws, guard.NORMAL, "p", "sid", False, run_dir)
+    assert "ran longer than" in slow["error"] and slow["text"] == ""
 
 
 def test_child_env_inherits_no_secret(monkeypatch, tmp_path):
