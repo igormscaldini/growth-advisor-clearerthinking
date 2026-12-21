@@ -381,3 +381,26 @@ def test_main_reports_failure_by_email_and_exit_code(monkeypatch):
     assert fb.main(["--encrypt"]) == 1 and sent == ["OSError: offline"]
     monkeypatch.setattr(fb, "run", lambda encrypt, with_claude_home, force: "backed up")
     assert fb.main(["--encrypt"]) == 0 and len(sent) == 1
+
+
+def test_failure_email_goes_to_igors_inbox(monkeypatch):
+    """The alert uses the real send_email signature (bind fails on a wrong argument name)."""
+    import inspect
+
+    import email_transport
+
+    real = inspect.signature(email_transport.send_email)
+    sent = []
+    monkeypatch.setattr(email_transport, "send_email", lambda *a, **k: sent.append(real.bind(*a, **k).arguments))
+    fb.notify_failure("OSError: offline")
+    assert len(sent) == 1
+    call = sent[0]
+    assert call["subject"] == "Claude folder backup FAILED" and call["to_addr"] == email_transport.EMAIL_FROM
+    assert call["to_inbox"] is True and "OSError: offline" in call["body"] and "folder_backup.log" in call["body"]
+
+
+def test_failure_email_that_cannot_be_sent_does_not_raise(monkeypatch):
+    import email_transport
+
+    monkeypatch.setattr(email_transport, "send_email", lambda *a, **k: (_ for _ in ()).throw(OSError("no network")))
+    fb.notify_failure("anything")       # logs one line and returns

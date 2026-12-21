@@ -6,8 +6,9 @@ One run:
    --with-claude-home it adds Claude Code's own files that live outside the folder
    (CLAUDE_HOME_PARTS and this folder's memory notes).
 2. With --encrypt the archive is encrypted (AES-256, the system's openssl) with a passphrase kept
-   in the macOS Keychain. The folder holds API keys and other people's data, so that is how the
-   job is installed unless Igor asks for a plain archive.
+   in the macOS Keychain. Igor chose a plain archive on 2026-12-21, knowing that the folder holds
+   API keys and other people's data, so the installed job runs without it (and with
+   --with-claude-home); the file in Drive is private to his account, shared with nobody.
 3. Uploads it to the Drive folder DRIVE_FOLDER and compares size and MD5 with what Drive stored.
 4. Moves old archives to Drive's trash by the retention rule (to_trash).
 
@@ -20,7 +21,7 @@ task_google must never offer the bot as a tool; here no model is involved, and b
 this module's own folder and to names that match NAME_RE.
 
     .venv/bin/python folder_backup.py --dry-run        # what would go in and how big; writes and uploads nothing
-    .venv/bin/python folder_backup.py --encrypt        # back up now (does nothing if today's is in Drive; --force)
+    .venv/bin/python folder_backup.py --with-claude-home --force   # back up now, as the job does (no --force: only if today has none)
     .venv/bin/python folder_backup.py --status         # what is in Drive, is there a passphrase
     .venv/bin/python folder_backup.py --restore-help   # how to get the files back
 
