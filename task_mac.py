@@ -90,6 +90,7 @@ MAX_STEPS, STEP_CHARS = 12, 400
 KEEP_TAKEN_DAYS = 30
 CAFFEINATE = "/usr/bin/caffeinate"
 HEARTBEAT = "heartbeat"
+SWITCH_NOTE = "switch-on-when-ready"   # left by the installer: this run is to switch the hand-over on (holds the repository's name)
 HOME = Path.home()
 
 
@@ -114,6 +115,45 @@ def ask_for_folders(folders: tuple[Path, ...] | None = None) -> list[str]:
             log(f"no access to the {folder.name} folder: allow it under System Settings > Privacy & Security > "
                 "Files and Folders > ClaudeEmailTasks, or tasks cannot put files there")
     return refused
+
+
+def switched_on_notice() -> None:
+    import email_transport
+
+    email_transport.send_email(
+        "Email tasks for your Mac are on",
+        "The task runner on your Mac completed its first run, so from now on the cloud bot hands it every task that is "
+        "not a Clearer Thinking account action.\n\nTry it: email your +claude address an instruction that starts with the "
+        "word mac.\n\nTo check or switch it off: bash bots/install_task_mac.sh --status (or --remove), from the Growth "
+        "Advisor folder. Guide: bots/TASK_BOT.md, \"Tasks for your Mac\".",
+        tb.OWN_ADDRESS, from_label="Claude tasks", header_tag="task-mac", to_inbox=True)
+
+
+def switch_on_if_asked(sdir: Path, notify=switched_on_notice) -> bool:
+    """The installer stopped waiting while the first run was still paused on a macOS permission question, and
+    left a note with the repository's name. This run got past the questions and reached Gmail, so the hand-over
+    (repository variable TASK_MAC_ENABLED) goes on now and Igor is told by email. True once it is on."""
+    note = sdir / SWITCH_NOTE
+    if not note.exists():
+        return False
+    repo = note.read_text().strip()
+    ok = False
+    if re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
+        try:
+            ok = subprocess.run([shutil.which("gh") or "gh", "variable", "set", "TASK_MAC_ENABLED", "--body", "1", "--repo", repo],
+                                capture_output=True, text=True, timeout=60).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            ok = False
+    if not ok:
+        log("could not switch the hand-over on (gh variable set failed); trying again next minute")
+        return False
+    note.unlink()
+    log("first run completed: hand-over switched on")
+    try:
+        notify()
+    except Exception as e:  # noqa: BLE001 - the switch is on either way
+        log(f"warning: the switched-on email was not sent ({type(e).__name__})")
+    return True
 
 
 # --- where things are --------------------------------------------------------------------------
@@ -779,6 +819,7 @@ def main() -> int:
             if not (sdir / HEARTBEAT).exists():
                 ask_for_folders()
             (sdir / HEARTBEAT).write_text(datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+            switch_on_if_asked(sdir)
         if args.dry_run:
             own = tb.own_addresses()
             for msg in pending:

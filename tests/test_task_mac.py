@@ -651,3 +651,33 @@ def test_launcher_passes_the_environment_and_a_stop_signal_on(launcher, tmp_path
         time.sleep(0.05)
     proc.send_signal(signal.SIGTERM)          # launchd stops the job this way: the child must hear it too
     assert proc.wait(timeout=10) == 9
+
+
+def test_switch_on_if_asked_only_with_the_installers_note(tmp_path, monkeypatch):
+    calls, notices = [], []
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd)
+        return type("Done", (), {"returncode": 0})()
+
+    monkeypatch.setattr(tm.subprocess, "run", fake_run)
+    assert tm.switch_on_if_asked(tmp_path, notify=lambda: notices.append(1)) is False and calls == []   # no note: nothing
+    note = tmp_path / tm.SWITCH_NOTE
+    note.write_text("igor/some-repo\n")
+    assert tm.switch_on_if_asked(tmp_path, notify=lambda: notices.append(1)) is True
+    assert calls[0][1:] == ["variable", "set", "TASK_MAC_ENABLED", "--body", "1", "--repo", "igor/some-repo"]
+    assert notices == [1] and not note.exists()
+    assert tm.switch_on_if_asked(tmp_path, notify=lambda: notices.append(1)) is False and len(calls) == 1  # once only
+
+
+def test_switch_on_if_asked_keeps_the_note_until_it_worked(tmp_path, monkeypatch):
+    note = tmp_path / tm.SWITCH_NOTE
+    monkeypatch.setattr(tm.subprocess, "run", lambda cmd, **kw: type("Done", (), {"returncode": 1})())
+    note.write_text("igor/some-repo")
+    assert tm.switch_on_if_asked(tmp_path, notify=lambda: 1 / 0) is False and note.exists()        # gh failed: try again
+    ran = []
+    monkeypatch.setattr(tm.subprocess, "run", lambda cmd, **kw: ran.append(cmd) or type("Done", (), {"returncode": 0})())
+    note.write_text("not a repository; rm -rf")
+    assert tm.switch_on_if_asked(tmp_path, notify=lambda: 1 / 0) is False and ran == []            # odd content is never run
+    note.write_text("igor/some-repo")
+    assert tm.switch_on_if_asked(tmp_path, notify=lambda: 1 / 0) is True and not note.exists()     # a failed email changes nothing

@@ -124,7 +124,9 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   non-Apple parent everything inherits (check with `responsibility_get_pid_responsible_for_pid` through ctypes). TCC knows Claude Code by its versioned path
   (`~/.local/share/claude/versions/<v>`), so it would prompt for Documents again after each update, and a prompted process just blocks (in `getcwd`, 0 CPU) until
   someone clicks. With the launcher, the folder permissions (Documents, Downloads; no Full Disk Access) belong to one fixed path; a rebuilt launcher is a new
-  program to TCC. TCC prompts queue: an unanswered dialog holds up the next one.
+  program to TCC. TCC prompts queue: an unanswered dialog holds up the next one. An install whose first run is still paused on a question after 3 minutes
+  stays installed with the hand-over off and a note (`switch-on-when-ready`) in the state folder: the first run that gets through switches the variable on
+  itself (`task_mac.switch_on_if_asked`, through `gh`) and emails Igor. State on 2026-12-20: installed and paused that way, his two clicks outstanding.
 - Granola meeting notes (2026-11-23): `granola_sync.py` runs on Igor's MAC (launchd, `bots/install_granola_sync.sh`; README has
   why and how), headless Claude Code with only the claude.ai Granola connector -> encrypted `advisor_memory/meetings/`. Read by
   the letter (`gather_meetings`, stale after 3 days -> PARTIAL + preflight) and the `meeting_notes` tool (reply + task bot).
