@@ -173,8 +173,9 @@ FIX_INSTRUCTIONS = {
               "(clears this warning by itself): on the Mac, open Terminal in the project folder and run "
               "`.venv/bin/python notion_sync.py`, or open Claude Code there and say \"sync my Notion "
               "pages\". Step 2 (only if this warning comes back next week): run `tail "
-              ".claude/notion_sync.log`. A sign-in error means running `claude mcp login notion` in "
-              "Terminal. `Operation not permitted` means macOS is blocking Python: follow \"Give Python "
+              ".claude/notion_sync.log`. A sign-in error there names the login to renew and the "
+              "workspace to choose (there is one login per workspace): run the `claude mcp login ...` "
+              "command that line gives, in Terminal. `Operation not permitted` means macOS is blocking Python: follow \"Give Python "
               "Full Disk Access\" in bots/README.md. No recent line at all means the job is not loaded: "
               "run `bash bots/install_notion_sync.sh`.",
     "narrative": mem.claude_fix_hint(),

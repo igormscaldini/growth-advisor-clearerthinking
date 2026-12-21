@@ -146,7 +146,11 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   `advisor_memory/notion/snapshot.md.enc`, read by the letter only (`MAC_COPIES` in `weekly_advisor.py`: same 3-day staleness rule
   as the meetings; no reply-bot tool yet). It copies every top-level page of his Private section whole (his planner: Brain Dump,
   a page per weekday, For Next Week; personal errands included, the letter is told to skip them) plus the titles of the team
-  Docs pages edited in 7 days (`TEAM_DATABASES`). The headless session is a COURIER: it gets the Notion server alone and four read
+  Docs pages edited in 7 days. TWO WORKSPACES since that evening (`WORKSPACES`): the planner lives in "Personal", the Docs in
+  "Clearer Thinking Notion". One Notion login covers one workspace, so there is one user-level Claude Code entry per workspace
+  on the same URL (`notion-personal`, `notion`; `--add-logins` creates a missing one, signing in is Igor's, by hand); each run
+  checks with `notion-get-self` that the login is in the expected workspace, and the snapshot is all or nothing. One headless
+  session per workspace, each a COURIER: it gets that Notion entry alone and five read
   tools, makes a fixed list of calls, and the script reads the pages from the tool results in the stream-json
   (`advisor_memory.stream_tool_calls`), refusing a run that skipped a listed page. CLI facts verified that day (2.1.322 and
   2.1.353): `--strict-mcp-config --mcp-config '{"mcpServers":{"notion":{...}}}'` reuses the login of the user-level server of
