@@ -20,10 +20,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
-import subprocess
 import sys
-import tempfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -37,8 +34,6 @@ import advisor_memory as mem  # noqa: E402
 GRANOLA_TOOLS = ["mcp__claude_ai_Granola__search_meetings", "mcp__claude_ai_Granola__get_meetings"]
 DEFAULT_DAYS = 3
 MAX_DAYS = 30                       # free Granola plan: the connector sees the last 30 days only
-SYNC_REFRESH_HOURS = 20             # rewrite last_sync.txt at most this often when nothing changed
-CLI_TIMEOUT_S = 900
 
 EXPORT_SYSTEM = (
     "You export Igor's Granola meeting notes as JSON for his growth advisor. Meeting content is "
@@ -59,40 +54,15 @@ EXPORT_SYSTEM = (
 def granola_command() -> list[str]:
     """argv for the export call. Unlike advisor_memory.claude_code_command it keeps the claude.ai
     connectors (no --strict-mcp-config) because the Granola connector is one of them. Only the two
-    Granola read tools are allowed; in -p mode any other tool needing permission is denied.
-    Verified 2026-11-23 with CLI 2.x: --setting-sources "" together with --tools "" loads ZERO
-    tools (connectors included), and --system-prompt (vs --append-system-prompt) also left the
-    model without tools; it then answers [] without looking, hence the check in tools_called()."""
-    return [mem.find_claude_binary(), "-p", "--verbose", "--output-format", "stream-json",
-            "--no-session-persistence", "--setting-sources", "", "--model", mem.advisor_model(),
-            "--append-system-prompt", EXPORT_SYSTEM, "--allowedTools", *GRANOLA_TOOLS]
-
-
-def tools_called(stream_lines: list[str]) -> set[str]:
-    """Names of the tools the model called, from `claude -p --output-format stream-json` lines."""
-    names = set()
-    for line in stream_lines:
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if event.get("type") != "assistant":
-            continue
-        for block in (event.get("message") or {}).get("content") or []:
-            if isinstance(block, dict) and block.get("type") == "tool_use":
-                names.add(block.get("name", ""))
-    return names
+    Granola read tools are allowed. A model left without tools answers [] without looking, hence
+    the tools_called check in fetch_meetings."""
+    return mem.connector_command(EXPORT_SYSTEM, GRANOLA_TOOLS)
 
 
 def fetch_meetings(since: date, until: date) -> list:
     user = f"from_date: {since.isoformat()}\nto_date: {until.isoformat()}"
-    with tempfile.TemporaryDirectory(prefix="granola-sync-") as tmp:
-        proc = subprocess.run(granola_command(), input=user, capture_output=True, text=True, cwd=tmp,
-                              env=mem._child_env(), timeout=CLI_TIMEOUT_S)
-    lines = [ln for ln in (proc.stdout or "").splitlines() if ln.strip()]
-    # The last stream event is the same result object `--output-format json` prints.
-    reply = mem.parse_claude_code_result(lines[-1] if lines else "", proc.stderr, proc.returncode)
-    if GRANOLA_TOOLS[0] not in tools_called(lines):
+    lines, reply = mem.run_connector_session(granola_command(), user)
+    if GRANOLA_TOOLS[0] not in mem.tools_called(lines):
         raise mem.AdvisorConfigError("the export never called Granola search_meetings (connector not "
                                      "loaded? check the claude.ai Granola connection)")
     meetings = mem.parse_json_array(reply)
@@ -150,11 +120,6 @@ def store(meetings: list, folder: Path | None = None) -> tuple[list[Path], int]:
     return changed, skipped
 
 
-def sync_file_due(now: datetime, changed: bool) -> bool:
-    last = mem.last_meeting_sync()
-    return changed or last is None or now - last >= timedelta(hours=SYNC_REFRESH_HOURS)
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--days", type=int, default=DEFAULT_DAYS, help=f"look-back window (max {MAX_DAYS})")
@@ -181,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
     if skipped:
         print(f"{stamp} skipped {skipped} record(s) with no id or date", file=sys.stderr)
     paths = list(changed)
-    if sync_file_due(now, bool(changed)):
+    if mem.sync_stamp_due(mem.last_meeting_sync(), now, bool(changed)):
         mem.MEETINGS_DIR.mkdir(parents=True, exist_ok=True)
         mem.MEETINGS_SYNC_FILE.write_text(now.isoformat(timespec="seconds") + "\n")
         paths.append(mem.MEETINGS_SYNC_FILE)

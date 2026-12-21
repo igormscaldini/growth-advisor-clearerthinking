@@ -21,6 +21,7 @@ def _inputs(**over):
         "conversations_text": "Session digest: fixed the beehiiv retry.",
         "inbox_text": "Josh asked about the dashboard repo.",
         "meetings_text": "### Meeting: Travis <> Igor monthly. Agreed to pause PMax.",
+        "notion_text": "### For Next Week\n- Prepare Wrap Up Email",
         "memory_ok": True,
         "errors": {},
     }
@@ -31,10 +32,11 @@ def _inputs(**over):
 def test_letter_prompt_includes_every_input_section():
     i = _inputs()
     text = wa.letter_prompt(i["history"], i["goals"], i["flags"], i["goals_text"], i["memory_text"],
-                            i["knowledge_text"], i["conversations_text"], i["inbox_text"], i["meetings_text"])
+                            i["knowledge_text"], i["conversations_text"], i["inbox_text"], i["meetings_text"],
+                            i["notion_text"])
     for needle in ("GOALS.md:", "Hit $120k.", "GA4 users looks broken", "Igor hates em dashes.",
                    "US self-insight seekers", "fixed the beehiiv retry", "Josh asked about",
-                   "Agreed to pause PMax.",
+                   "Agreed to pause PMax.", "Prepare Wrap Up Email",
                    '"revenue_total": 1234.5', '"mrr_usd"'):
         assert needle in text
 
@@ -45,6 +47,7 @@ def test_build_brief_carries_prompts_and_send_inputs():
     assert brief["week"] == {"start": "2026-08-28", "end": "2026-09-03"}
     assert brief["letter_system"] == wa.LETTER_SYSTEM
     assert "fixed the beehiiv retry" in brief["letter_user"]
+    assert "Prepare Wrap Up Email" in brief["letter_user"]
     assert brief["consolidate_system"] == wa.CONSOLIDATE_SYSTEM
     assert "Igor hates em dashes." in brief["consolidate_user"]
     assert brief["errors"] == {"beehiiv": "429"}

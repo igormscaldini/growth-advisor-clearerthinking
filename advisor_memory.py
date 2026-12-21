@@ -13,8 +13,12 @@ Layout:
   advisor_memory/durable.md.enc
       standing facts, preferences and corrections. Appended by advisor_reply.py's
       remember_this tool and by weekly_advisor.py's end-of-week consolidation.
+  advisor_memory/meetings/<YYYY-MM-DD>_<meeting8>.md.enc
+      one file per Granola meeting, written on Igor's Mac by granola_sync.py.
+  advisor_memory/notion/snapshot.md.enc
+      the current copy of Igor's Notion pages, written on his Mac by notion_sync.py.
 
-Shared by weekly_advisor.py, advisor_reply.py and advisor_conversations.py.
+Shared by weekly_advisor.py, advisor_reply.py, advisor_conversations.py and the two sync scripts.
 """
 from __future__ import annotations
 
@@ -164,11 +168,25 @@ def list_meeting_notes(since: date | None = None, until: date | None = None) -> 
     return _list_dated(MEETINGS_DIR, since, until)
 
 
-def last_meeting_sync() -> datetime | None:
+def _sync_time(path: Path) -> datetime | None:
+    """When a Mac-side sync last ran, from its plaintext stamp file; None if never or unreadable."""
     try:
-        return datetime.fromisoformat(MEETINGS_SYNC_FILE.read_text().strip())
+        return datetime.fromisoformat(path.read_text().strip())
     except (OSError, ValueError):
         return None
+
+
+def last_meeting_sync() -> datetime | None:
+    return _sync_time(MEETINGS_SYNC_FILE)
+
+
+SYNC_REFRESH_HOURS = 20   # a Mac-side sync rewrites its stamp at most this often when nothing changed
+
+
+def sync_stamp_due(last: datetime | None, now: datetime, changed: bool) -> bool:
+    """Whether a Mac-side sync should rewrite its stamp file: something changed, it never ran, or
+    the stamp is old enough that the letter's staleness check would soon complain."""
+    return changed or last is None or now - last >= timedelta(hours=SYNC_REFRESH_HOURS)
 
 
 def load_meeting_notes(days: int = 7, ref: date | None = None, max_chars: int = 60_000,
@@ -192,6 +210,32 @@ def load_meeting_notes(days: int = 7, ref: date | None = None, max_chars: int = 
     if dropped:
         blocks.insert(0, f"({dropped} older meeting note(s) omitted to fit the size limit.)\n")
     return "\n".join(blocks)
+
+
+# --- Notion (Igor's own pages and the team's recently edited docs) ---------------------
+# Written on Igor's Mac by notion_sync.py (his Notion login only exists in Claude Code there), read
+# by the Friday letter. Unlike meetings these pages are a current state, not dated events, so the
+# store is ONE snapshot file that is rewritten whenever the pages change.
+NOTION_DIR = MEMORY_DIR / "notion"
+NOTION_SNAPSHOT_FILE = NOTION_DIR / "snapshot.md.enc"
+NOTION_SYNC_FILE = NOTION_DIR / "last_sync.txt"       # plaintext ISO timestamp, nothing private
+
+
+def last_notion_sync() -> datetime | None:
+    return _sync_time(NOTION_SYNC_FILE)
+
+
+def load_notion_snapshot(max_chars: int = 40_000) -> str:
+    """The latest copy of Igor's Notion pages, decrypted, under a line saying when it was taken.
+    Cut at max_chars with a note (the team docs come last, so they go first). "" when never synced."""
+    if not NOTION_SNAPSHOT_FILE.exists():
+        return ""
+    text = read_encrypted(NOTION_SNAPSHOT_FILE).strip()
+    if len(text) > max_chars:
+        text = text[:max_chars] + "\n(... the rest of the Notion copy was cut to fit the size limit)"
+    last = last_notion_sync()
+    taken = f"(Copied from Notion on {last:%A %Y-%m-%d at %H:%M}.)\n\n" if last else ""
+    return taken + text + "\n"
 
 
 # --- durable memory -------------------------------------------------------------
@@ -372,6 +416,71 @@ def run_claude_code(system: str, user: str, *, cwd: Path | str | None = None,
         proc = subprocess.run(cmd, input=user, capture_output=True, text=True,
                               cwd=str(cwd) if cwd else tmp, env=_child_env(), timeout=CLI_TIMEOUT_S)
     return parse_claude_code_result(proc.stdout, proc.stderr, proc.returncode)
+
+
+# Sessions that read one of Igor's connected services (Granola, Notion). They only work on his
+# Mac, where the logins live, and are shared by granola_sync.py and notion_sync.py.
+def connector_command(system: str, allowed_tools: list[str], extra_args: list[str] | None = None) -> list[str]:
+    """argv for a headless call that may use only `allowed_tools` (in -p mode every other tool that
+    needs permission is denied). Differs from claude_code_command on purpose, verified 2026-11-23
+    with CLI 2.x: --setting-sources "" together with --tools "" loads ZERO tools when the service
+    is a claude.ai connector, and --system-prompt (vs --append-system-prompt) also left the model
+    without tools. `extra_args` goes before --allowedTools, which takes every argument after it."""
+    return [find_claude_binary(), "-p", "--verbose", "--output-format", "stream-json",
+            "--no-session-persistence", "--setting-sources", "", "--model", advisor_model(),
+            "--append-system-prompt", system, *(extra_args or []), "--allowedTools", *allowed_tools]
+
+
+def run_connector_session(cmd: list[str], user: str, timeout: int = CLI_TIMEOUT_S) -> tuple[list[str], str]:
+    """Run a connector_command (user prompt on stdin) in a throwaway directory. Returns the
+    stream-json lines and the final reply text; raises with the CLI's message on failure."""
+    with tempfile.TemporaryDirectory(prefix="advisor-connector-") as tmp:
+        proc = subprocess.run(cmd, input=user, capture_output=True, text=True, cwd=tmp,
+                              env=_child_env(), timeout=timeout)
+    lines = [ln for ln in (proc.stdout or "").splitlines() if ln.strip()]
+    # The last stream event is the same result object `--output-format json` prints.
+    return lines, parse_claude_code_result(lines[-1] if lines else "", proc.stderr, proc.returncode)
+
+
+def _block_text(content) -> str:
+    """A tool result's content as text: the CLI gives a string or a list of text blocks."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+    return ""
+
+
+def stream_tool_calls(stream_lines: list[str]) -> list[dict]:
+    """Every tool call of a `claude -p --output-format stream-json` run, in call order, as
+    {"name", "input", "result", "is_error"}. `result` is the tool's own text output, exactly as
+    the tool returned it (None when no result arrived)."""
+    calls: dict[str, dict] = {}
+    for line in stream_lines:
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict) or event.get("type") not in ("assistant", "user"):
+            continue
+        content = (event.get("message") or {}).get("content")
+        for block in content if isinstance(content, list) else []:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "tool_use":
+                calls[block.get("id") or f"call-{len(calls)}"] = {
+                    "name": block.get("name", ""), "input": block.get("input") or {},
+                    "result": None, "is_error": False}
+            elif block.get("type") == "tool_result" and block.get("tool_use_id") in calls:
+                call = calls[block["tool_use_id"]]
+                call["result"] = _block_text(block.get("content"))
+                call["is_error"] = bool(block.get("is_error"))
+    return list(calls.values())
+
+
+def tools_called(stream_lines: list[str]) -> set[str]:
+    """Names of the tools the model called in a stream-json run."""
+    return {c["name"] for c in stream_tool_calls(stream_lines)}
 
 
 def _api_text(system: str, user: str, max_tokens: int) -> str:

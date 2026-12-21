@@ -63,8 +63,8 @@ def test_tools_called_reads_stream_json():
         "not json",
         json.dumps({"type": "result", "result": "[]"}),
     ]
-    assert gs.tools_called(lines) == {"mcp__claude_ai_Granola__search_meetings"}
-    assert gs.tools_called([]) == set()
+    assert am.tools_called(lines) == {"mcp__claude_ai_Granola__search_meetings"}
+    assert am.tools_called([]) == set()
 
 
 # --- fetch: the guard against a model that answers without calling Granola -------------------
@@ -80,7 +80,7 @@ def _result_line(text):
 
 def test_fetch_rejects_reply_without_tool_call(monkeypatch):
     monkeypatch.setattr(gs.mem, "find_claude_binary", lambda: "claude")
-    monkeypatch.setattr(gs.subprocess, "run", _fake_run(_result_line("[]")))
+    monkeypatch.setattr(am.subprocess, "run", _fake_run(_result_line("[]")))
     with pytest.raises(am.AdvisorConfigError):
         gs.fetch_meetings(date(2026, 11, 21), date(2026, 11, 23))
 
@@ -90,9 +90,9 @@ def test_fetch_parses_meetings_after_tool_call(monkeypatch):
         {"type": "tool_use", "name": gs.GRANOLA_TOOLS[0], "input": {}}]}})
     payload = json.dumps([meeting()])
     monkeypatch.setattr(gs.mem, "find_claude_binary", lambda: "claude")
-    monkeypatch.setattr(gs.subprocess, "run", _fake_run(f"{call}\n{_result_line('Here: ' + payload)}\n"))
+    monkeypatch.setattr(am.subprocess, "run", _fake_run(f"{call}\n{_result_line('Here: ' + payload)}\n"))
     assert gs.fetch_meetings(date(2026, 11, 21), date(2026, 11, 23)) == [meeting()]
-    monkeypatch.setattr(gs.subprocess, "run", _fake_run(f"{call}\n{_result_line('sorry, no')}\n"))
+    monkeypatch.setattr(am.subprocess, "run", _fake_run(f"{call}\n{_result_line('sorry, no')}\n"))
     with pytest.raises(RuntimeError):
         gs.fetch_meetings(date(2026, 11, 21), date(2026, 11, 23))
 
@@ -120,13 +120,16 @@ def test_store_rewrites_edited_note_and_moves_rescheduled_one(store):
 
 def test_sync_file_due(store):
     now = datetime(2026, 11, 23, 12, tzinfo=timezone.utc)
-    assert gs.sync_file_due(now, changed=False)          # never synced
+    def due(changed):
+        return am.sync_stamp_due(am.last_meeting_sync(), now, changed)
+
+    assert due(False)                                    # never synced
     store.mkdir(parents=True)
     am.MEETINGS_SYNC_FILE.write_text((now - timedelta(hours=2)).isoformat())
-    assert not gs.sync_file_due(now, changed=False)
-    assert gs.sync_file_due(now, changed=True)
+    assert not due(False)
+    assert due(True)
     am.MEETINGS_SYNC_FILE.write_text((now - timedelta(hours=21)).isoformat())
-    assert gs.sync_file_due(now, changed=False)
+    assert due(False)
 
 
 # --- loader ----------------------------------------------------------------------------------
