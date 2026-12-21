@@ -84,6 +84,7 @@ EXPORT_SYSTEM = (
 HEX32_RE = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 CONTENT_RE = re.compile(r"<content>(.*)</content>", re.DOTALL)
+BLANK_PAGE_TAG = "<blank-page>"                      # what notion-fetch returns for an empty page
 
 
 def tool_names(server: str) -> list[str]:
@@ -189,8 +190,11 @@ def private_listing(calls: list[dict]) -> list[dict] | None:
 
 def page_content(text: str) -> str:
     """The page body out of notion-fetch's text, which wraps it in a <page> envelope with
-    <content> tags. Should that envelope ever change, the whole text is kept instead."""
+    <content> tags. A page with nothing on it has a <blank-page> note in their place: that is an
+    empty body. Should the envelope ever change, the whole text is kept instead."""
     m = CONTENT_RE.search(text)
+    if not m and BLANK_PAGE_TAG in text:
+        return ""
     return (m.group(1) if m else text).strip()
 
 

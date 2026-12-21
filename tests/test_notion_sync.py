@@ -137,6 +137,14 @@ def test_page_content_takes_the_body_and_survives_a_changed_envelope():
     # a page that itself mentions the closing tag is kept up to the LAST one
     assert ns.page_content("<content>\nsee </content> here\n</content>") == "see </content> here"
     assert ns.page_content("  plain text, no envelope ") == "plain text, no envelope"
+    # an empty page, exactly as notion-fetch returned Igor's blank weekday pages on 2026-12-21
+    blank = ('Here is the result of "fetch" for the Page with URL https://app.notion.com/p/x as of 2026-12-20:\n'
+             '<page url="https://app.notion.com/p/x">\n<ancestor-path></ancestor-path>\n<properties>\n'
+             '{"title":"Tuesday"}\n</properties>\n<iconMetadata>null</iconMetadata>\n'
+             "<blank-page>This page is blank and has no content.</blank-page>\n</page>")
+    assert ns.page_content(blank) == ""
+    page = {"id": BRAIN, "title": "Tuesday", "last_edited": "", "content": ns.page_content(blank)}
+    assert ns.render({OWN: {"pages": [page], "databases": {}}}, 7).endswith("### Tuesday (last edited unknown)\n(empty page)\n")
 
 
 def test_show_time_is_utc_and_tolerant():
