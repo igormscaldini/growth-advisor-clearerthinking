@@ -576,3 +576,78 @@ def test_find_for_mac_takes_only_mail_igors_account_sent_to_the_task_address():
     ])
     assert [m["id"] for m in tm.find_for_mac(svc, "LM")] == ["old", "new"] and svc.asked == [["LM"]]
     assert tm.find_for_mac(svc, "") == []
+
+
+def test_the_script_itself_starts_without_a_word_on_stderr():
+    """launchd appends stderr to the job's log every minute: import-time library chatter must stay out."""
+    import subprocess
+    import sys
+
+    run = subprocess.run([sys.executable, str(Path(tm.__file__)), "--help"], capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0 and "--dry-run" in run.stdout
+    assert run.stderr == ""
+
+
+def test_ask_for_folders_reports_only_the_folders_macos_refuses(tmp_path, monkeypatch, capsys):
+    open_folder, missing, closed = tmp_path / "Downloads", tmp_path / "Nowhere", tmp_path / "Desktop"
+    open_folder.mkdir()
+    (open_folder / "a.txt").write_text("x")
+    closed.mkdir()
+    real = os.scandir
+
+    def scandir(path):
+        if Path(path) == closed:
+            raise PermissionError(1, "Operation not permitted")
+        return real(path)
+
+    monkeypatch.setattr(tm.os, "scandir", scandir)
+    assert tm.ask_for_folders((open_folder, missing, closed)) == ["Desktop"]
+    err = capsys.readouterr().err
+    assert "Desktop" in err and "Downloads" not in err and "Nowhere" not in err
+
+
+LAUNCHER_SRC = Path(tm.__file__).parent / "bots" / "task_mac_launcher.c"
+
+
+@pytest.fixture(scope="module")
+def launcher(tmp_path_factory):
+    import shutil
+    import subprocess
+
+    if not shutil.which("cc"):
+        pytest.skip("no C compiler")
+    out = tmp_path_factory.mktemp("launcher") / "ClaudeEmailTasks"
+    subprocess.run(["cc", "-O2", "-o", str(out), str(LAUNCHER_SRC)], check=True)
+    return str(out)
+
+
+@pytest.mark.parametrize("command, code, stdout", [
+    (["/bin/sh", "-c", "exit 7"], 7, ""),                                  # the child's exit code comes back
+    (["/bin/sh", "-c", "echo \"$1-$2\"", "sh", "a b", "c"], 0, "a b-c\n"),  # arguments arrive unchanged
+    (["/bin/sh", "-c", "kill -TERM $$"], 128 + 15, ""),                     # a killed child is 128 + the signal
+    (["/no/such/program"], 71, ""),
+    ([], 64, ""),
+])
+def test_launcher_runs_the_command_and_returns_its_exit_code(launcher, command, code, stdout):
+    import subprocess
+
+    run = subprocess.run([launcher, *command], capture_output=True, text=True, timeout=30)
+    assert (run.returncode, run.stdout) == (code, stdout)
+
+
+def test_launcher_passes_the_environment_and_a_stop_signal_on(launcher, tmp_path):
+    import signal
+    import subprocess
+    import time
+
+    env = subprocess.run([launcher, "/bin/sh", "-c", "echo $CT_TASK_MAC_TEST"], capture_output=True, text=True,
+                         env={"CT_TASK_MAC_TEST": "kept", "PATH": "/usr/bin:/bin"}, timeout=30)
+    assert env.stdout == "kept\n"
+    mark = tmp_path / "started"
+    proc = subprocess.Popen([launcher, "/bin/sh", "-c", f"trap 'exit 9' TERM; touch {mark}; while :; do sleep 0.1; done"])
+    for _ in range(100):
+        if mark.exists():
+            break
+        time.sleep(0.05)
+    proc.send_signal(signal.SIGTERM)          # launchd stops the job this way: the child must hear it too
+    assert proc.wait(timeout=10) == 9

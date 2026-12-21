@@ -96,7 +96,7 @@ Your yes unlocks the conversation, not only the listed steps: the guard cannot m
 
 ### What protects your Mac, and what does not
 
-Enforced in code on every tool call (`task_mac_guard.py`, a Claude Code permission hook, plus fixed deny rules in the per-run settings; 186 tests):
+Enforced in code on every tool call (`task_mac_guard.py`, a Claude Code permission hook, plus fixed deny rules in the per-run settings; tests in `tests/test_task_mac_guard.py`):
 
 - Only mail Gmail filed as sent by your account and addressed to the +claude address is a task, as with the cloud bot. The Mac runner checks this again itself; a label alone proves nothing.
 - File edits only inside the Claude folder, `~/Downloads`, the temp folders and Claude's memory notes.
@@ -115,18 +115,21 @@ Limits to know:
 ### Setup, pause, remove
 
 ```
-bash bots/install_task_mac.sh            # install: tests Gmail, starts the background job, waits for its first run, then switches the hand-over on
+bash bots/install_task_mac.sh            # install: tests Gmail, starts the background job, waits for its first run (click Allow on the macOS questions), then switches the hand-over on
 bash bots/install_task_mac.sh --status   # is the job loaded, is the hand-over on, what is waiting, last log lines
 bash bots/install_task_mac.sh --remove   # switch the hand-over off, stop and uninstall (also the way to pause)
 ```
 
-The switch is the GitHub repository variable `TASK_MAC_ENABLED` (read by `task-bot.yml`). While it is not `1` the cloud bot never hands anything over and behaves exactly as before the Mac runner existed. The background job is `com.clearerthinking.task-mac` in `~/Library/LaunchAgents`; it starts Python.app directly for the same macOS permission reason as the Granola sync (`bots/README.md`). State, log and per-run files live in `~/Documents/Claude/.claude/task-mac/` (never committed).
+The switch is the GitHub repository variable `TASK_MAC_ENABLED` (read by `task-bot.yml`). While it is not `1` the cloud bot never hands anything over and behaves exactly as before the Mac runner existed. The background job is `com.clearerthinking.task-mac` in `~/Library/LaunchAgents`. State, log and per-run files live in `~/Documents/Claude/.claude/task-mac/` (never committed).
+
+**The macOS questions.** Run the installer while you are at the Mac. The first time, macOS asks whether "ClaudeEmailTasks" may access files in your Documents folder, then your Downloads folder: click **Allow** on both within three minutes, or the installer gives up, removes the job and leaves the hand-over off (run it again). You are asked once; the answers are kept under System Settings > Privacy & Security > Files and Folders > ClaudeEmailTasks, where a mistaken "Don't Allow" can be switched back on. ClaudeEmailTasks is a small launcher (`bots/task_mac_launcher.c`, built by the installer into the state folder) that starts the runner. It exists because of how macOS hands out folder permissions, measured on 2026-12-20: a background job started through Apple's Python (the Granola sync's way) does not pass its permission on to Claude Code, macOS asks about Claude Code itself, and it would ask again after every Claude Code update, because it knows that program by a file path that carries the version number. The first installed run sat on such a dialog until it was stopped. With the launcher, everything the job runs is judged as ClaudeEmailTasks. It has no Full Disk Access and needs none: a task that reaches into another protected place (the Desktop, an external disk) makes macOS ask once more, and that run waits until someone clicks.
 
 ### Checking it and fixing it
 
 - `python task_mac.py --dry-run` lists the tasks waiting for the Mac and the phase each would run in; it changes nothing.
 - `tail -20 ~/Documents/Claude/.claude/task-mac/task_mac.log` shows what the runner did (one line per task; the log is local, not public).
 - No reply to a "mac" task: the Mac is asleep or off (the task shows **Waiting for your Mac**), or the job is not loaded (`--status`). A run that died sends "This task stopped before it could report" on the next minute.
+- A task that shows **Running on your Mac** and never answers: look at the Mac's screen for a macOS permission question and answer it (the run continues the moment you do). A run that waits longer than 45 minutes is stopped and reported as failed.
 - "Not logged in" in a report: sign in to Claude Code on the Mac (`claude`, then `/login`).
 - A reply that lists a refused action you did want: reply "yes" if it is under "With your yes I will:"; if the guard refuses something that is plainly local, the pattern lists are at the top of `task_mac_guard.py`.
 

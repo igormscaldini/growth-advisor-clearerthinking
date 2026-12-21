@@ -67,6 +67,16 @@ def force_ipv4() -> None:
     socket.getaddrinfo = ipv4_only
 
 
+if __name__ == "__main__":
+    # Run as the every-minute job, each line on stderr lands in its log. The libraries' import-time
+    # chatter (Python 3.9 end-of-life notices, the .env line python-dotenv cannot parse) was 2.5 KB a
+    # run, megabytes a day, so it is kept out: the log holds only this script's own lines.
+    import logging
+    import warnings
+
+    warnings.simplefilter("ignore")
+    logging.getLogger("dotenv.main").setLevel(logging.ERROR)
+
 import task_actions as actions  # noqa: E402
 import task_bot as tb  # noqa: E402
 import task_log  # noqa: E402
@@ -85,6 +95,25 @@ HOME = Path.home()
 
 def log(msg: str) -> None:
     print(f"[mac {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {msg}", file=sys.stderr)
+
+
+def ask_for_folders(folders: tuple[Path, ...] | None = None) -> list[str]:
+    """First run after an install (the installer removed the heartbeat): look into the folders outside
+    ~/Documents that tasks write to, so macOS asks its "would like to access files in your Downloads
+    folder" question NOW, while Igor is at the screen. Asked in the middle of a task, a run would wait
+    on that dialog until someone clicks. Returns the names of the folders macOS refused."""
+    refused = []
+    for folder in (HOME / "Downloads",) if folders is None else folders:
+        try:
+            with os.scandir(folder) as entries:
+                next(entries, None)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            refused.append(folder.name)
+            log(f"no access to the {folder.name} folder: allow it under System Settings > Privacy & Security > "
+                "Files and Folders > ClaudeEmailTasks, or tasks cannot put files there")
+    return refused
 
 
 # --- where things are --------------------------------------------------------------------------
@@ -747,6 +776,8 @@ def main() -> int:
             log(f"could not reach Gmail ({type(e).__name__}); trying again next minute")
             return 0
         if not args.dry_run:              # proof for the installer and --status that the job runs and reaches Gmail
+            if not (sdir / HEARTBEAT).exists():
+                ask_for_folders()
             (sdir / HEARTBEAT).write_text(datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
         if args.dry_run:
             own = tb.own_addresses()

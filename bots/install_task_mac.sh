@@ -17,11 +17,14 @@ GH_REPO="$(git -C "$REPO" remote get-url origin | sed -E 's#(git@github.com:|htt
 STATE_DIR="$(cd "$REPO" && "$PY" -c 'import task_mac as t; print(t.state_dir(t.workspace()))')"
 LOG="$STATE_DIR/task_mac.log"
 BEAT="$STATE_DIR/heartbeat"
+LAUNCHER="$STATE_DIR/ClaudeEmailTasks"      # the name macOS shows in its permission dialogs and in System Settings
+LAUNCHER_SRC="$REPO/bots/task_mac_launcher.c"
 
 handover() { gh variable get TASK_MAC_ENABLED --repo "$GH_REPO" 2>/dev/null || echo "(not set)"; }
 
 if [[ "${1:-}" == "--status" ]]; then
   if launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; then echo "Job: loaded ($LABEL)"; else echo "Job: NOT loaded"; fi
+  if [[ -x "$LAUNCHER" ]]; then echo "Launcher: built ($LAUNCHER)"; else echo "Launcher: NOT built"; fi
   echo "Hand-over switch (TASK_MAC_ENABLED): $(handover)"
   if [[ -f "$BEAT" ]]; then echo "Last run that reached Gmail: $(cat "$BEAT")"; else echo "Last run that reached Gmail: never"; fi
   (cd "$REPO" && "$PY" task_mac.py --dry-run) || true
@@ -40,18 +43,16 @@ fi
 
 launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
 
-# Same reason as install_granola_sync.sh: macOS judges a background job's right to read ~/Documents
-# by the program launchd starts, and only Python.app (which has Full Disk Access) passes.
-REAL="$("$PY" -c 'import os, sys; print(os.path.realpath(sys.executable))')"
-APP_BIN="$(dirname "$(dirname "$REAL")")/Resources/Python.app/Contents/MacOS/Python"
-PROGRAM="$PY"
-VENV_ENV=""
-if [[ -x "$APP_BIN" ]]; then
-  PROGRAM="$APP_BIN"
-  VENV_ENV="<key>__PYVENV_LAUNCHER__</key><string>$PY</string>"
-fi
-
+# macOS judges a background job's right to read ~/Documents and ~/Downloads by the program launchd
+# starts. Apple's python (the Granola job's way) does not pass its permission on to Claude Code, which
+# macOS then asks about again after every Claude Code update (bots/task_mac_launcher.c has the
+# measurements). So the job starts a small program of ours, which starts python: everything below it,
+# Claude Code included, is judged as "ClaudeEmailTasks", asked about once. Built only when missing or
+# when its source changed, because a rebuilt binary is a new program to macOS, which asks again.
 mkdir -p "$HOME/Library/LaunchAgents" "$STATE_DIR"
+if [[ ! -x "$LAUNCHER" || "$LAUNCHER_SRC" -nt "$LAUNCHER" ]]; then
+  cc -O2 -o "$LAUNCHER" "$LAUNCHER_SRC"
+fi
 cat > "$PLIST" <<PLIST_EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -60,14 +61,14 @@ cat > "$PLIST" <<PLIST_EOF
   <key>Label</key><string>$LABEL</string>
   <key>ProgramArguments</key>
   <array>
-    <string>$PROGRAM</string>
+    <string>$LAUNCHER</string>
+    <string>$PY</string>
     <string>$REPO/task_mac.py</string>
   </array>
   <key>WorkingDirectory</key><string>$REPO</string>
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key><string>$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
-    $VENV_ENV
   </dict>
   <key>StartInterval</key><integer>60</integer>
   <key>RunAtLoad</key><true/>
@@ -83,20 +84,25 @@ plutil -lint "$PLIST" >/dev/null
 echo "Checking Gmail access..."
 (cd "$REPO" && "$PY" task_mac.py --dry-run)
 
-# Then the background job itself: it writes a heartbeat once it has run and reached Gmail.
+# Then the background job itself: it writes a heartbeat once it has run, looked into the folders
+# tasks use and reached Gmail. On the first install macOS stops it at each folder until its question
+# is answered on screen.
 rm -f "$BEAT"
 launchctl bootstrap "$DOMAIN" "$PLIST"
-echo "Waiting for the background job's first run..."
-for _ in $(seq 1 30); do
+echo "Waiting for the background job's first run (up to 3 minutes)."
+echo "If macOS asks whether \"ClaudeEmailTasks\" may access files in your Documents folder, and then your Downloads folder: click Allow on both."
+for _ in $(seq 1 90); do
   [[ -f "$BEAT" ]] && break
   sleep 2
 done
 if [[ ! -f "$BEAT" ]]; then
+  if [[ "$(handover)" == "1" ]]; then gh variable set TASK_MAC_ENABLED --body 0 --repo "$GH_REPO"; fi
   launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
   rm -f "$PLIST"
-  echo "The background job did not complete a run within a minute, so nothing was switched on and the job was removed."
+  echo "The background job did not complete a run in time, so the job was removed and the hand-over is off."
   if [[ -f "$LOG" ]]; then echo "Its log ($LOG) ends with:"; tail -5 "$LOG"; fi
-  echo "If the log says 'Operation not permitted': give Python.app Full Disk Access (bots/README.md, Granola section), then run this again."
+  echo "If a macOS question about the Documents or Downloads folder was left unanswered: run this again and click Allow."
+  echo "If someone clicked Don't Allow: System Settings > Privacy & Security > Files and Folders > ClaudeEmailTasks, switch both folders on, then run this again."
   exit 1
 fi
 

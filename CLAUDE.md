@@ -118,6 +118,13 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   remove them on a resumed session; `--strict-mcp-config` with no config drops every connector for that run; `Read(**/.env)` deny rules also stop `cat .env`
   in Bash. The guard recognises outward commands by NAME only (`OUTWARD_BASH`, `KNOWN_CHANGERS`, change flags): add a new account-changing script to
   `KNOWN_CHANGERS`. Test without the cloud bot: `messages.insert` a task with labels SENT + "Claude tasks" + "Claude tasks/For Mac", then `python task_mac.py`.
+  macOS permissions (measured 2026-12-20, macOS 15.3; the first installed run hung on this): the job's program is the launcher `ClaudeEmailTasks`
+  (`bots/task_mac_launcher.c`, built by the installer into the state folder), NOT Apple's Python.app as in the Granola job. Under a launchd job whose program is an
+  Apple binary, every non-Apple program it starts (Claude Code, Homebrew python) becomes its own "responsible process" for TCC, while Apple's tools inherit; under a
+  non-Apple parent everything inherits (check with `responsibility_get_pid_responsible_for_pid` through ctypes). TCC knows Claude Code by its versioned path
+  (`~/.local/share/claude/versions/<v>`), so it would prompt for Documents again after each update, and a prompted process just blocks (in `getcwd`, 0 CPU) until
+  someone clicks. With the launcher, the folder permissions (Documents, Downloads; no Full Disk Access) belong to one fixed path; a rebuilt launcher is a new
+  program to TCC. TCC prompts queue: an unanswered dialog holds up the next one.
 - Granola meeting notes (2026-11-23): `granola_sync.py` runs on Igor's MAC (launchd, `bots/install_granola_sync.sh`; README has
   why and how), headless Claude Code with only the claude.ai Granola connector -> encrypted `advisor_memory/meetings/`. Read by
   the letter (`gather_meetings`, stale after 3 days -> PARTIAL + preflight) and the `meeting_notes` tool (reply + task bot).
