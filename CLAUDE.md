@@ -13,7 +13,8 @@ in this file and in the skills assume this repo is the working directory: `cd` h
 (`project_...`, `reference_...`, `feedback_...`) were copied into the master folder's Claude memory on 2026-12-14. If this folder
 ever moves again, four things name its location and all four broke on 2026-12-16: the master folder's hook command
 (`.claude/settings.json`) and its skill and agent links (until fixed, no auto-push, no digest, no skills); the Granola job
-(re-run `bash bots/install_granola_sync.sh`, the launchd plist stores absolute paths); the absolute path inside every
+(re-run `bash bots/install_granola_sync.sh`, the launchd plist stores absolute paths; same for the Notion job added 2026-12-21,
+`bash bots/install_notion_sync.sh`); the absolute path inside every
 `.venv/bin` script and `activate` (rewrite it or rebuild the venv; `.venv/bin/python -m ...` keeps working meanwhile); and
 `~/.claude/scripts/gh-pages-prototype.sh` (its `BASE_DIR`). `advisor_conversations.find_workspace` finds the master folder by
 its hook registration at any depth, and `tests/test_advisor_conversations.py` fails when that hook path is stale.
@@ -129,7 +130,7 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   itself (`task_mac.switch_on_if_asked`, through `gh`) and emails Igor. State on 2026-12-20: installed and paused that way, his two clicks outstanding.
 - Granola meeting notes (2026-11-23): `granola_sync.py` runs on Igor's MAC (launchd, `bots/install_granola_sync.sh`; README has
   why and how), headless Claude Code with only the claude.ai Granola connector -> encrypted `advisor_memory/meetings/`. Read by
-  the letter (`gather_meetings`, stale after 3 days -> PARTIAL + preflight) and the `meeting_notes` tool (reply + task bot).
+  the letter (`gather_mac_copy`, stale after 3 days -> PARTIAL + preflight) and the `meeting_notes` tool (reply + task bot).
   CLI gotchas verified that day: `--setting-sources ""` WITH `--tools ""` loads zero tools, and `--system-prompt` also hid the
   connector; a tool-less model answers `[]`, so the sync requires a search_meetings call in the stream-json. Free plan = 30 days.
   Working since 2026-11-26 (first sync ever; a manual `.venv/bin/python granola_sync.py` from Terminal or Claude Code also clears
@@ -139,6 +140,20 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   never prompted for (Apple platform binary), and NOT covered by Full Disk Access given to Python.app. Fix = Igor granted Python.app
   Full Disk Access and the plist starts `Python.app/Contents/MacOS/Python` with `__PYVENV_LAUNCHER__=<venv python>`. Diagnose with
   `/usr/bin/log show --last 1m --info --predicate 'subsystem == "com.apple.TCC"'` (plain `log` is a zsh builtin).
+- Notion copy for the letter (2026-12-21, Igor: "have the weekly email also check my Notion"): `notion_sync.py` runs on Igor's MAC
+  (launchd 07:45 and 19:45, `bots/install_notion_sync.sh`; README has what and why) -> ONE encrypted snapshot
+  `advisor_memory/notion/snapshot.md.enc`, read by the letter only (`MAC_COPIES` in `weekly_advisor.py`: same 3-day staleness rule
+  as the meetings; no reply-bot tool yet). It copies every top-level page of his Private section whole (his planner: Brain Dump,
+  a page per weekday, For Next Week; personal errands included, the letter is told to skip them) plus the titles of the team
+  Docs pages edited in 7 days (`TEAM_DATABASES`). The headless session is a COURIER: it gets the Notion server alone and four read
+  tools, makes a fixed list of calls, and the script reads the pages from the tool results in the stream-json
+  (`advisor_memory.stream_tool_calls`), refusing a run that skipped a listed page. CLI facts verified that day (2.1.322 and
+  2.1.353): `--strict-mcp-config --mcp-config '{"mcpServers":{"notion":{...}}}'` reuses the login of the user-level server of
+  the same name and URL, and with it `--tools ""` removes every built-in tool while the server's 64 tools stay (unlike a
+  claude.ai connector, where that combination loads nothing); a tool result arrives in a `user` event as a string or a list of
+  text blocks. The team's workspace is not on Notion's Business plan: search cannot filter or sort by edit date, so recent
+  edits come from a date filter on a named database. The session helpers Granola and Notion share (`connector_command`,
+  `run_connector_session`, `tools_called`, `sync_stamp_due`) live in `advisor_memory.py`.
 - `inbox_drafter.py` (2026-11-29; PAUSED 2026-12-06 by Igor, workflow disabled; `bots/README.md` has the rules): 6 AM Sao Paulo (Vercel Cron `inbox-drafts-ping` -> `inbox-drafts.yml`) reply DRAFTS
   for new mail from people, never sends, no summary email (Igor). Dedupe = hidden label "Claude drafts/Checked" set before the model runs.
   Igor's email voice for all bot drafts lives in `task_actions.DRAFT_VOICE`. Locally, Python Google calls hang on this Mac's broken IPv6

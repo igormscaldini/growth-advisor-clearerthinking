@@ -234,7 +234,8 @@ def load_notion_snapshot(max_chars: int = 40_000) -> str:
     if len(text) > max_chars:
         text = text[:max_chars] + "\n(... the rest of the Notion copy was cut to fit the size limit)"
     last = last_notion_sync()
-    taken = f"(Copied from Notion on {last:%A %Y-%m-%d at %H:%M}.)\n\n" if last else ""
+    # UTC like the edit times inside the copy, so the two can be compared.
+    taken = f"(Copied from Notion on {last.astimezone(timezone.utc):%A %Y-%m-%d at %H:%M} UTC.)\n\n" if last else ""
     return taken + text + "\n"
 
 

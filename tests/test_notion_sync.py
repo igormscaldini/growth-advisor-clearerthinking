@@ -255,7 +255,7 @@ def test_load_notion_snapshot_header_cap_and_empty(store):
     ns.store("## pages\n" + "y" * 100 + "\n")
     assert am.load_notion_snapshot() == "## pages\n" + "y" * 100 + "\n"      # no stamp yet: no header line
     am.NOTION_SYNC_FILE.write_text("2026-12-18T07:45:00-03:00\n")
-    assert am.load_notion_snapshot().startswith("(Copied from Notion on Friday 2026-12-18 at 07:45.)\n\n## pages\n")
+    assert am.load_notion_snapshot().startswith("(Copied from Notion on Friday 2026-12-18 at 10:45 UTC.)\n\n## pages\n")
     cut = am.load_notion_snapshot(max_chars=20)
     assert "## pages\n" + "y" * 11 + "\n(... the rest of the Notion copy was cut" in cut and "y" * 12 not in cut
 
@@ -303,7 +303,7 @@ def test_gather_notion_text_and_staleness(store):
     ns.store("### Monday\n- send newsletter\n")
     am.NOTION_SYNC_FILE.write_text((now - timedelta(hours=15)).isoformat())
     text, errors = wa.gather_mac_copy("notion", now)
-    assert "send newsletter" in text and text.startswith("(Copied from Notion on Thursday 2026-12-24")
+    assert "send newsletter" in text and text.startswith("(Copied from Notion on Thursday 2026-12-24 at 20:00 UTC.)")
     assert errors == {}
     am.NOTION_SYNC_FILE.write_text((now - timedelta(days=5)).isoformat())
     text, errors = wa.gather_mac_copy("notion", now)
