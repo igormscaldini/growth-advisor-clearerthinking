@@ -41,7 +41,6 @@ import os
 import re
 import secrets
 import shutil
-import socket
 import subprocess
 import sys
 import time
@@ -56,15 +55,8 @@ ROOT = Path(__file__).resolve().parent
 def force_ipv4() -> None:
     """Python's Google calls hang on this Mac's broken IPv6 route (curl is fine; CLAUDE.md). The
     runner makes them every minute, so name lookups are limited to IPv4. TASK_MAC_IPV4=0 turns it off."""
-    if os.getenv("TASK_MAC_IPV4", "1") == "0" or getattr(socket.getaddrinfo, "_ipv4_only", False):
-        return
-    original = socket.getaddrinfo
-
-    def ipv4_only(host, port, family=0, *args, **kwargs):
-        return original(host, port, socket.AF_INET, *args, **kwargs)
-
-    ipv4_only._ipv4_only = True
-    socket.getaddrinfo = ipv4_only
+    if os.getenv("TASK_MAC_IPV4", "1") != "0":
+        local_ipv4.force_ipv4()
 
 
 if __name__ == "__main__":
@@ -77,6 +69,7 @@ if __name__ == "__main__":
     warnings.simplefilter("ignore")
     logging.getLogger("dotenv.main").setLevel(logging.ERROR)
 
+import local_ipv4  # noqa: E402
 import task_actions as actions  # noqa: E402
 import task_bot as tb  # noqa: E402
 import task_log  # noqa: E402

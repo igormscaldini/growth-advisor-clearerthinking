@@ -182,14 +182,15 @@ def _service(name: str, version: str):
     return build(name, version, credentials=credentials(), cache_discovery=False)
 
 
-def folder_id(drive) -> str:
-    """The "Claude tasks" folder, created on first use. drive.file only sees files made through
-    this OAuth client, so a folder of the same name that Igor made by hand is never reused."""
-    q = f"name = '{FOLDER_NAME}' and mimeType = '{FOLDER_MIME}' and trashed = false"
+def folder_id(drive, name: str = FOLDER_NAME) -> str:
+    """The Drive folder of that name ("Claude tasks" unless another is given), created on first
+    use. drive.file only sees files made through this OAuth client, so a folder of the same name
+    that Igor made by hand is never reused. folder_backup.py keeps its archives in one of its own."""
+    q = f"name = '{name}' and mimeType = '{FOLDER_MIME}' and trashed = false"
     found = drive.files().list(q=q, fields="files(id)", pageSize=1).execute().get("files", [])
     if found:
         return found[0]["id"]
-    return drive.files().create(body={"name": FOLDER_NAME, "mimeType": FOLDER_MIME},
+    return drive.files().create(body={"name": name, "mimeType": FOLDER_MIME},
                                 fields="id").execute()["id"]
 
 
