@@ -86,14 +86,22 @@ echo "Checking Gmail access..."
 
 # Then the background job itself: it writes a heartbeat once it has run, looked into the folders
 # tasks use and reached Gmail. On the first install macOS stops it at each folder until its question
-# is answered on screen.
+# is answered on screen, so a first run that has not ended is waited for much longer (20 minutes) than
+# runs that end without a heartbeat (3 minutes, three tries).
+first_run_waiting() { [[ "$(launchctl print "$DOMAIN/$LABEL" 2>/dev/null)" == *"last exit code = (never exited)"* ]]; }
 rm -f "$BEAT"
 launchctl bootstrap "$DOMAIN" "$PLIST"
-echo "Waiting for the background job's first run (up to 3 minutes)."
+echo "Waiting for the background job's first run."
 echo "If macOS asks whether \"ClaudeEmailTasks\" may access files in your Documents folder, and then your Downloads folder: click Allow on both."
-for _ in $(seq 1 90); do
-  [[ -f "$BEAT" ]] && break
+waited=0
+while [[ ! -f "$BEAT" ]]; do
   sleep 2
+  waited=$((waited + 2))
+  if (( waited >= 1200 )); then break; fi
+  if (( waited >= 180 )) && ! first_run_waiting; then break; fi
+  if (( waited % 60 == 0 )) && first_run_waiting; then
+    echo "Still waiting ($((waited / 60)) min): the job is paused, most likely on a macOS question on the screen. Click Allow."
+  fi
 done
 if [[ ! -f "$BEAT" ]]; then
   if [[ "$(handover)" == "1" ]]; then gh variable set TASK_MAC_ENABLED --body 0 --repo "$GH_REPO"; fi
@@ -101,7 +109,7 @@ if [[ ! -f "$BEAT" ]]; then
   rm -f "$PLIST"
   echo "The background job did not complete a run in time, so the job was removed and the hand-over is off."
   if [[ -f "$LOG" ]]; then echo "Its log ($LOG) ends with:"; tail -5 "$LOG"; fi
-  echo "If a macOS question about the Documents or Downloads folder was left unanswered: run this again and click Allow."
+  echo "If a macOS question about the Documents or Downloads folder was left unanswered: click Allow on it, then run this again."
   echo "If someone clicked Don't Allow: System Settings > Privacy & Security > Files and Folders > ClaudeEmailTasks, switch both folders on, then run this again."
   exit 1
 fi
