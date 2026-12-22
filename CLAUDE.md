@@ -88,8 +88,8 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   whose `remember_this` is how his feedback reaches the next editions. CLI facts verified 2026-12-22 (2.1.x): `--setting-sources ""
   --strict-mcp-config --tools "WebSearch,WebFetch" --allowedTools WebSearch WebFetch` gives a headless session exactly those two
   tools; WebFetch returns a small model's answer about the page, not the page text, so "opened" is the honest word, not "read".
-  Learned from the first runs (2026-12-22): the writer compared a 28-day figure with a 30-day one and read GA4 users as visitors,
-  hence `MISLEADING` and `HOW_TO_READ` in `goal_figures`; on GitHub (whose `ADVISOR_MODEL` is not the Mac's) it ignored its word
+  Learned from the first runs (2026-12-22): the writer compared a 28-day figure with a 30-day one and read GA4 users as visitors
+  (they counted opened emails then, fixed at the source the same day), hence `MISLEADING` and `HOW_TO_READ` in `goal_figures`; on GitHub (whose `ADVISOR_MODEL` is not the Mac's) it ignored its word
   limit twice (781 and 765 words), so `shorten` sends an edition over `MAX_WORDS` back once to be cut, from the draft alone, and
   keeps the draft when the cut is unusable; the research renamed a metric, hence the "page's own name and definition" rule. To test a
   prompt change cheaply, re-run only `write_edition` on a saved dossier (one call) instead of the whole pipeline. To check a
@@ -293,11 +293,17 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   with no history (trust recipient counts, not segment names); beehiiv `spam_reports` exclude Gmail (only Google Postmaster Tools
   has them); per-provider responses are 10-25 KB each, so pull them through subagents that write JSON; `GET /posts/{id}?expand[]=free_email_content`
   returns the email HTML; the GA4 `email_open` event (Igor's pixel, in every OHI since Aug 5, 2026) is an independent open count.
-  That pixel also INFLATES GA4 `totalUsers` (found 2026-12-22): each opened email is a "user" with no session. Nov 23 to Dec 22,
-  2026: totalUsers 256,612, of which `email_open` alone 177,022 users and 0 sessions; `activeUsers` 79,413; sessions 99,486. So
-  `data_layer.py`'s GA4 `users` (snapshot `ga4.users`, the Friday letter's `ga4_users`) is not website visitors and can exceed
-  sessions. Not fixed as of 2026-12-22 (Igor told, his call); for visitors use `activeUsers`, sessions, or exclude `email_open`.
-  `weekly_reading.goal_figures` leaves the figure out for this reason.
+  That pixel also INFLATES GA4 `totalUsers`: each opened email is a "user" with no session, host, page or landing page. It has
+  fired since March 2026, not Aug 5 (`email_open` users by month: Apr 504,070, May 9,705, Jun 8, Jul 65,109, Aug 331,204, Sep
+  357,371, Oct 251,680, Nov 184,725). Nov 23 to Dec 22: totalUsers 256,670, activeUsers 79,490, totalUsers without `email_open`
+  80,520; on a send day (Dec 15) 32,086 against 3,415. FIXED 2026-12-22 at Igor's request: "users" in this project is
+  `ga4_client.USERS_METRIC` (`activeUsers`, the figure GA4's own reports call Users; 1.3% under totalUsers in pixel-free June 2026),
+  used by `ga4_audience_metrics` and the two daily-users functions, so by the snapshot (`ga4.users`, `ga4_daily[].users`), the
+  Friday letter (`ga4_users`, recomputed live for every past week, so its comparisons stay like for like) and the reply bot's
+  `ga4_metrics` tool. The Flow tab was never affected (`flow_model.WEB` requires a real landing page) and keeps `totalUsers`;
+  `tests/test_data_layer_ga4_users.py` fails if a root script asks for whole-property `totalUsers` again. No page of the Vercel
+  dashboard ever displayed the inflated figure. Any GA4 user count without a host, page or landing-page filter needs
+  `activeUsers`; figures quoted in letters or sessions before this date for April, May or July 2026 onward are inflated.
 - `reports/Large newsletter list management.md` (2026-11-09): how 1M+ newsletters run their lists and sends vs a read-only audit of
   CT's beehiiv account, 17 scored recommendations (memory note `project_large_newsletter_list_management_2026_11`). The Markdown is
   the single source; `reports/large_newsletter_list_management_2026-11-09_src/build.py` renders the HTML (score badges + glance table).

@@ -9,7 +9,7 @@ from google.analytics.data_v1beta.types import (
     RunReportRequest,
 )
 
-from ga4_client import PROPERTY_ID, get_client, property_path
+from ga4_client import PROPERTY_ID, USERS_METRIC, get_client, property_path
 
 
 def main() -> None:
@@ -27,7 +27,7 @@ def main() -> None:
         property=property_path(),
         date_ranges=[DateRange(start_date=str(start), end_date=str(end))],
         metrics=[
-            Metric(name="totalUsers"),
+            Metric(name=USERS_METRIC),
             Metric(name="sessions"),
             Metric(name="screenPageViews"),
             Metric(name="averageSessionDuration"),
@@ -49,7 +49,7 @@ def main() -> None:
         property=property_path(),
         date_ranges=[DateRange(start_date=str(start), end_date=str(end))],
         dimensions=[Dimension(name="pagePath")],
-        metrics=[Metric(name="screenPageViews"), Metric(name="totalUsers")],
+        metrics=[Metric(name="screenPageViews"), Metric(name=USERS_METRIC)],
         order_bys=[OrderBy(metric=OrderBy.MetricOrderBy(metric_name="screenPageViews"), desc=True)],
         limit=10,
     )
@@ -67,7 +67,7 @@ def main() -> None:
         property=property_path(),
         date_ranges=[DateRange(start_date=str(start), end_date=str(end))],
         dimensions=[Dimension(name="sessionDefaultChannelGroup")],
-        metrics=[Metric(name="sessions"), Metric(name="totalUsers")],
+        metrics=[Metric(name="sessions"), Metric(name=USERS_METRIC)],
         order_bys=[OrderBy(metric=OrderBy.MetricOrderBy(metric_name="sessions"), desc=True)],
         limit=5,
     )

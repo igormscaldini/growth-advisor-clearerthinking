@@ -10,14 +10,14 @@ load_dotenv()
 # ---------- GA4 ----------
 def verify_ga4() -> dict:
     from google.analytics.data_v1beta.types import DateRange, Metric, RunReportRequest
-    from ga4_client import get_client, property_path
+    from ga4_client import USERS_METRIC, get_client, property_path
 
     yesterday = date.today() - timedelta(days=1)
     req = RunReportRequest(
         property=property_path(),
         date_ranges=[DateRange(start_date=str(yesterday), end_date=str(yesterday))],
         metrics=[
-            Metric(name="totalUsers"),
+            Metric(name=USERS_METRIC),
             Metric(name="sessions"),
             Metric(name="screenPageViews"),
         ],

@@ -99,8 +99,8 @@ def test_goal_figures_keeps_the_figures_and_drops_the_daily_series(tmp_path):
         "now": {"current_mrr": 5275.6, "active_subscribers": 89,
                 "avg_unique_opens_per_campaign": {"avg_unique_opens": 93438}},
         "last_30_days": {"start": "2026-11-23", "end": "2026-12-22",
-                         # no GA4 users (mostly opened emails) and no list size (it is today's)
-                         "ga4": {"sessions": 98925},
+                         # no list size: it is today's in both periods
+                         "ga4": {"users": 255741, "sessions": 98925},
                          "stripe_m": {"revenue_usd": 7147.77}, "bh": {"open_rate": 0.32}},
         "the_30_days_before": {"stripe_m": {"revenue_usd": 6000.0}},
     }
@@ -110,7 +110,6 @@ def test_goal_figures_reads_the_real_snapshot_file():
     figures = json.loads(wr.goal_figures())
     assert set(figures) == {"how_to_read", "as_of", "now", "last_30_days", "the_30_days_before"}
     for period in ("last_30_days", "the_30_days_before"):
-        assert "users" not in figures[period].get("ga4", {})
         assert "total_subscribers" not in figures[period].get("bh", {})
     assert "list" not in {type(v).__name__ for v in figures["now"].values()}
 

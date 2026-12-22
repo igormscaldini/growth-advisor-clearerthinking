@@ -59,7 +59,7 @@ def _charge_bucket(ch) -> Optional[tuple[str, int]]:
 # =============================================================================
 @st.cache_data(ttl=CACHE_TTL, show_spinner=False)
 def ga4_audience_metrics(start: date, end: date) -> dict:
-    """Top-line GA4 metrics + custom event counts."""
+    """Top-line GA4 metrics + custom event counts. `users` = website visitors (ga4_client.USERS_METRIC)."""
     from google.analytics.data_v1beta.types import (
         DateRange,
         Dimension,
@@ -68,7 +68,7 @@ def ga4_audience_metrics(start: date, end: date) -> dict:
         Metric,
         RunReportRequest,
     )
-    from ga4_client import get_client, property_path
+    from ga4_client import USERS_METRIC, get_client, property_path
 
     client = get_client()
     rng = DateRange(start_date=str(start), end_date=str(end))
@@ -77,7 +77,7 @@ def ga4_audience_metrics(start: date, end: date) -> dict:
     top = client.run_report(RunReportRequest(
         property=property_path(),
         date_ranges=[rng],
-        metrics=[Metric(name="totalUsers"), Metric(name="sessions"), Metric(name="screenPageViews")],
+        metrics=[Metric(name=USERS_METRIC), Metric(name="sessions"), Metric(name="screenPageViews")],
     ))
     if top.rows:
         users = int(top.rows[0].metric_values[0].value)
@@ -112,13 +112,13 @@ def ga4_audience_metrics(start: date, end: date) -> dict:
 def ga4_daily_users(start: date, end: date) -> list[dict]:
     """Daily users for the time series chart."""
     from google.analytics.data_v1beta.types import DateRange, Dimension, Metric, OrderBy, RunReportRequest
-    from ga4_client import get_client, property_path
+    from ga4_client import USERS_METRIC, get_client, property_path
 
     resp = get_client().run_report(RunReportRequest(
         property=property_path(),
         date_ranges=[DateRange(start_date=str(start), end_date=str(end))],
         dimensions=[Dimension(name="date")],
-        metrics=[Metric(name="totalUsers")],
+        metrics=[Metric(name=USERS_METRIC)],
         order_bys=[OrderBy(dimension=OrderBy.DimensionOrderBy(dimension_name="date"))],
     ))
     out = []
@@ -144,7 +144,7 @@ def ga4_daily_users_and_events(start: date, end: date) -> list[dict]:
         OrderBy,
         RunReportRequest,
     )
-    from ga4_client import get_client, property_path
+    from ga4_client import USERS_METRIC, get_client, property_path
 
     client = get_client()
     rng = DateRange(start_date=str(start), end_date=str(end))
@@ -153,7 +153,7 @@ def ga4_daily_users_and_events(start: date, end: date) -> list[dict]:
         property=property_path(),
         date_ranges=[rng],
         dimensions=[Dimension(name="date")],
-        metrics=[Metric(name="totalUsers")],
+        metrics=[Metric(name=USERS_METRIC)],
         order_bys=[OrderBy(dimension=OrderBy.DimensionOrderBy(dimension_name="date"))],
     ))
     users_by_date = {r.dimension_values[0].value: int(r.metric_values[0].value) for r in users.rows}
@@ -590,7 +590,10 @@ def _ga4_flow_report(date_ranges: list[tuple[date, date]], page_expr, events: Op
     """One light Flow query: users by first-user channel (plus date when `daily`, plus eventName when
     `events`) for the sessions whose landing page matches `page_expr` (a flow_model rule tree compiled
     into the dimension filter, so GA4 never has to return the page-level report). Up to 4 date ranges per
-    request; rows carry `dateRange` ("date_range_0"...) when more than one is asked for."""
+    request; rows carry `dateRange` ("date_range_0"...) when more than one is asked for.
+    The one place that still asks GA4 for `totalUsers`: every page rule requires a real landing page
+    (flow_model.WEB), which the email pixel never has, so this counts website visitors only (79,670
+    against 79,490 active users for Nov 23 to Dec 22, 2026)."""
     from google.analytics.data_v1beta.types import (
         DateRange,
         Dimension,

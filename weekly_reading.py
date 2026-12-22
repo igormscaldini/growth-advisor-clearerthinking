@@ -105,17 +105,16 @@ def _without_lists(value: dict) -> dict:
             for k, v in value.items() if not isinstance(v, list)}
 
 
-# Period figures that would mislead the writer (found in the first dry run, 2026-12-22): GA4's
-# users count every opened email as a user (the email-open pixel: 177k of 256k "users" with no
-# session in Nov 23 - Dec 22), and beehiiv's list size is today's in both periods.
-MISLEADING = {"ga4": ("users",), "bh": ("total_subscribers",)}
+# A period figure that would mislead the writer: beehiiv's list size is today's in both periods.
+# (GA4 users were left out too for one day: until 2026-12-22 the data layer counted every opened
+# email as a user. They are website visitors now, see ga4_client.USERS_METRIC.)
+MISLEADING = {"bh": ("total_subscribers",)}
 HOW_TO_READ = (
     "Under 'now', keyword_overall covers the 28 days that end 3 days before as_of; every other "
     "figure there is the current value. To say something rose or fell, compare last_30_days "
     "with the_30_days_before, figure by figure, and never a figure under 'now' with one under a "
-    "period. Search Console figures (kw_pos) stop 3 days before a period's end. GA4 users are "
-    "left out on purpose (the email-open pixel counts opened emails as users); sessions and "
-    "pageviews are website visits."
+    "period. Search Console figures (kw_pos) stop 3 days before a period's end. GA4 users, "
+    "sessions and pageviews are website visits (opened emails are not counted)."
 )
 
 
