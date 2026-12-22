@@ -277,6 +277,60 @@ def test_write_edition_needs_a_link(monkeypatch):
         wr.write_edition(context, [], "DOSSIER", TODAY)
 
 
+def long_edition(words: int, links=(MAIN, RADAR)) -> str:
+    """An edition of exactly `words` words: the subject line, filler, and the links at the end."""
+    filler = " ".join(["word"] * (words - len(links)))
+    return f"SUBJECT: {wr.SUBJECT_PREFIX}: a hook\n{filler}\n" + "\n".join(links)
+
+
+def writer(monkeypatch, *replies):
+    """Fake the writer: it answers with `replies` in order (an exception is raised). Returns the prompts."""
+    prompts, queue = [], list(replies)
+
+    def claude_text(system, user, max_tokens=4000):
+        prompts.append(user)
+        reply = queue.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(am, "claude_text", claude_text)
+    return prompts
+
+
+CONTEXT = {label: "" for label in ("goals", "figures", "memory", "knowledge", "sessions", "meetings", "notion")}
+
+
+def test_an_edition_within_the_limit_is_written_in_one_call(monkeypatch):
+    prompts = writer(monkeypatch, long_edition(wr.MAX_WORDS))
+    subject, body = wr.write_edition(CONTEXT, [], "DOSSIER", TODAY)
+    assert len(prompts) == 1 and len(body.split()) == wr.MAX_WORDS
+
+
+def test_an_edition_over_the_limit_is_cut_once(monkeypatch, capsys):
+    prompts = writer(monkeypatch, long_edition(781), long_edition(540, links=(MAIN,)))   # the cut drops a radar item
+    subject, body = wr.write_edition(CONTEXT, [], "DOSSIER", TODAY)
+    assert len(body.split()) == 540 and wr.find_links(body) == [MAIN]
+    assert len(prompts) == 2
+    assert prompts[1].startswith("This draft of this week's email runs to 781 words and the limit is 650.")
+    assert f"cut to {wr.CUT_TO_WORDS} words or fewer" in prompts[1] and RADAR in prompts[1]
+    assert "DOSSIER" not in prompts[1]                       # the cut works from the draft alone: nothing new to add
+    assert "[reading] edition cut from 781 to 540 words" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("second_reply", [
+    RuntimeError("claude is down"),                                       # the cut failed
+    long_edition(781),                                                    # no shorter
+    long_edition(500, links=(RADAR,)),                                    # lost the main read
+    long_edition(500, links=(MAIN, "https://new.example/invented")),      # brought in a link
+    "SUBJECT: x\nNo links at all.",
+])
+def test_the_long_draft_is_kept_when_the_cut_is_not_usable(monkeypatch, second_reply):
+    writer(monkeypatch, long_edition(781), second_reply)
+    subject, body = wr.write_edition(CONTEXT, [], "DOSSIER", TODAY)
+    assert len(body.split()) == 781 and wr.find_links(body) == [MAIN, RADAR]
+
+
 def test_check_links_and_the_footer_text():
     record = {"searches": 12, "opened": {"example.org/essay"}, "seen": {"example.org/essay", "found.example/3"}}
     body = f"{MAIN}\nhttps://www.found.example/3\nhttps://invented.example/paper"

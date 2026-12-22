@@ -89,8 +89,9 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   --strict-mcp-config --tools "WebSearch,WebFetch" --allowedTools WebSearch WebFetch` gives a headless session exactly those two
   tools; WebFetch returns a small model's answer about the page, not the page text, so "opened" is the honest word, not "read".
   Learned from the first runs (2026-12-22): the writer compared a 28-day figure with a 30-day one and read GA4 users as visitors,
-  hence `MISLEADING` and `HOW_TO_READ` in `goal_figures`; it overshoots its word limit by about 15% (781 words against "at most
-  700"), hence the 450-600 target; the research renamed a metric, hence the "page's own name and definition" rule. To test a
+  hence `MISLEADING` and `HOW_TO_READ` in `goal_figures`; on GitHub (whose `ADVISOR_MODEL` is not the Mac's) it ignored its word
+  limit twice (781 and 765 words), so `shorten` sends an edition over `MAX_WORDS` back once to be cut, from the draft alone, and
+  keeps the draft when the cut is unusable; the research renamed a metric, hence the "page's own name and definition" rule. To test a
   prompt change cheaply, re-run only `write_edition` on a saved dossier (one call) instead of the whole pipeline. To check a
   page that blocks fetchers (PubMed Central does), open it in Chrome: its bot check redirects by itself after a few seconds.
 - Task bot (2026-11-18; guide, setup and limits in `bots/TASK_BOT.md`): Igor forwards an email to his `+claude` Gmail address with an

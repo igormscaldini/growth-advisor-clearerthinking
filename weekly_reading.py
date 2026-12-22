@@ -383,6 +383,10 @@ def research(goals_text: str, angles: list[str], already_sent: list[str], today:
 
 
 # --- step 3: write (no tools, private context plus the dossier) -------------------
+# The writer overshoots the length it is told (781 and 765 words on GitHub against "never more
+# than 650", 2026-12-22), and Igor wants these succinct, so the limit is enforced in code (`shorten`).
+MAX_WORDS = 650
+CUT_TO_WORDS = 550
 WRITE_SYSTEM = (
     "You are Igor's senior growth advisor. " + ROLE + " Every Monday you send him one thing "
     "worth reading and a reflection that helps him excel at this job. His brief for this email: "
@@ -417,7 +421,8 @@ WRITE_SYSTEM = (
     "why it matters to Clearer Thinking, and its URL.\n"
     "LEFT OUT: one or two things considered and dropped, with the reason, so he sees the breadth "
     "of the search.\n\n"
-    "Rules: 450 to 600 words, and never more than 650: he wants it succinct, so cut the weakest "
+    f"Rules: 450 to 600 words, and never more than {MAX_WORDS}: he wants it succinct, so cut the "
+    "weakest "
     "sentence before you add one. Use only URLs that appear in the dossier, "
     "copied exactly. Use "
     "only facts and figures from the dossier or from his own data above, and never invent a "
@@ -461,10 +466,40 @@ def parse_edition(reply: str, today: date) -> tuple[str, str]:
     return subject, body
 
 
+CUT_REQUEST = (
+    "This draft of this week's email runs to {words} words and the limit is {limit}. Return it "
+    "again in the same format (the SUBJECT line, the same sections in the same order, each URL "
+    "you keep copied exactly), cut to {target} words or fewer. Cut what is said twice, the "
+    "weakest sentences and the weakest radar item. Keep THE READ and its URL. Add nothing: no "
+    "new fact, number or link.\n\nDRAFT:\nSUBJECT: {subject}\n\n{body}"
+)
+
+
+def shorten(subject: str, body: str, today: date) -> tuple[str, str]:
+    """One request to cut an edition that ran over MAX_WORDS. The draft is kept when the cut
+    fails, is no shorter, loses the main read's link or brings in a link the draft did not have."""
+    words, links = len(body.split()), find_links(body)
+    try:
+        reply = mem.claude_text(WRITE_SYSTEM, CUT_REQUEST.format(
+            words=words, limit=MAX_WORDS, target=CUT_TO_WORDS, subject=subject, body=body))
+        new_subject, new_body = parse_edition(reply, today)
+    except Exception as e:  # noqa: BLE001  (a long edition beats no edition)
+        say(f"could not shorten the edition ({type(e).__name__}); keeping {words} words")
+        return subject, body
+    new_links = find_links(new_body)
+    if len(new_body.split()) >= words or links[0] not in new_links or not set(new_links) <= set(links):
+        say(f"the shortened edition was not usable; keeping {words} words")
+        return subject, body
+    say(f"edition cut from {words} to {len(new_body.split())} words")
+    return new_subject, new_body
+
+
 def write_edition(context: dict, log: list[dict], dossier: str, today: date) -> tuple[str, str]:
     subject, body = parse_edition(mem.claude_text(WRITE_SYSTEM, write_prompt(context, log, dossier, today)), today)
     if not find_links(body):
         raise RuntimeError("the writing step returned no email with a link in it")
+    if len(body.split()) > MAX_WORDS:
+        subject, body = shorten(subject, body, today)
     return subject, body
 
 
