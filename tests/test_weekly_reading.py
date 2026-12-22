@@ -196,6 +196,34 @@ def test_research_record_counts_only_what_worked():
                       "seen": {"example.org/essay", "seen.example/page"}}
 
 
+WALL = "The page is a bot check titled 'Checking your browser - reCAPTCHA'. It holds no article text."
+
+
+def test_a_page_that_answered_with_a_wall_is_seen_but_not_opened():
+    article_about_captchas = "CAPTCHA tests were introduced in 2003. " * 60          # long: a real page
+    lines = [
+        use("f1", "WebFetch", {"url": "https://walled.example/paper", "prompt": "p"}), result("f1", WALL),
+        use("f2", "WebFetch", {"url": "https://retry.example/paper", "prompt": "p"}), result("f2", WALL),
+        use("f3", "WebFetch", {"url": "https://retry.example/paper/", "prompt": "q"}), result("f3", "Title: X. n = 257."),
+        use("f4", "WebFetch", {"url": "https://history.example/captcha", "prompt": "p"}),
+        result("f4", article_about_captchas),
+    ]
+    record = wr.research_record(am.stream_tool_calls(lines))
+    assert record["opened"] == {"retry.example/paper", "history.example/captcha"}     # the second try counted
+    assert record["seen"] == record["opened"] | {"walled.example/paper"}
+    # so a link to the walled page is named in the footer instead of passing as read
+    links = wr.check_links("Read https://walled.example/paper", record)
+    assert links == {"search_only": ["https://walled.example/paper"], "unseen": []}
+
+
+def test_hit_a_wall_by_hand():
+    assert wr.hit_a_wall(WALL)
+    assert wr.hit_a_wall("Access denied (403 Forbidden).")
+    assert wr.hit_a_wall("I was unable to access the page.")
+    assert not wr.hit_a_wall("Title: Pay-what-you-want. 8.39% of 28,263 bought at $0.92.")
+    assert not wr.hit_a_wall("x" * wr.WALL_MAX_CHARS + " captcha")                    # long answers are pages
+
+
 def test_research_session_gets_web_tools_and_public_material_only(pipeline):
     dossier, record = wr.research("GOALS: be number one", ["angle one"], ["https://old.example/sent"], TODAY)
     (cmd, user, timeout), = pipeline["research"]
@@ -256,7 +284,8 @@ def test_check_links_and_the_footer_text():
     assert links == {"search_only": ["https://www.found.example/3"], "unseen": ["https://invented.example/paper"]}
     assert wr.footer_lines(record, links, {"notion": "FileNotFoundError: gone"}) == [
         "Research this week: 12 searches, 1 pages opened.",
-        "Links above that I saw in search results but did not open: https://www.found.example/3",
+        "Links above that I saw but did not open and read (a search result only, or the site blocked "
+        "the page): https://www.found.example/3",
         "Links above that appear nowhere in this week's research, so check them before trusting them: "
         "https://invented.example/paper",
         "Written without: notion (FileNotFoundError: gone)",

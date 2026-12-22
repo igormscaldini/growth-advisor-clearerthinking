@@ -289,6 +289,9 @@ RESEARCH_SYSTEM = (
     "- Give each figure under the name and definition the page itself uses for it. Never rename "
     "a metric or say it measures something the page does not say it measures.\n"
     "- When a page summarises someone else's work, open the original and use that.\n"
+    "- A page that comes back as a bot check, a login wall or without the article's text has "
+    "not been opened. Try the publisher's own page, the author's copy or another host of the "
+    "same piece; if none works, drop it. Never fill in a page's details from memory.\n"
     "- Quality bar: specific, backed by evidence, not obvious. Drop listicles, SEO filler, hype "
     "and vendor pages whose numbers have no stated source.\n"
     "- Leave out every link in the already-sent list.\n"
@@ -332,12 +335,29 @@ def find_links(text: str) -> list[str]:
     return list(dict.fromkeys(u for u in found if urlsplit(u).netloc))
 
 
+# A fetch can "work" and still not be the page: the site answered with a bot check or refused
+# (found 2026-12-22: PubMed Central served "Checking your browser - reCAPTCHA" to one fetcher).
+# Such an answer is short and says so, and must not count as a page opened.
+WALL_RE = re.compile(
+    r"captcha|checking your browser|verify (that )?you are (a )?human|access denied|forbidden|"
+    r"enable javascript|unusual traffic|just a moment|cloudflare|no article (text|content)|"
+    r"did not load|(could not|unable to) (access|load|retrieve)", re.IGNORECASE)
+WALL_MAX_CHARS = 1500
+
+
+def hit_a_wall(answer: str) -> bool:
+    """True when a fetch's answer is short and speaks of a bot check or a refused page."""
+    return len(answer) < WALL_MAX_CHARS and bool(WALL_RE.search(answer))
+
+
 def research_record(calls: list[dict]) -> dict:
     """What the research session really did, from its own tool calls: how many searches
-    returned, which pages it opened (normalised URLs), and every URL it saw at all."""
+    returned, which pages it opened (normalised URLs; a page that only ever answered with a
+    wall is not opened), and every URL it saw at all."""
     worked = [c for c in calls if c.get("result") and not c.get("is_error")]
-    opened = {norm_url(str(c["input"].get("url") or "")) for c in worked if c["name"] == "WebFetch"} - {""}
-    seen = set(opened)
+    fetched = [(norm_url(str(c["input"].get("url") or "")), c["result"]) for c in worked if c["name"] == "WebFetch"]
+    opened = {url for url, answer in fetched if url and not hit_a_wall(answer)}
+    seen = opened | {url for url, _ in fetched if url}
     for call in worked:
         seen.update(norm_url(u) for u in find_links(call["result"]))
     return {"searches": sum(c["name"] == "WebSearch" for c in worked), "opened": opened, "seen": seen}
@@ -393,11 +413,12 @@ WRITE_SYSTEM = (
     "when you have them, then two or three numbered questions that are hard, specific and "
     "answerable this week. No generic journaling prompts.\n"
     "ONE SMALL MOVE: one action of 15 minutes or less that follows from the reflection.\n"
-    "ON THE RADAR: two to four other items from the dossier, each with one or two sentences on "
+    "ON THE RADAR: two or three other items from the dossier, each with one or two sentences on "
     "why it matters to Clearer Thinking, and its URL.\n"
     "LEFT OUT: one or two things considered and dropped, with the reason, so he sees the breadth "
     "of the search.\n\n"
-    "Rules: 450 to 650 words, never more than 700. Use only URLs that appear in the dossier, "
+    "Rules: 450 to 600 words, and never more than 650: he wants it succinct, so cut the weakest "
+    "sentence before you add one. Use only URLs that appear in the dossier, "
     "copied exactly. Use "
     "only facts and figures from the dossier or from his own data above, and never invent a "
     "number, a date, an author or a quote. When you say one of his figures rose or fell, take "
@@ -460,7 +481,8 @@ def footer_lines(record: dict, links: dict, errors: dict[str, str]) -> list[str]
     """What the script adds under the letter: the true research counts and anything to mistrust."""
     lines = [f"Research this week: {record['searches']} searches, {len(record['opened'])} pages opened."]
     if links["search_only"]:
-        lines.append("Links above that I saw in search results but did not open: " + ", ".join(links["search_only"]))
+        lines.append("Links above that I saw but did not open and read (a search result only, or the "
+                     "site blocked the page): " + ", ".join(links["search_only"]))
     if links["unseen"]:
         lines.append("Links above that appear nowhere in this week's research, so check them before "
                      "trusting them: " + ", ".join(links["unseen"]))

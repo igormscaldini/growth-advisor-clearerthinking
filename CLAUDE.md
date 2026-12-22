@@ -81,13 +81,18 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   (WebSearch + WebFetch only, public material only: `ROLE`, GOALS.md, angles, links already sent) -> dossier; WRITE (no tools,
   private context + dossier). Never give the web session his notes, and never give a session that holds them a web tool. In code,
   not in the prompt: minimum 6 searches and 4 opened pages or no edition; footer counts and the link check come from the stream's
-  tool record (`research_record`, `check_links`); em dashes stripped; editions logged encrypted in `advisor_memory/reading/` and
+  tool record (`research_record`, `check_links`; a fetch that answered with a bot check is not an opened page, `hit_a_wall`); em dashes stripped; editions logged encrypted in `advisor_memory/reading/` and
   pushed. Goal figures come from the committed `frontend/public/snapshot.json`, so the job has no data credentials. Nothing private
   may be printed there on CI (public logs): `say()` lines are counts only, and `--dry-run` prints the text only off CI. Replies to
   an edition go through `advisor_reply.py` (`READING_SUBJECT`, and only in a thread that holds an edition: `thread_has_edition`),
   whose `remember_this` is how his feedback reaches the next editions. CLI facts verified 2026-12-22 (2.1.x): `--setting-sources ""
   --strict-mcp-config --tools "WebSearch,WebFetch" --allowedTools WebSearch WebFetch` gives a headless session exactly those two
   tools; WebFetch returns a small model's answer about the page, not the page text, so "opened" is the honest word, not "read".
+  Learned from the first runs (2026-12-22): the writer compared a 28-day figure with a 30-day one and read GA4 users as visitors,
+  hence `MISLEADING` and `HOW_TO_READ` in `goal_figures`; it overshoots its word limit by about 15% (781 words against "at most
+  700"), hence the 450-600 target; the research renamed a metric, hence the "page's own name and definition" rule. To test a
+  prompt change cheaply, re-run only `write_edition` on a saved dossier (one call) instead of the whole pipeline. To check a
+  page that blocks fetchers (PubMed Central does), open it in Chrome: its bot check redirects by itself after a few seconds.
 - Task bot (2026-11-18; guide, setup and limits in `bots/TASK_BOT.md`): Igor forwards an email to his `+claude` Gmail address with an
   instruction on top and `task_bot.py` carries it out through headless Claude Code whose only tool is `task_bot.py --tool <name> '<json>'`
   (the shared bridge is `tool_bridge.py`, also used by `advisor_reply.py`). The catalogue and EVERY safety limit live in `task_actions.py`,
@@ -287,6 +292,11 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   with no history (trust recipient counts, not segment names); beehiiv `spam_reports` exclude Gmail (only Google Postmaster Tools
   has them); per-provider responses are 10-25 KB each, so pull them through subagents that write JSON; `GET /posts/{id}?expand[]=free_email_content`
   returns the email HTML; the GA4 `email_open` event (Igor's pixel, in every OHI since Aug 5, 2026) is an independent open count.
+  That pixel also INFLATES GA4 `totalUsers` (found 2026-12-22): each opened email is a "user" with no session. Nov 23 to Dec 22,
+  2026: totalUsers 256,612, of which `email_open` alone 177,022 users and 0 sessions; `activeUsers` 79,413; sessions 99,486. So
+  `data_layer.py`'s GA4 `users` (snapshot `ga4.users`, the Friday letter's `ga4_users`) is not website visitors and can exceed
+  sessions. Not fixed as of 2026-12-22 (Igor told, his call); for visitors use `activeUsers`, sessions, or exclude `email_open`.
+  `weekly_reading.goal_figures` leaves the figure out for this reason.
 - `reports/Large newsletter list management.md` (2026-11-09): how 1M+ newsletters run their lists and sends vs a read-only audit of
   CT's beehiiv account, 17 scored recommendations (memory note `project_large_newsletter_list_management_2026_11`). The Markdown is
   the single source; `reports/large_newsletter_list_management_2026-11-09_src/build.py` renders the HTML (score badges + glance table).
