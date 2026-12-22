@@ -372,10 +372,14 @@ def _child_env() -> dict[str, str]:
 
 
 def claude_code_command(system: str, tools: list[str] | None = None,
-                        allowed_tools: list[str] | None = None) -> list[str]:
+                        allowed_tools: list[str] | None = None, stream: bool = False) -> list[str]:
     """argv for one headless call. No settings files (so no hooks and no CLAUDE.md), no MCP
-    connectors (their tool schemas cost ~80k tokens per call), no session persistence."""
-    cmd = [find_claude_binary(), "-p", "--output-format", "json", "--no-session-persistence",
+    connectors (their tool schemas cost ~80k tokens per call), no session persistence.
+    `stream` asks for the event stream instead of one JSON result: it carries every tool call
+    and its result, for callers that check what the session did (run it with
+    run_connector_session, read it with stream_tool_calls)."""
+    output = ["--verbose", "--output-format", "stream-json"] if stream else ["--output-format", "json"]
+    cmd = [find_claude_binary(), "-p", *output, "--no-session-persistence",
            "--setting-sources", "", "--strict-mcp-config",
            "--tools", ",".join(tools) if tools else "",
            "--model", advisor_model(), "--system-prompt", system]
@@ -433,7 +437,8 @@ def connector_command(system: str, allowed_tools: list[str], extra_args: list[st
 
 
 def run_connector_session(cmd: list[str], user: str, timeout: int = CLI_TIMEOUT_S) -> tuple[list[str], str]:
-    """Run a connector_command (user prompt on stdin) in a throwaway directory. Returns the
+    """Run a stream-json command (a connector_command, or claude_code_command with stream=True;
+    user prompt on stdin) in a throwaway directory. Returns the
     stream-json lines and the final reply text; raises with the CLI's message on failure."""
     with tempfile.TemporaryDirectory(prefix="advisor-connector-") as tmp:
         proc = subprocess.run(cmd, input=user, capture_output=True, text=True, cwd=tmp,

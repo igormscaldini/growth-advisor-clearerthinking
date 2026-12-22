@@ -49,7 +49,6 @@ import os
 import statistics
 import subprocess
 import sys
-import traceback
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -839,19 +838,10 @@ def load_memory_updates(path: Path | None) -> list:
 
 def send_or_alert(subject: str, body: str, header_tag: str, label: str) -> bool:
     """Email Igor's inbox; when the email transport itself is down, alert on Slack instead."""
-    try:
-        email_transport.send_email(subject, body, EMAIL_TO, from_label="CT Growth Advisor",
-                                   header_tag=header_tag, to_inbox=True)
-        print("[advisor] email sent.", file=sys.stderr)
-        return True
-    except Exception as e:  # noqa: BLE001
-        reason = f"{type(e).__name__}: {e}"
-        print(f"[error] email send failed: {reason}", file=sys.stderr)
-        traceback.print_exc()
-        extra_fix = "Check GMAIL_APP_PASSWORD (App Password may be revoked/expired) or run `.venv/bin/python weekly_advisor.py --dry-run` to inspect."
-        if email_transport.slack_fallback(reason, label, extra_fix):
-            print("[advisor] notified via Slack fallback.", file=sys.stderr)
-        return False
+    return email_transport.send_or_alert(
+        subject, body, EMAIL_TO, header_tag=header_tag, label=label,
+        extra_fix="Check GMAIL_APP_PASSWORD (App Password may be revoked/expired) or run "
+                  "`.venv/bin/python weekly_advisor.py --dry-run` to inspect.")
 
 
 def finish_and_send(history: list[dict], narrative: str, errors: dict[str, str], dry_run: bool,

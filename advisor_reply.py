@@ -1,6 +1,7 @@
-"""Reply handler for the weekly growth-advisor email.
+"""Reply handler for the advisor's emails: the Friday "Weekly Growth Report" and the Monday
+"Weekly read" (weekly_reading.py).
 
-When Igor replies to a "Weekly Growth Report" email with a question, this:
+When Igor replies to one of them with a question or with feedback, this:
   1. Finds unread replies in those threads (Gmail API).
   2. Hands the question to Claude with live data tools (GA4 / Stripe / beehiiv / GSC),
      so it can pull specific, on-demand data to answer, not just reuse the weekly numbers.
@@ -40,6 +41,7 @@ import advisor_inbox
 import advisor_memory as mem
 import tool_bridge
 import weekly_advisor as wa
+import weekly_reading
 from data_layer import (
     beehiiv_metrics,
     ga4_audience_metrics,
@@ -55,6 +57,10 @@ from data_layer import (
 
 ADVISOR_HEADER = "X-CT-Advisor"
 SUBJECT_MATCH = "Weekly Growth Report"
+# Replies to the Monday weekly read are answered too, so his feedback on it reaches the durable
+# memory (remember_this) that the next editions read. Its subject is a phrase other senders use
+# as well, so a message matched by it alone only counts when its thread holds one of our editions.
+READING_SUBJECT = weekly_reading.SUBJECT_PREFIX
 TOOL_SCRIPT = "advisor_reply.py"
 DRY_RUN_ENV = "ADVISOR_REPLY_DRY_RUN"
 
@@ -313,7 +319,10 @@ def answer_question(question: str) -> str:
     today = date.today().isoformat()
     system = (
         "You are Igor's AI growth advisor for Clearer Thinking (clearerthinking.org). Igor replied "
-        "to your weekly report with a question. Answer it precisely using the data tools when you "
+        "to one of your emails, the Friday growth report or the Monday weekly read, with a question "
+        "or with feedback. When it is feedback on how an email should be written or what it should "
+        "cover, save it with remember_this and confirm in one or two lines what you will do "
+        "differently. Otherwise answer it precisely using the data tools when you "
         f"need specific numbers (today is {today}; the business sells a paid subscription, a $9 "
         "personality-test PDF, a $35/$17.50 cognitive assessment, and runs a beehiiv newsletter). "
         "Pull real data rather than guessing. Reply in PLAIN TEXT (no markdown/asterisks), concise "
@@ -347,21 +356,36 @@ def _extract_plain(payload: dict) -> str:
     return advisor_inbox.extract_plain(payload)
 
 
+def pending_query() -> str:
+    """Gmail search for unread mail whose subject carries either email's name ({a b} means OR)."""
+    return f'is:unread newer_than:14d {{subject:"{SUBJECT_MATCH}" subject:"{READING_SUBJECT}"}}'
+
+
+def thread_has_edition(svc, thread_id: str) -> bool:
+    """True when the thread holds a weekly read we sent (its X-CT-Advisor header says so)."""
+    thread = svc.users().threads().get(userId="me", id=thread_id, format="metadata",
+                                       metadataHeaders=[ADVISOR_HEADER]).execute()
+    return any(_header(m.get("payload", {}).get("headers", []), ADVISOR_HEADER) == weekly_reading.HEADER_TAG
+               for m in thread.get("messages", []))
+
+
 def find_pending(svc) -> list[dict]:
-    """Unread replies from the account owner in Weekly Growth Report threads (skip our own sends).
+    """Unread replies in Weekly Growth Report and Weekly read threads (skip our own sends).
 
     Note: the advisor sends from Igor's own address to himself, so his replies land under
-    SENT (no INBOX label). We therefore do NOT filter `in:inbox` — the X-CT-Advisor header
+    SENT (no INBOX label). We therefore do NOT filter `in:inbox`: the X-CT-Advisor header
     is what distinguishes our own outgoing mail from a genuine question.
     """
-    q = f'is:unread newer_than:14d subject:"{SUBJECT_MATCH}"'
-    listing = svc.users().messages().list(userId="me", q=q, maxResults=20).execute()
+    listing = svc.users().messages().list(userId="me", q=pending_query(), maxResults=20).execute()
     pending = []
     for ref in listing.get("messages", []):
         msg = svc.users().messages().get(userId="me", id=ref["id"], format="full").execute()
         headers = msg.get("payload", {}).get("headers", [])
         if _header(headers, ADVISOR_HEADER):
             continue  # our own report/answer, not a question
+        if (SUBJECT_MATCH.lower() not in _header(headers, "Subject").lower()
+                and not thread_has_edition(svc, msg["threadId"])):
+            continue  # someone else's "weekly read", not a reply to ours
         pending.append({
             "id": msg["id"],
             "threadId": msg["threadId"],

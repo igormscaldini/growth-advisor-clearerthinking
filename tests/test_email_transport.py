@@ -68,3 +68,22 @@ def test_send_email_passes_to_inbox_through(monkeypatch):
     email_transport.send_email("s", "b", "to@example.com", to_inbox=True)
     email_transport.send_email("s", "b", "to@example.com")
     assert [a[-1] for a in seen] == [True, False]
+
+
+def test_send_or_alert_files_the_email_in_the_inbox_and_says_so_on_slack_when_it_cannot(monkeypatch):
+    sent, slack = [], []
+    monkeypatch.setattr(email_transport, "send_email", lambda *a, **k: sent.append((a, k)))
+    monkeypatch.setattr(email_transport, "slack_fallback", lambda *a: slack.append(a) or True)
+    assert email_transport.send_or_alert("Subj", "Body", "to@example.com", header_tag="reading",
+                                         label="Weekly read") is True
+    assert sent == [(("Subj", "Body", "to@example.com"),
+                     {"from_label": "CT Growth Advisor", "header_tag": "reading", "to_inbox": True})]
+    assert slack == []
+
+    def down(*a, **k):
+        raise RuntimeError("gmail down")
+
+    monkeypatch.setattr(email_transport, "send_email", down)
+    assert email_transport.send_or_alert("Subj", "Body", "to@example.com", header_tag="reading",
+                                         label="Weekly read", extra_fix="Try again.") is False
+    assert slack == [("RuntimeError: gmail down", "Weekly read", "Try again.")]

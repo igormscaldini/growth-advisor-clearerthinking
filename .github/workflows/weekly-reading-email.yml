@@ -1,0 +1,72 @@
+name: Weekly read email
+
+on:
+  schedule:
+    # Mondays 08:00 UTC = 05:00 America/Sao_Paulo. Early on purpose: GitHub starts scheduled
+    # runs on this repository hours late, and the email should be there on Monday morning.
+    - cron: "0 8 * * 1"
+  workflow_dispatch:        # allow manual runs from the Actions UI or `gh workflow run`
+    inputs:
+      dry_run:
+        description: "Research and write, but send and log nothing (the text is never printed: these logs are public)"
+        type: boolean
+        default: false
+
+# Pushes the encrypted log of editions sent (advisor_memory/reading/log.json.enc), so the next
+# edition does not repeat a link. Hence contents:write.
+permissions:
+  contents: write
+
+concurrency:
+  group: weekly-reading-email
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    # Planning and writing take a few minutes; the web research may take 25 and is tried twice.
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install Claude Code CLI
+        # Claude works through headless Claude Code on Igor's subscription (no Anthropic API
+        # credits). Needs the CLAUDE_CODE_OAUTH_TOKEN secret: `claude setup-token` locally,
+        # then `gh secret set CLAUDE_CODE_OAUTH_TOKEN`.
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Research, write and send the weekly read
+        env:
+          # the three Claude calls (plan, web research, write)
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ADVISOR_MODEL: ${{ secrets.ADVISOR_MODEL }}
+          # decrypts advisor_memory/*.enc (durable memory, session digests, meeting notes, the
+          # Notion copy, the log of editions sent)
+          ADVISOR_MEMORY_KEY: ${{ secrets.ADVISOR_MEMORY_KEY }}
+          # email transport (Gmail API through the shared Google token)
+          OAUTH_CLIENT_JSON: ${{ secrets.OAUTH_CLIENT_JSON }}
+          GOOGLE_TOKEN_JSON: ${{ secrets.GOOGLE_TOKEN_JSON }}
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ADVISOR_EMAIL_TO: ${{ secrets.ADVISOR_EMAIL_TO }}
+          # optional Slack fallback when email transport is down
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_DEFAULT_CHANNEL: ${{ secrets.SLACK_DEFAULT_CHANNEL }}
+          DRY_RUN_INPUT: ${{ inputs.dry_run }}
+        # Exits non-zero when no edition went out, so the run shows red and GitHub emails Igor.
+        run: |
+          if [ "$DRY_RUN_INPUT" = "true" ]; then
+            python weekly_reading.py --dry-run
+          else
+            python weekly_reading.py
+          fi

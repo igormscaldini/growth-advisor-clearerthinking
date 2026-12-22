@@ -4,7 +4,9 @@ Primary path: Gmail API using the shared Google OAuth token (needs the gmail.sen
 works from cloud IPs (GitHub Actions). SMTP is a local-only fallback (Google blocks
 app-password login from datacenter IPs). Slack is the last resort when email itself is down.
 
-Shared by weekly_advisor.py and seo_advisor.py so both reports use one send path.
+Shared by weekly_advisor.py, weekly_reading.py, seo_advisor.py and the other emailing scripts
+so every report uses one send path. `send_or_alert` is the whole "send, or say on Slack why
+not" step for an email Igor must notice.
 """
 from __future__ import annotations
 
@@ -12,6 +14,7 @@ import os
 import smtplib
 import ssl
 import sys
+import traceback
 from email.mime.text import MIMEText
 
 from dotenv import load_dotenv
@@ -101,6 +104,24 @@ def send_email(
             raise RuntimeError(
                 f"Gmail API failed ({api_err}); SMTP fallback failed ({smtp_err})"
             ) from smtp_err
+
+
+def send_or_alert(subject: str, body: str, to_addr: str, *, header_tag: str, label: str,
+                  from_label: str = "CT Growth Advisor", extra_fix: str = "") -> bool:
+    """Email `to_addr`, filed in the inbox as unread; when the email transport itself is down
+    (the one thing that cannot email about itself), alert on Slack instead, where `label` names
+    the report. Returns whether the email went out; never raises."""
+    try:
+        send_email(subject, body, to_addr, from_label=from_label, header_tag=header_tag, to_inbox=True)
+        print(f"[email] {label}: sent.", file=sys.stderr)
+        return True
+    except Exception as e:  # noqa: BLE001
+        reason = f"{type(e).__name__}: {e}"
+        print(f"[error] {label}: email send failed: {reason}", file=sys.stderr)
+        traceback.print_exc()
+        if slack_fallback(reason, label, extra_fix):
+            print(f"[email] {label}: notified via Slack fallback.", file=sys.stderr)
+        return False
 
 
 def slack_fallback(reason: str, report_label: str, extra_fix: str = "") -> bool:

@@ -74,6 +74,20 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   see `bots/ADVISOR_ROUTINE.md`) is an optional alternative scheduler, not the default.
   `advisor_inbox.py`: Gmail scan of the week's threads. `advisor_conversations.py`: digests
   Claude Code transcripts. `advisor_memory.py`: the encrypted memory store all of them share.
+- Weekly read (2026-12-22; `weekly_reading.py`, `weekly-reading-email.yml`, Mondays 08:00 UTC; README has the full entry): one
+  reading suggestion, a reflection for Igor's work, a radar of the week. He asked for it DAILY on 2026-12-21 and as "the weekly
+  email with reading and reflections" on 2026-12-22; the cadence is only the cron line. Three headless calls, and the split is the
+  safety design, keep it: PLAN (no tools, private context) -> at most 10 short search angles (capped in `parse_angles`); RESEARCH
+  (WebSearch + WebFetch only, public material only: `ROLE`, GOALS.md, angles, links already sent) -> dossier; WRITE (no tools,
+  private context + dossier). Never give the web session his notes, and never give a session that holds them a web tool. In code,
+  not in the prompt: minimum 6 searches and 4 opened pages or no edition; footer counts and the link check come from the stream's
+  tool record (`research_record`, `check_links`); em dashes stripped; editions logged encrypted in `advisor_memory/reading/` and
+  pushed. Goal figures come from the committed `frontend/public/snapshot.json`, so the job has no data credentials. Nothing private
+  may be printed there on CI (public logs): `say()` lines are counts only, and `--dry-run` prints the text only off CI. Replies to
+  an edition go through `advisor_reply.py` (`READING_SUBJECT`, and only in a thread that holds an edition: `thread_has_edition`),
+  whose `remember_this` is how his feedback reaches the next editions. CLI facts verified 2026-12-22 (2.1.x): `--setting-sources ""
+  --strict-mcp-config --tools "WebSearch,WebFetch" --allowedTools WebSearch WebFetch` gives a headless session exactly those two
+  tools; WebFetch returns a small model's answer about the page, not the page text, so "opened" is the honest word, not "read".
 - Task bot (2026-11-18; guide, setup and limits in `bots/TASK_BOT.md`): Igor forwards an email to his `+claude` Gmail address with an
   instruction on top and `task_bot.py` carries it out through headless Claude Code whose only tool is `task_bot.py --tool <name> '<json>'`
   (the shared bridge is `tool_bridge.py`, also used by `advisor_reply.py`). The catalogue and EVERY safety limit live in `task_actions.py`,

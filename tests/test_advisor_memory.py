@@ -176,6 +176,13 @@ def test_claude_code_command_shape(monkeypatch):
     assert cmd[cmd.index("--tools") + 1] == "Bash"
     assert cmd[cmd.index("--allowedTools") + 1] == "Bash(python x --tool:*)"
 
+    # stream=True: the event stream, which carries the tool calls (weekly_reading's web research)
+    cmd = am.claude_code_command("SYS", tools=["WebSearch", "WebFetch"], allowed_tools=["WebSearch", "WebFetch"],
+                                 stream=True)
+    assert cmd[cmd.index("--output-format") + 1] == "stream-json" and "--verbose" in cmd
+    assert cmd[cmd.index("--tools") + 1] == "WebSearch,WebFetch" and "--strict-mcp-config" in cmd
+    assert cmd[cmd.index("--allowedTools") + 1:] == ["WebSearch", "WebFetch"]
+
 
 def test_parse_claude_code_result():
     ok = json.dumps({"is_error": False, "result": "  Dear Igor  ", "num_turns": 1,

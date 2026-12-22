@@ -92,3 +92,80 @@ def test_durable_bytes_detects_child_process_writes(monkeypatch, tmp_path):
     assert ar._durable_bytes() == b""
     f.write_bytes(b"abc")
     assert ar._durable_bytes() == b"abc"
+
+
+# --- which emails count as a reply to answer ------------------------------------------------
+class FakeGmail:
+    """The three Gmail calls find_pending makes, over messages and threads held in memory."""
+
+    def __init__(self, messages, threads):
+        self.msgs, self.threads_by_id, self.queries, self.thread_gets = messages, threads, [], []
+
+    def users(self):
+        return self
+
+    def messages(self):
+        return _Calls(self, "messages")
+
+    def threads(self):
+        return _Calls(self, "threads")
+
+
+class _Calls:
+    def __init__(self, gmail, kind):
+        self.gmail, self.kind = gmail, kind
+
+    def list(self, userId, q, maxResults):
+        self.gmail.queries.append(q)
+        return _Result({"messages": [{"id": m["id"]} for m in self.gmail.msgs]})
+
+    def get(self, userId, id, format, metadataHeaders=None):
+        if self.kind == "threads":
+            self.gmail.thread_gets.append(id)
+            return _Result(self.gmail.threads_by_id[id])
+        return _Result(next(m for m in self.gmail.msgs if m["id"] == id))
+
+
+class _Result:
+    def __init__(self, value):
+        self.value = value
+
+    def execute(self):
+        return self.value
+
+
+def _mail(msg_id, thread_id, subject, advisor_tag=None):
+    headers = [{"name": "Subject", "value": subject}, {"name": "From", "value": "someone@example.com"}]
+    if advisor_tag:
+        headers.append({"name": ar.ADVISOR_HEADER, "value": advisor_tag})
+    return {"id": msg_id, "threadId": thread_id, "payload": {"headers": headers}}
+
+
+def test_pending_query_covers_both_emails():
+    assert ar.pending_query() == ('is:unread newer_than:14d '
+                                  '{subject:"Weekly Growth Report" subject:"Weekly read"}')
+
+
+def test_find_pending_answers_weekly_read_replies_only_in_threads_that_hold_an_edition(monkeypatch):
+    monkeypatch.setattr(ar, "_extract_plain", lambda payload: "the text")
+    edition = _mail("e1", "t-ours", "Weekly read: a hook", advisor_tag=ar.weekly_reading.HEADER_TAG)
+    svc = FakeGmail(
+        messages=[
+            _mail("m1", "t-report", "Re: Weekly Growth Report, week of 2026-12-14"),   # as before: no thread check
+            _mail("m2", "t-ours", "Re: Weekly read: a hook"),                          # his reply to our edition
+            _mail("m3", "t-theirs", "Your weekly read: 5 stories"),                    # someone else's newsletter
+            edition,                                                                   # our own email, still unread
+            _mail("m4", "t-ours", "Re: Weekly read: a hook", advisor_tag="answer"),    # our own answer
+        ],
+        threads={"t-ours": {"messages": [edition, _mail("m2", "t-ours", "Re: Weekly read: a hook")]},
+                 "t-theirs": {"messages": [_mail("m3", "t-theirs", "Your weekly read: 5 stories")]}})
+    pending = ar.find_pending(svc)
+    assert [p["id"] for p in pending] == ["m1", "m2"]
+    assert svc.queries == [ar.pending_query()]
+    assert svc.thread_gets == ["t-ours", "t-theirs"]          # never for the growth report, never for our own mail
+    assert pending[1]["question"] == "the text" and pending[1]["threadId"] == "t-ours"
+
+
+def test_a_thread_whose_only_advisor_mail_is_the_friday_report_is_not_a_weekly_read_thread():
+    svc = FakeGmail([], {"t": {"messages": [_mail("r", "t", "Weekly Growth Report", advisor_tag="report")]}})
+    assert ar.thread_has_edition(svc, "t") is False
