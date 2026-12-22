@@ -34,6 +34,12 @@ def names(items):
     return [i.name for i in items]
 
 
+def left_out(request):
+    """The event names a request's filter excludes (ga4_client.website_only)."""
+    f = request.dimension_filter.not_expression.filter
+    return (f.field_name, list(f.in_list_filter.values))
+
+
 class FakeGA4:
     """Answers a report from `tables`: (dimension names, metric names) -> rows. Unknown reports fail loudly."""
 
@@ -61,8 +67,10 @@ def ga4(monkeypatch):
     return install
 
 
-def test_users_means_active_users():
+def test_users_means_active_users_and_email_opens_are_not_visits():
     assert ga4_client.USERS_METRIC == "activeUsers"
+    assert ga4_client.NON_VISIT_EVENTS == ("email_open",)
+    assert left_out(SimpleNamespace(dimension_filter=ga4_client.website_only())) == ("eventName", ["email_open"])
 
 
 def test_audience_metrics_ask_for_website_users(ga4):
@@ -78,6 +86,7 @@ def test_audience_metrics_ask_for_website_users(ga4):
         "users": 3415, "sessions": 3919, "pageviews": 8100, "modules_started": 1200, "modules_finished": 400}
     # the first request is the top line, and it never asks for totalUsers
     assert names(fake.requests[0].metrics) == ["activeUsers", "sessions", "screenPageViews"]
+    assert left_out(fake.requests[0]) == ("eventName", ["email_open"])     # and never counts an opened email
     assert all("totalUsers" not in names(r.metrics) for r in fake.requests)
 
 
@@ -92,6 +101,7 @@ def test_daily_users_ask_for_website_users(ga4):
     assert dl.ga4_daily_users(date(2026, 12, 14), DAY) == [
         {"date": "2026-12-14", "users": 2900}, {"date": "2026-12-15", "users": 3415}]
     assert [names(r.metrics) for r in fake.requests] == [["activeUsers"]]
+    assert left_out(fake.requests[0]) == ("eventName", ["email_open"])
 
 
 def test_daily_users_and_events_ask_for_website_users(ga4):
@@ -110,6 +120,7 @@ def test_daily_users_and_events_ask_for_website_users(ga4):
          "accepted_privacy": 0, "modules_finished": 5},
     ]
     assert names(fake.requests[0].metrics) == ["activeUsers"]
+    assert left_out(fake.requests[0]) == ("eventName", ["email_open"])
 
 
 def test_total_users_is_requested_only_where_a_real_page_is_required():

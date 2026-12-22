@@ -68,7 +68,7 @@ def ga4_audience_metrics(start: date, end: date) -> dict:
         Metric,
         RunReportRequest,
     )
-    from ga4_client import USERS_METRIC, get_client, property_path
+    from ga4_client import USERS_METRIC, get_client, property_path, website_only
 
     client = get_client()
     rng = DateRange(start_date=str(start), end_date=str(end))
@@ -78,6 +78,7 @@ def ga4_audience_metrics(start: date, end: date) -> dict:
         property=property_path(),
         date_ranges=[rng],
         metrics=[Metric(name=USERS_METRIC), Metric(name="sessions"), Metric(name="screenPageViews")],
+        dimension_filter=website_only(),
     ))
     if top.rows:
         users = int(top.rows[0].metric_values[0].value)
@@ -112,13 +113,14 @@ def ga4_audience_metrics(start: date, end: date) -> dict:
 def ga4_daily_users(start: date, end: date) -> list[dict]:
     """Daily users for the time series chart."""
     from google.analytics.data_v1beta.types import DateRange, Dimension, Metric, OrderBy, RunReportRequest
-    from ga4_client import USERS_METRIC, get_client, property_path
+    from ga4_client import USERS_METRIC, get_client, property_path, website_only
 
     resp = get_client().run_report(RunReportRequest(
         property=property_path(),
         date_ranges=[DateRange(start_date=str(start), end_date=str(end))],
         dimensions=[Dimension(name="date")],
         metrics=[Metric(name=USERS_METRIC)],
+        dimension_filter=website_only(),
         order_bys=[OrderBy(dimension=OrderBy.DimensionOrderBy(dimension_name="date"))],
     ))
     out = []
@@ -144,7 +146,7 @@ def ga4_daily_users_and_events(start: date, end: date) -> list[dict]:
         OrderBy,
         RunReportRequest,
     )
-    from ga4_client import USERS_METRIC, get_client, property_path
+    from ga4_client import USERS_METRIC, get_client, property_path, website_only
 
     client = get_client()
     rng = DateRange(start_date=str(start), end_date=str(end))
@@ -154,6 +156,7 @@ def ga4_daily_users_and_events(start: date, end: date) -> list[dict]:
         date_ranges=[rng],
         dimensions=[Dimension(name="date")],
         metrics=[Metric(name=USERS_METRIC)],
+        dimension_filter=website_only(),
         order_bys=[OrderBy(dimension=OrderBy.DimensionOrderBy(dimension_name="date"))],
     ))
     users_by_date = {r.dimension_values[0].value: int(r.metric_values[0].value) for r in users.rows}

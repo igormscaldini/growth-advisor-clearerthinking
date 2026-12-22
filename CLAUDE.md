@@ -297,7 +297,10 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   fired since March 2026, not Aug 5 (`email_open` users by month: Apr 504,070, May 9,705, Jun 8, Jul 65,109, Aug 331,204, Sep
   357,371, Oct 251,680, Nov 184,725). Nov 23 to Dec 22: totalUsers 256,670, activeUsers 79,490, totalUsers without `email_open`
   80,520; on a send day (Dec 15) 32,086 against 3,415. FIXED 2026-12-22 at Igor's request: "users" in this project is
-  `ga4_client.USERS_METRIC` (`activeUsers`, the figure GA4's own reports call Users; 1.3% under totalUsers in pixel-free June 2026),
+  `ga4_client.USERS_METRIC` (`activeUsers`, the figure GA4's own reports call Users; 1.3% under totalUsers in pixel-free June 2026)
+  plus the filter `ga4_client.website_only()`, which leaves out `email_open` by name. The filter is a guard, a no-op today: opens
+  count as 0 active users and 0 sessions since July 2026, but only because of what the tracker sends (its June 2026 test sent 8
+  opens that GA4 counted as 8 active users and 8 sessions, and the tracker's code is said to carry that change). Both are
   used by `ga4_audience_metrics` and the two daily-users functions, so by the snapshot (`ga4.users`, `ga4_daily[].users`), the
   Friday letter (`ga4_users`, recomputed live for every past week, so its comparisons stay like for like) and the reply bot's
   `ga4_metrics` tool. The Flow tab was never affected (`flow_model.WEB` requires a real landing page) and keeps `totalUsers`;

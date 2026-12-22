@@ -22,6 +22,21 @@ PROPERTY_ID = os.getenv("GA4_PROPERTY_ID")
 # free of it, the two metrics were 1.3% apart (49,900 and 49,253).
 USERS_METRIC = "activeUsers"
 
+# Events sent to this property by a server, not by a visit to the site. Today they count as no
+# active user and no session, but that is the tracker's choice, not GA4's: in June 2026 a test
+# of the email tracker sent 8 opens that GA4 counted as 8 active users and 8 sessions. So every
+# whole-property count of visitors, sessions or pageviews also carries website_only().
+NON_VISIT_EVENTS = ("email_open",)
+
+
+def website_only():
+    """Dimension filter that leaves out NON_VISIT_EVENTS: a user or session is counted only for
+    its other events. A no-op on today's data (79,491 against 79,490 users, Nov 23 to Dec 22, 2026)."""
+    from google.analytics.data_v1beta.types import Filter, FilterExpression
+
+    return FilterExpression(not_expression=FilterExpression(filter=Filter(
+        field_name="eventName", in_list_filter=Filter.InListFilter(values=list(NON_VISIT_EVENTS)))))
+
 
 def get_client() -> BetaAnalyticsDataClient:
     if not TOKEN_FILE.exists():

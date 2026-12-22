@@ -32,13 +32,13 @@ In [data_layer.py](data_layer.py) (`ga4_audience_metrics`):
 
 ## Users: website visitors only
 
-"Users" in every dashboard figure, letter and analysis means `activeUsers` (GA4's own reports call it Users). The constant is `USERS_METRIC` in [ga4_client.py](ga4_client.py).
+"Users" in every dashboard figure, letter and analysis means `activeUsers` (GA4's own reports call it Users), counted without the events below. The constant is `USERS_METRIC` and the filter is `website_only()`, both in [ga4_client.py](ga4_client.py).
 
 Do not use `totalUsers` for a count that is not limited to a host, a page or a landing page. `totalUsers` counts every client id that sent any event, and the `email_open` event below is sent once per opened newsletter with no session, so whole-property `totalUsers` is mostly opened emails (Nov 23 to Dec 22, 2026: 256,670 `totalUsers` against 79,490 `activeUsers`).
 
 | GA4 event | What it actually means |
 |---|---|
-| `email_open` | Igor's email-open pixel (the `email-tracker` project on Vercel): one event per opened newsletter, sent server-side. It is an independent count of opens, not a website visit: no session, no host, no page. Present since March 2026, in volume in April 2026 and from July 2026 on. |
+| `email_open` | Igor's email-open pixel (the `email-tracker` project on Vercel): one event per opened newsletter, sent server-side. It is an independent count of opens, not a website visit: no session, no host, no page. Present since March 2026, in volume in April 2026 and from July 2026 on. Counts as no active user and no session today, but a June 2026 test of the tracker showed GA4 will count opens as both when the tracker sends them that way, hence the explicit filter. |
 
 ## Blog audio player
 
