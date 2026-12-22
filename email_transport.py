@@ -15,6 +15,7 @@ import smtplib
 import ssl
 import sys
 import traceback
+from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
 from dotenv import load_dotenv
@@ -35,8 +36,16 @@ TRANSPORT_FIX = (
 )
 
 
-def build_mime(subject: str, body: str, to_addr: str, from_label: str, header_tag: str) -> MIMEText:
-    msg = MIMEText(body, "plain", "utf-8")
+def build_mime(subject: str, body: str, to_addr: str, from_label: str, header_tag: str,
+               html: str | None = None):
+    """`html`: an HTML version of the same message. Mail programs show it and keep `body` as the
+    plain-text fallback (multipart/alternative, plain part first)."""
+    if html:
+        msg = MIMEMultipart("alternative")
+        msg.attach(MIMEText(body, "plain", "utf-8"))
+        msg.attach(MIMEText(html, "html", "utf-8"))
+    else:
+        msg = MIMEText(body, "plain", "utf-8")
     msg["Subject"] = subject
     msg["From"] = f"{from_label} <{EMAIL_FROM}>"
     msg["To"] = to_addr
@@ -46,7 +55,8 @@ def build_mime(subject: str, body: str, to_addr: str, from_label: str, header_ta
 
 
 def send_via_gmail_api(
-    subject: str, body: str, to_addr: str, from_label: str, header_tag: str, to_inbox: bool = False
+    subject: str, body: str, to_addr: str, from_label: str, header_tag: str, to_inbox: bool = False,
+    html: str | None = None,
 ) -> None:
     """`to_inbox`: Gmail files a message sent from an address to itself under Sent only, with no
     INBOX or UNREAD label (verified 2026-10-02 on every report this repo sends), so it never
@@ -60,7 +70,8 @@ def send_via_gmail_api(
 
     creds = Credentials.from_authorized_user_file(str(TOKEN_FILE))
     svc = build("gmail", "v1", credentials=creds, cache_discovery=False)
-    raw = base64.urlsafe_b64encode(build_mime(subject, body, to_addr, from_label, header_tag).as_bytes()).decode()
+    raw = base64.urlsafe_b64encode(
+        build_mime(subject, body, to_addr, from_label, header_tag, html).as_bytes()).decode()
     sent = svc.users().messages().send(userId="me", body={"raw": raw}).execute()
     if to_inbox:
         try:
@@ -71,7 +82,8 @@ def send_via_gmail_api(
             print(f"[warn] sent, but could not move it to the inbox: {e}", file=sys.stderr)
 
 
-def send_via_smtp(subject: str, body: str, to_addr: str, from_label: str, header_tag: str) -> None:
+def send_via_smtp(subject: str, body: str, to_addr: str, from_label: str, header_tag: str,
+                  html: str | None = None) -> None:
     """Fallback transport (works locally; Google blocks it from cloud IPs)."""
     if not GMAIL_APP_PASSWORD:
         raise RuntimeError("GMAIL_APP_PASSWORD not set")
@@ -79,7 +91,7 @@ def send_via_smtp(subject: str, body: str, to_addr: str, from_label: str, header
     with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ctx) as server:
         server.login(EMAIL_FROM, GMAIL_APP_PASSWORD)
         server.sendmail(
-            EMAIL_FROM, [to_addr], build_mime(subject, body, to_addr, from_label, header_tag).as_string()
+            EMAIL_FROM, [to_addr], build_mime(subject, body, to_addr, from_label, header_tag, html).as_string()
         )
 
 
@@ -90,15 +102,17 @@ def send_email(
     from_label: str = "CT Growth Advisor",
     header_tag: str = "report",
     to_inbox: bool = False,
+    html: str | None = None,
 ) -> None:
     """Try the Gmail API first, then SMTP. Raise with both errors if both fail."""
+    extra = {"html": html} if html else {}   # plain-text callers keep the exact call they always made
     try:
-        send_via_gmail_api(subject, body, to_addr, from_label, header_tag, to_inbox)
+        send_via_gmail_api(subject, body, to_addr, from_label, header_tag, to_inbox, **extra)
         return
     except Exception as api_err:  # noqa: BLE001
         print(f"[warn] Gmail API send failed: {api_err}", file=sys.stderr)
         try:
-            send_via_smtp(subject, body, to_addr, from_label, header_tag)
+            send_via_smtp(subject, body, to_addr, from_label, header_tag, **extra)
             return
         except Exception as smtp_err:  # noqa: BLE001
             raise RuntimeError(
@@ -107,12 +121,13 @@ def send_email(
 
 
 def send_or_alert(subject: str, body: str, to_addr: str, *, header_tag: str, label: str,
-                  from_label: str = "CT Growth Advisor", extra_fix: str = "") -> bool:
+                  from_label: str = "CT Growth Advisor", extra_fix: str = "", html: str | None = None) -> bool:
     """Email `to_addr`, filed in the inbox as unread; when the email transport itself is down
     (the one thing that cannot email about itself), alert on Slack instead, where `label` names
     the report. Returns whether the email went out; never raises."""
     try:
-        send_email(subject, body, to_addr, from_label=from_label, header_tag=header_tag, to_inbox=True)
+        send_email(subject, body, to_addr, from_label=from_label, header_tag=header_tag, to_inbox=True,
+                   **({"html": html} if html else {}))
         print(f"[email] {label}: sent.", file=sys.stderr)
         return True
     except Exception as e:  # noqa: BLE001

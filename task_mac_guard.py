@@ -166,7 +166,7 @@ _GIT_OPTS = r"(?:\s+(?:-[Cc]\s+(?:\"[^\"]*\"|'[^']*'|\S+)|--[\w-]+(?:=(?:\"[^\"]
 # Scripts in Igor's projects that change a live account or site when run (best effort, by name).
 KNOWN_CHANGERS = ("reactivate_segment|apply_changes|wix_publish_hub|redirect_duplicates|tools_redirects"
                   "|members_only_programs|link_docs_in_sheet|inbox_drafter|weekly_advisor"
-                  "|site_health_check|stripe_cancellations_report|seo_advisor|auth_\\w+|set_\\w+")
+                  "|site_health_check|stripe_cancellations_report|seo_advisor|ads_agent|auth_\\w+|set_\\w+")
 _CHANGE_FLAGS = r"--(?:apply|rebuild|rollback|publish|send(?:-letter)?|github|sheets|new-sheet|sync|deploy|live|push)\b"
 
 OUTWARD_BASH = [   # refused until Igor's yes

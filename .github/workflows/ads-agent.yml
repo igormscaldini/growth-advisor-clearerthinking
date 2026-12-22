@@ -1,0 +1,95 @@
+name: Google Ads agent
+
+on:
+  schedule:
+    # Twice a day (06:30 and 12:30 US Eastern in winter, the Google Ads account's clock). The first
+    # run of a Monday does the weekly cycle; every other run is the daily watch, which emails only
+    # when it acted or found something. Two runs because GitHub sometimes drops a scheduled run on
+    # this repository, and the weekly cycle should not wait a week for it.
+    - cron: "30 11 * * *"
+    - cron: "30 17 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "auto = what is due today; weekly = the weekly cycle now; creative = weekly plus the monthly asset step; daily = only the watch"
+        type: choice
+        options: [auto, daily, weekly, creative]
+        default: auto
+      dry_run:
+        description: "Decide and report, change nothing in Google Ads (Google still validates each change)"
+        type: boolean
+        default: false
+      undo:
+        description: "Reverse this change number of the ledger (leave empty for a normal run)"
+        type: string
+        default: ""
+
+# Pushes the encrypted log of changes (advisor_memory/ads/ledger.json.enc): the limits per week and
+# per month are counted from it, and `--undo` reads it. Hence contents:write.
+permissions:
+  contents: write
+
+concurrency:
+  group: ads-agent
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install Claude Code CLI
+        # The language steps (search terms, placements, headlines, the summary) run through headless
+        # Claude Code on Igor's subscription. Needs the CLAUDE_CODE_OAUTH_TOKEN secret.
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Run the Google Ads agent
+        env:
+          # LIVE only when the repository variable ADS_AGENT_LIVE is 1. Without it every run is a
+          # dry run that reports what it would have done: `gh variable delete ADS_AGENT_LIVE`.
+          ADS_AGENT_LIVE: ${{ vars.ADS_AGENT_LIVE }}
+          # Google Ads (read and change) through the shared Google token
+          GOOGLE_ADS_DEVELOPER_TOKEN: ${{ secrets.GOOGLE_ADS_DEVELOPER_TOKEN }}
+          GOOGLE_ADS_CUSTOMER_ID: ${{ secrets.GOOGLE_ADS_CUSTOMER_ID }}
+          GOOGLE_ADS_LOGIN_CUSTOMER_ID: ${{ secrets.GOOGLE_ADS_LOGIN_CUSTOMER_ID }}
+          OAUTH_CLIENT_JSON: ${{ secrets.OAUTH_CLIENT_JSON }}
+          GOOGLE_TOKEN_JSON: ${{ secrets.GOOGLE_TOKEN_JSON }}
+          # beehiiv (read only): who the ads added to the list and whether they open
+          BEEHIIV_API_KEY: ${{ secrets.BEEHIIV_API_KEY }}
+          BEEHIIV_PUB_CLEARER_THINKING: ${{ secrets.BEEHIIV_PUB_CLEARER_THINKING }}
+          # the model's language steps
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ADVISOR_MODEL: ${{ secrets.ADVISOR_MODEL }}
+          # the encrypted ledger
+          ADVISOR_MEMORY_KEY: ${{ secrets.ADVISOR_MEMORY_KEY }}
+          # the report email (Gmail API through the shared Google token)
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_DEFAULT_CHANNEL: ${{ secrets.SLACK_DEFAULT_CHANNEL }}
+          MODE_INPUT: ${{ inputs.mode }}
+          DRY_RUN_INPUT: ${{ inputs.dry_run }}
+          UNDO_INPUT: ${{ inputs.undo }}
+        # These logs are public: the script prints counts only, never search terms or report text.
+        run: |
+          args=()
+          case "$MODE_INPUT" in
+            daily) args+=(--daily) ;;
+            weekly) args+=(--weekly) ;;
+            creative) args+=(--creative) ;;
+          esac
+          if [ "$DRY_RUN_INPUT" = "true" ]; then args+=(--dry-run); fi
+          if [[ "$UNDO_INPUT" =~ ^[0-9]+$ ]]; then args=(--undo "$UNDO_INPUT" "${args[@]}"); fi
+          python ads_agent.py "${args[@]}"

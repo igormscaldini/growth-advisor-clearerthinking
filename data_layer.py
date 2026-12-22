@@ -1191,14 +1191,7 @@ def _is_import(sub: dict) -> bool:
     return (sub.get("utm_channel") or "").lower() == IMPORT_CHANNEL
 
 
-def _sub_created_ts(sub: dict):
-    ts = sub.get("created")
-    if isinstance(ts, str):
-        try:
-            return int(datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp())
-        except ValueError:
-            return None
-    return ts if isinstance(ts, int) else None
+from beehiiv_walk import created_ts as _sub_created_ts  # noqa: E402  (one source for reading `created`)
 
 
 def _load_new_subs_cache() -> Optional[dict]:

@@ -12,11 +12,9 @@ beehiiv list cursors are unpadded urlsafe base64 of {"value": "<ISO time>", "typ
 (about 2.2 requests a second, the rate verified on 2026-11-27). Each finished segment is saved, so
 an interrupted run resumes where it stopped. Delete data/parts/ to start over.
 """
-import base64
 import json
 import os
 import sys
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -40,50 +38,9 @@ META = DATA / "walk_meta.json"
 
 FLOOR_TS = int(datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp())
 SEGMENT_ROWS = 2500
-THREADS = 10
-THROTTLE_SECONDS = 0.45
-
-NATIVE_FIELDS = ("id", "status", "created", "utm_source", "utm_medium", "utm_channel", "utm_campaign",
-                 "referring_site", "subscription_tier")
-STAT_FIELDS = ("total_sent", "total_received", "total_unique_opened", "total_unique_clicked")
-# Custom fields that can hold a person's name, address or free text are never written to disk.
-PII_HINTS = ("name", "email", "phone", "address")
-
-_throttle_lock = threading.Lock()
-_next_slot = [0.0]
-
-
-def wait_for_slot():
-    """One shared queue for every thread: requests leave THROTTLE_SECONDS apart."""
-    with _throttle_lock:
-        now = time.monotonic()
-        slot = max(now, _next_slot[0])
-        _next_slot[0] = slot + THROTTLE_SECONDS
-    delay = slot - time.monotonic()
-    if delay > 0:
-        time.sleep(delay)
-
-
-def forge_cursor(ts: int) -> str:
-    """The cursor beehiiv would hand out for `ts` (records created before it come next)."""
-    iso = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000000Z")
-    raw = json.dumps({"value": iso, "type": "time"}, separators=(",", ":")).encode()
-    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
-
-
-def slim(sub: dict) -> dict:
-    """The fields the analysis needs, without the email or any personal custom field."""
-    row = {k: sub.get(k) for k in NATIVE_FIELDS}
-    row["created"] = dl._sub_created_ts(sub)
-    stats = sub.get("stats") or {}
-    row["st"] = [stats.get(k) or 0 for k in STAT_FIELDS]
-    row["cf"] = {
-        cf["name"]: cf["value"]
-        for cf in sub.get("custom_fields") or []
-        if cf.get("value") not in (None, "", False)
-        and not any(h in (cf.get("name") or "").lower() for h in PII_HINTS)
-    }
-    return row
+# The cursor forging, the shared throttle, the slimming of a record and the page loop live in
+# beehiiv_walk.py (shared with the Google Ads agent since 2026-12-22).
+from beehiiv_walk import THREADS, walk_segment as walk_rows  # noqa: E402
 
 
 def segments(now_ts: int) -> list:
@@ -110,24 +67,7 @@ def walk_segment(index: int, lower: int, upper: int, url: str, headers: dict) ->
     part = PARTS / f"seg_{index:04d}.jsonl"
     if part.exists():
         return sum(1 for _ in part.open())
-    rows, cursor = [], forge_cursor(upper + 1)
-    while True:
-        wait_for_slot()
-        r = dl._beehiiv_get_page(url, headers=headers, timeout=(10, 90), params=[
-            ("limit", 100), ("order_by", "created"), ("direction", "desc"),
-            ("expand[]", "custom_fields"), ("expand[]", "stats"), ("cursor", cursor)])
-        r.raise_for_status()
-        body = r.json()
-        subs = body.get("data") or []
-        oldest = None
-        for s in subs:
-            ts = dl._sub_created_ts(s) or 0
-            oldest = ts if oldest is None else min(oldest, ts)
-            if lower <= ts <= upper:
-                rows.append(slim(s))
-        cursor = body.get("next_cursor") or ""
-        if not subs or not body.get("has_more") or not cursor or oldest < lower:
-            break
+    rows = walk_rows(lower, upper, url, headers)
     tmp = part.with_suffix(".tmp")
     with tmp.open("w") as f:
         for row in rows:
