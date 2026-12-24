@@ -1,9 +1,10 @@
 --------------------------------------------------------------------------------
 -- NAME: Unstuck
--- GuidedTrack version of the Unstuck procrastination tool (web prototype in this repo's
--- unstuck/ folder, https://igormscaldini.github.io/unstuck-prototype/). Same flow:
+-- The Unstuck procrastination tool (the GuidedTrack program is the only version; the web
+-- prototype in this repo's unstuck/ folder was retired on 2026-11-30). The flow:
 -- task -> what's keeping you stuck -> a quick technique -> one tiny step -> 10-minute
--- timer -> next round. An owl grows one stage per finished round.
+-- timer -> next round. An owl grows one stage per finished round, and "Track your progress"
+-- shows the time put into the task (10 minutes per finished round) against an optional goal.
 -- Published at https://programs.clearerthinking.org/unstuck/ (team repo,
 -- src/data/programs/unstuck/).
 --
@@ -55,19 +56,144 @@
 -- - .encode("URL") leaves & # + = ? untouched (like encodeURI), so text sent in a query
 --   string is fixed up by hand (urlFixes).
 -- - Durations cannot be compared (left < 1.seconds is always false); compare numbers.
+-- - Text lines written one under the other share ONE paragraph (a <br> between them); a blank
+--   line between two text lines makes two paragraphs. DESIGN RULE (Igor 2026-12-24): always leave
+--   a blank line between paragraphs, so every line of prose that follows another gets one.
 --------------------------------------------------------------------------------
 
 *settings
 	*back: yes
 
--- RESET (Igor 2026-11-30): a "Reset" item in GuidedTrack's navigation bar, on every page, asks for
--- confirmation, then clears the task, the steps, the saved next step, the plan and the owl (with
--- today's owl count) and starts again at the task question. "No" returns to the page the person
--- was on. The AI count is NOT reset, so a reset cannot get round the daily AI limit. Every page
--- with a countdown hides the bar in its own style (NAV_HIDE): leaving a running countdown makes it
--- jump the person forward later, the same trap as the back arrow.
+-- NAVIGATION ITEMS. On the page (programs.clearerthinking.org/unstuck) the bar itself is kept
+-- off-screen and the icons on the card click its items (unstuck/assets/host/community.js): the clock
+-- opens "Track your progress", the bell "Reminders", the round arrow "Reset".
+-- RESET (Igor 2026-11-30): asks for confirmation first (Igor again 2026-12-24: nothing is reset
+-- before the person says yes), then clears the task, the steps, the time goal, the saved next step,
+-- the plan and the owl (with today's owl count) and starts again at the task question. "No" returns
+-- to the page the person was on. The AI count is NOT reset, so a reset cannot get round the daily AI
+-- limit. Every page with a countdown hides the bar in its own style (NAV_HIDE), and the icons hide
+-- with it: leaving a running countdown makes it jump the person forward later, the same trap as the
+-- back arrow.
 *navigation
 	*name: unstuckNav
+	-- TRACK YOUR PROGRESS (Igor 2026-12-24). The page's clock icon opens this. It shows the time put into
+	-- the current task, 10 minutes for each finished round (roundOfTask, the count the round message
+	-- uses), the finished steps, and an optional time goal for the task (goalMinutes, 0 = none). The
+	-- goal is set, changed and removed only here; a new task or a Reset clears it. "Unstuck - setup"
+	-- gives goalMinutes to runs that started before it existed. trackStep moves between the screens
+	-- (show, pick, custom) and is changed only by an answer, so a reload stays on the same screen.
+	Track your progress
+		*program: Unstuck - setup
+		>> trackStep = "show"
+		*while: not (trackStep = "done")
+			*if: trackStep = "show"
+				>> trackHasTask = 0
+				*if: taskName
+					*if: not (taskName = "")
+						>> trackHasTask = 1
+				*header: Track your progress
+				*if: trackHasTask = 0
+					Nothing to track yet. Once you start a task, each round you finish adds 10 minutes here.
+					*button: Back to Unstuck
+					>> trackStep = "done"
+				*if: trackHasTask = 1
+					>> taskMinutes = roundOfTask * 10
+					>> trackSteps = stepsDone.size
+					*if: taskFinished = 1
+						Task: {taskName} (finished)
+					*if: not (taskFinished = 1)
+						Task: {taskName}
+					*html
+						<style>
+							.program_container .main .ut-track { background: #f9f1e3; border-radius: 16px; padding: 16px 18px 14px; margin: 6px 0 16px; }
+							.program_container .main .ut-track p.ut-track-time { font-size: 26px !important; font-weight: 700 !important; color: #233b47 !important; line-height: 1.25 !important; margin: 0 0 4px !important; }
+							.program_container .main .ut-track p.ut-track-note { font-size: 14px !important; color: #737373 !important; margin: 0 !important; }
+							.program_container .main .ut-track-bar { height: 10px; border-radius: 999px; background: #fff; overflow: hidden; margin: 10px 0 10px; }
+							.program_container .main .ut-track-fill { height: 100%; border-radius: 999px; background: #f8911b; }
+						</style>
+					-- Separate blocks: {variables} are not filled in next to a <style> tag.
+					*if: goalMinutes = 0
+						*html
+							<div class="ut-track">
+								<p class="ut-track-time">{taskMinutes} minutes</p>
+								<p class="ut-track-note">Time on this task so far. Each finished round adds 10 minutes.</p>
+							</div>
+					*if: goalMinutes > 0
+						>> goalPercent = 100 * taskMinutes / goalMinutes
+						*if: goalPercent > 100
+							>> goalPercent = 100
+						*html
+							<div class="ut-track">
+								<p class="ut-track-time">{taskMinutes} of {goalMinutes} minutes</p>
+								<div class="ut-track-bar"><div class="ut-track-fill" style="width: {goalPercent}%"></div></div>
+								<p class="ut-track-note">Time on this task so far. Each finished round adds 10 minutes.</p>
+							</div>
+					*if: trackSteps > 0
+						*html
+							<p><b>Steps you've finished</b></p>
+						*for: doneStep in stepsDone
+							✓ {doneStep}
+					*if: goalMinutes = 0
+
+						*question: Your time goal
+							*tip: You haven't set one. It's optional: choose how long you want to work on this task in total.
+							Set a time goal
+								>> trackStep = "pick"
+							Back to Unstuck
+								>> trackStep = "done"
+					*if: goalMinutes > 0 and trackStep = "show"
+						>> goalLeft = goalMinutes - taskMinutes
+						>> goalStatus = "{goalMinutes} minutes on this task. You've reached it."
+						*if: goalLeft > 0
+							>> goalStatus = "{goalMinutes} minutes on this task. {goalLeft} to go."
+
+						*question: Your time goal
+							*tip: {goalStatus}
+							Change my goal
+								>> trackStep = "pick"
+							Remove my goal
+								>> goalMinutes = 0
+							Back to Unstuck
+								>> trackStep = "done"
+			*if: trackStep = "pick"
+				>> taskMinutes = roundOfTask * 10
+				>> goalTip = "Time counts in finished rounds of 10 minutes each."
+				*if: taskMinutes > 0
+					>> goalTip = "Time counts in finished rounds of 10 minutes each. The {taskMinutes} minutes you've already done count too."
+
+				*question: How long do you want to work on this task in total?
+					*tip: {goalTip}
+					30 minutes
+						>> goalMinutes = 30
+						>> trackStep = "show"
+					1 hour
+						>> goalMinutes = 60
+						>> trackStep = "show"
+					2 hours
+						>> goalMinutes = 120
+						>> trackStep = "show"
+					Another amount
+						>> trackStep = "custom"
+					Never mind
+						>> trackStep = "show"
+			*if: trackStep = "custom"
+
+				*question: How many minutes in total?
+					*tip: Type a number from 10 to 6000. For example, 90 for an hour and a half.
+					*type: number
+					*save: goalTry
+				>> goalValid = 0
+				*if: goalTry >= 10 and goalTry <= 6000
+					>> goalValid = 1
+				*if: goalValid = 1
+					>> goalMinutes = goalTry.round
+					>> trackStep = "show"
+				*if: goalValid = 0
+
+					*question: That needs to be a number from 10 to 6000.
+						Try another number
+						Never mind
+							>> trackStep = "show"
 	-- REMINDERS (Igor 2026-12-01). The page's bell icon opens this (shown only once email is set up on the
 	-- server). The morning after a day with at least one finished round, api/remind.js emails that day's
 	-- progress. Double opt-in: nothing is sent until the person clicks the link in the confirmation email.
@@ -160,9 +286,10 @@
 			*button: Back to Unstuck
 	Reset
 		*question: Reset everything?
-			*tip: This clears your task, your completed steps, any saved next step and your owl, including today's owl count. You can't undo it.
+			*tip: This clears your task, the steps you've finished, the time you've tracked and any time goal, any saved next step and your owl, including today's owl count. You can't undo it.
 			Yes, reset everything
 				>> taskName = ""
+				>> goalMinutes = 0
 				>> stepsDone = []
 				>> roundOfTask = 0
 				>> roundPending = 0
@@ -228,9 +355,9 @@
 *if: not aiClientId
 	>> idChars.shuffle
 	>> aiClientId = "gt-{idChars[1]}{idChars[2]}{idChars[3]}{idChars[4]}{idChars[5]}{idChars[6]}{idChars[7]}{idChars[8]}{idChars[9]}{idChars[10]}"
--- COMMUNITY (scoreboard and reminders). The variables are set by the subprogram "Unstuck - setup" (see
--- its header for why it is a subprogram), which also hands the person's board id, owl stage and today's
--- minutes to the page (#ut-pass): the scoreboard box and the share button live in the page, not here.
+-- REMINDERS AND THE TIME GOAL. Their variables are set by the subprogram "Unstuck - setup" (see its
+-- header for why it is a subprogram), which also hands the owl stage to the page (#ut-pass) for the
+-- share button, which lives in the page, not here. The scoreboard was removed on 2026-12-24 (Igor).
 *program: Unstuck - setup
 
 -- aiAvailable: whether "Suggest with AI" is offered (and mentioned) right now. Recomputed on the
@@ -279,6 +406,7 @@
 -- the back arrow from this page leaves the previous task untouched.
 >> stepsDone = []
 >> roundOfTask = 0
+>> goalMinutes = 0
 >> taskFinished = 0
 >> actionDefault = ""
 >> stuckCount = 0
@@ -368,6 +496,7 @@
 *if: cause = "uncertain"
 	*header: Don't know where to start: a quick technique
 	Task: {taskName}
+
 	A vague task gets clearer once the first step is concrete. Picture the very first physical action, like opening the file or writing one sentence.
 	*if: aiAvailable = 1
 		Still unsure? Ask someone who has done this kind of task, or use Suggest with AI on the next screen and judge its ideas yourself.
@@ -395,6 +524,7 @@
 
 	*header: Anxiety or fear: a quick technique
 	Your feeling: {fearFeeling}
+
 	Whatever it is, it's okay to feel it. No need to push it away or judge it right now.
 
 	*question: Is what's worrying you a fact, or your reading of the situation?
@@ -428,6 +558,7 @@
 *if: cause = "motivation"
 	*header: Low motivation: a quick technique
 	Task: {taskName}
+
 	Take a moment to imagine this task is already done.
 
 	-- Ten buttons in one row (five on phones) instead of a slider: a slider must be moved even
@@ -474,6 +605,7 @@
 
 	*header: Low motivation: a quick technique
 	{motivationReflection}
+
 	Two ways to make starting easier:
 	*html
 		<ul>
@@ -843,6 +975,7 @@ Your owl will be here when you come back. Close this tab whenever you like.
 *program: Unstuck - owl
 
 Task: {taskName}
+
 Next 10 minutes: {action}
 
 >> commitFraming = 0
@@ -897,6 +1030,7 @@ Next 10 minutes: {action}
 >> timerLeft = timerEnds - calendar::now
 
 Working on: {taskName}
+
 This round: {action}
 
 -- The one answer is hidden (style above): the page moves on by itself when the countdown ends.
@@ -915,6 +1049,7 @@ This round: {action}
 	*start: yes
 
 Task: {taskName}
+
 This round: {action}
 
 *question: Time's up. How did it go?
@@ -962,32 +1097,29 @@ This round: {action}
 	*if: owlStage = 6
 		>> owlFullDate = calendar::date
 	>> roundsLifetime = roundsLifetime + 1
-	>> todayDate = calendar::date
-	*if: not (boardRoundsDate = todayDate)
-		>> boardRoundsDate = todayDate
-		>> boardRoundsToday = 0
-	>> boardRoundsToday = boardRoundsToday + 1
 	>> boardRoundId = "{boardId}-{roundsLifetime}"
 	>> boardPost = 1
 
 *label: roundDone
 
--- COMMUNITY: tell the server about the round (or the hatch), once (boardPost is cleared first). Sent for
--- everyone: the server credits the minutes only to people who joined the scoreboard (they join in the
--- page's scoreboard box, which GuidedTrack does not see) and records the day for reminder subscribers.
+-- REMINDERS: tell the server about the round (or the hatch), once (boardPost is cleared first), and only
+-- for people who asked for reminder emails: the server records their day for the next morning's email.
+-- Until 2026-12-24 every round was sent, for the scoreboard; with that gone nobody else's rounds leave
+-- GuidedTrack. (The names keep "board": runs in progress hold these variables.)
 *if: boardPost = 1
 	>> boardPost = 0
 	>> remindFlag = 0
 	*if: remindState = "on" or remindState = "pending"
 		>> remindFlag = 1
-	*service: unstuckSuggest
-		*path: /api/board
-		*method: POST
-		*send: {"action" -> "progress", "id" -> boardId, "roundId" -> boardRoundId, "owlStage" -> owlStage, "owlsGrown" -> owlsGrownToday, "remind" -> remindFlag, "test" -> fast}
-		*success
-			>> boardPostOk = 1
-		*error
-			>> boardPostOk = 0
+	*if: remindFlag = 1
+		*service: unstuckSuggest
+			*path: /api/board
+			*method: POST
+			*send: {"action" -> "progress", "id" -> boardId, "roundId" -> boardRoundId, "owlStage" -> owlStage, "owlsGrown" -> owlsGrownToday, "remind" -> remindFlag, "test" -> fast}
+			*success
+				>> boardPostOk = 1
+			*error
+				>> boardPostOk = 0
 
 *html
 	<style>
@@ -996,7 +1128,23 @@ This round: {action}
 
 *program: Unstuck - owl
 
+-- TRACK YOUR PROGRESS: the time on this task after the round, against the goal when there is one. The
+-- first finished round of a task says where a goal can be set (it is never asked for in the flow,
+-- Igor 2026-12-24). A finished task shows only its total. goalMinutes comes from "Unstuck - setup",
+-- which the owl card above has just run.
+>> taskMinutes = roundOfTask * 10
+>> progressLine = "Time on this task: {taskMinutes} minutes."
+*if: taskFinished = 0 and goalMinutes = 0 and roundOfTask = 1
+	>> progressLine = "Time on this task: 10 minutes. To set a time goal, open Track your progress (the clock icon at the top right)."
+*if: taskFinished = 0 and goalMinutes > 0
+	>> goalLeft = goalMinutes - taskMinutes
+	>> progressLine = "🎯 Goal reached: {taskMinutes} of {goalMinutes} minutes on this task."
+	*if: goalLeft > 0
+		>> progressLine = "Time on this task: {taskMinutes} of {goalMinutes} minutes. {goalLeft} to go."
+
 {roundMessage}
+
+{progressLine}
 
 ---------------------------------------------------------------------------------
 -- PLAN THE NEXT ROUND (once a day, after a finished round): an implementation intention,

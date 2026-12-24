@@ -1,16 +1,17 @@
 --------------------------------------------------------------------------------
 -- NAME: Unstuck - setup
--- Subprogram of "Unstuck": fills in the scoreboard and reminder variables when they are missing.
+-- Subprogram of "Unstuck": fills in the reminder and time-goal variables when they are missing.
 -- A run already in progress never re-runs the top of "Unstuck" (it restarts at the page it was on),
--- so runs that began before 2026-12-01 had none of them: the Scoreboard item said "You're on today's
--- scoreboard as ." and joining failed for want of a boardId. So every place that uses these variables
--- calls this first: the top of "Unstuck", the Scoreboard and Reminders items, the round credit and the
--- hatch. No pages, nothing shown.
+-- so a run that began before a variable existed has none of it (in 2026-12 that broke the scoreboard,
+-- since removed, for runs older than it). So every place that uses these variables calls this first:
+-- the top of "Unstuck", the Track your progress and Reminders items, the round credit, the hatch and
+-- the owl card ("Unstuck - owl", shown on most pages). No pages, nothing shown.
 --
--- boardId is the person's private id on the server, shown to nobody. The hidden #ut-pass element hands
--- it to the page with the owl stage and today's minutes (text in spans: GuidedTrack strips data-
--- attributes): the page's scoreboard box uses the id to join and leave, the share button the owl stage.
--- A page can carry several copies (this runs more than once before some pages); the page reads the last.
+-- boardId is the person's private id on the reminder server, shown to nobody and sent only for people
+-- who asked for reminder emails (the name dates from the scoreboard, removed 2026-12-24; runs in
+-- progress hold it). The hidden #ut-pass element hands the owl stage to the page (text in a span:
+-- GuidedTrack strips data- attributes) for the share button's wording. A page can carry several copies
+-- (this runs more than once before some pages); the page reads the last.
 --------------------------------------------------------------------------------
 *if: not boardId
 	>> setupChars = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
@@ -22,16 +23,11 @@
 	>> remindEmail = ""
 *if: not roundsLifetime
 	>> roundsLifetime = 0
-*if: not boardRoundsToday
-	>> boardRoundsToday = 0
-*if: not boardRoundsDate
-	>> boardRoundsDate = ""
 *if: not boardPost
 	>> boardPost = 0
 *if: not boardRoundId
 	>> boardRoundId = ""
->> boardTodayMinutes = 0
-*if: boardRoundsDate = calendar::date
-	>> boardTodayMinutes = boardRoundsToday * 10
+*if: not goalMinutes
+	>> goalMinutes = 0
 *html
-	<div id="ut-pass" hidden><span class="ut-pass-id">{boardId}</span><span class="ut-pass-owl">{owlStage}</span><span class="ut-pass-min">{boardTodayMinutes}</span></div>
+	<div id="ut-pass" hidden><span class="ut-pass-owl">{owlStage}</span></div>

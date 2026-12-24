@@ -1,8 +1,8 @@
 --------------------------------------------------------------------------------
 -- NAME: Unstuck - owl
 -- Subprogram of "Unstuck": draws the owl companion card. No page breaks, so it can be
--- called at the top of any page. It calls "Unstuck - setup" first, which also leaves the hidden
--- #ut-pass element for the page's scoreboard box and share button.
+-- called at the top of any page. It calls "Unstuck - setup" first, which fills in variables that
+-- older runs lack and leaves the hidden #ut-pass element for the page's share button.
 -- Reads owlStage (0 egg ... 6 full owl), owlMessage,
 -- owlsGrownToday, owlsDate and owlFullDate from the caller, and is the one place where a
 -- new day starts the "Owls grown today" count again (so every page shows today's count).

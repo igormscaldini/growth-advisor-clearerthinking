@@ -5,7 +5,8 @@ unstuck/index.html; it stays in the repo as history and is no longer tested). Th
 are for mistakes that either do not compile or fail silently (found while building it:
 *service inside *click, {variables} next to <style>, the audio file extension, back arrows
 onto countdown pages), plus the copy decisions from Spencer's, Travis's and the workshop
-reviews, and the proxy's own Node tests.
+reviews, and the proxy's own Node tests. Since 2026-12-24 also: Track your progress (time on the task
+and an optional goal), no scoreboard, and a blank line between paragraphs.
 """
 import re
 import shutil
@@ -94,6 +95,41 @@ def html_blocks(text):
     return blocks
 
 
+def adjacent_prose_lines(text):
+    """Pairs of text lines written one directly under the other, at the same indent with nothing between
+    them. GuidedTrack shows such a pair as ONE paragraph (a <br> between the lines); a blank line between
+    them makes two. Keyword lines, code, comments, *html bodies, answer options and navigation labels are
+    not prose."""
+    pairs = []
+    html_indent = None
+    parents = []  # (indent, content) of the lines this one is nested under
+    above = None  # (indent, content) of the prose line directly above, if any
+    for line in text.split("\n"):
+        content = line.strip()
+        indent = len(line) - len(line.lstrip("\t"))
+        if not content:
+            above = None
+            continue
+        if html_indent is not None:
+            if indent > html_indent:
+                above = None
+                continue
+            html_indent = None
+        if content.startswith("--"):
+            continue  # GuidedTrack ignores comments, so one between two text lines separates nothing
+        while parents and parents[-1][0] >= indent:
+            parents.pop()
+        parent = parents[-1][1] if parents else ""
+        parents.append((indent, content))
+        if content == "*html":
+            html_indent = indent
+        prose = not content.startswith(("*", ">>")) and not parent.startswith(("*question", "*navigation"))
+        if prose and above and above[0] == indent:
+            pairs.append((above[1], content))
+        above = (indent, content) if prose else None
+    return pairs
+
+
 # ---------- helper self-checks on hand-made input ----------
 def test_helpers_on_a_tiny_program():
     tiny = "*question: Pick\n\t*tip: a tip\n\tOne\n\t\t>> x = 1\n\tTwo\n-- note\n*html\n\t<p>{x}</p>\nAfter"
@@ -103,6 +139,14 @@ def test_helpers_on_a_tiny_program():
     assert gt_options(tiny, "*question: Pick") == ["One", "Two"]
     assert html_blocks(tiny) == ["\t<p>{x}</p>"]
     assert gt_collection('>> things = ["a", "b c"]', "things") == ["a", "b c"]
+
+
+def test_adjacent_prose_helper_on_a_tiny_program():
+    """Worked out by hand: A and B touch, D and E touch (even with a comment between them); the blank line
+    frees C, and answer options, navigation labels and *html lines never count."""
+    tiny = ("A\nB\n\nC\n*question: Q\n\tOne\n\tTwo\n*html\n\t<p>x</p>\n\t<p>y</p>\n"
+            "*if: x\n\tD\n-- note\n\tE\n\n\tF\n*navigation\n\tFirst\n\tSecond\nG\n>> x = 1\nH")
+    assert adjacent_prose_lines(tiny) == [("A", "B"), ("D", "E")]
 
 
 # ---------- GuidedTrack source ----------
@@ -571,14 +615,17 @@ def test_the_stuck_note_comes_back_and_is_used_once():
 
 
 def test_reset_asks_first_keeps_the_ai_count_and_never_sits_next_to_a_countdown():
-    """Igor 2026-11-30: a Reset button that resets everything after a confirmation."""
+    """Igor 2026-11-30: a Reset button that resets everything after a confirmation. Igor 2026-12-24: ask
+    whether they are sure before anything is reset."""
     nav = block_under(GT_MAIN, "*navigation")
     assert nav[0] == "*name: unstuckNav"
     at = nav.index("Reset")
-    assert nav[at + 1] == "*question: Reset everything?"
+    assert nav[at + 1] == "*question: Reset everything?", "the question comes before any assignment"
     assert gt_options(GT_MAIN, "*question: Reset everything?") == ["Yes, reset everything", "No, keep everything"]
+    assert gt_children(GT_MAIN, "No, keep everything") == [], "No changes nothing"
+    assert nav[at + 2].startswith("*tip:") and "can't undo" in nav[at + 2] and "time goal" in nav[at + 2]
     yes = gt_children(GT_MAIN, "Yes, reset everything")
-    for var in ("taskName", "stepsDone", "nextNote", "planDate", "owlStage", "owlsGrownToday", "roundPending"):
+    for var in ("taskName", "stepsDone", "roundOfTask", "goalMinutes", "nextNote", "planDate", "owlStage", "owlsGrownToday", "roundPending"):
         assert any(l.startswith(f">> {var} = ") for l in yes), var
     assert yes[-1] == "*goto: newTask"
     assert not any("aiCalls" in l for l in yes), "a reset must not get round the daily AI limit"
@@ -590,44 +637,67 @@ def test_reset_asks_first_keeps_the_ai_count_and_never_sits_next_to_a_countdown(
         assert before.rfind(nav_hide) > before.rfind("*question:"), q
 
 
-def test_host_page_title_footer_reset_and_no_logo():
-    """Igor 2026-11-30/12-01: the tab title; no logo header and no bug-report line; Reset lives in the
-    footer as "Reset everything", which opens the program's own *navigation item (kept off-screen, not
-    display:none, because countdown pages hide it with display:none and the button follows that)."""
-    template = (ROOT / "unstuck" / "assets" / "host" / "template.liquid").read_text()
-    script = (ROOT / "unstuck" / "assets" / "host" / "community.js").read_text()
-    assert "<title>Unstuck | Overcome Procrastination</title>" in template
-    assert '<meta property="og:title" content="Unstuck | Overcome Procrastination" />' in template
-    assert "ut-top" not in template and "ct-logo.svg" not in template
-    assert "Found bugs" not in template
-    assert '<button type="button" id="ut-reset" hidden>Reset everything</button>' in template
-    assert '<script src="/unstuck/community.js" defer></script>' in template
-    assert "#program_navigation .navigation_items li" in script and 'getComputedStyle(box).display !== "none"' in script
-    css = (ROOT / "unstuck" / "assets" / "host" / "style.css").read_text()
-    assert "left: -9999px !important" in css and "ut-top" not in css
-
-# ---------------------------------------------------------------- community (Igor 2026-12-01)
+# ---------------------------------------------------------------- the host page (team repo copy of unstuck/assets/host)
 API_DIR = ROOT / "unstuck" / "unstuck-suggest-api"
-COMMUNITY_JS = (ROOT / "unstuck" / "assets" / "host" / "community.js").read_text()
-TEMPLATE = (ROOT / "unstuck" / "assets" / "host" / "template.liquid").read_text()
+HOST = ROOT / "unstuck" / "assets" / "host"
+COMMUNITY_JS = (HOST / "community.js").read_text()
+TEMPLATE = (HOST / "template.liquid").read_text()
+STYLE = (HOST / "style.css").read_text()
+NAV_LABELS = {"ut-btn-track": "Track your progress", "ut-btn-remind": "Reminders", "ut-btn-reset": "Reset"}
 
 
-def test_community_icons_open_navigation_items_that_exist():
+def test_host_page_title_no_logo_and_the_bar_stays_off_screen():
+    """Igor 2026-11-30/12-01: the tab title; no logo header and no bug-report line. The program's own
+    *navigation bar is kept off-screen (not display:none, because countdown pages hide it with display:none
+    and the icons follow that)."""
+    assert "<title>Unstuck | Overcome Procrastination</title>" in TEMPLATE
+    assert '<meta property="og:title" content="Unstuck | Overcome Procrastination" />' in TEMPLATE
+    assert "ut-top" not in TEMPLATE and "ct-logo.svg" not in TEMPLATE
+    assert "Found bugs" not in TEMPLATE
+    assert '<script src="/unstuck/community.js" defer></script>' in TEMPLATE
+    assert "#program_navigation .navigation_items li" in COMMUNITY_JS and 'getComputedStyle(box).display !== "none"' in COMMUNITY_JS
+    assert "left: -9999px !important" in STYLE and "ut-top" not in STYLE
+
+
+def test_card_icons_open_navigation_items_that_exist():
     """The page's icons click GuidedTrack navigation items by their exact label."""
     nav = block_under(GT_MAIN, "*navigation")
-    labels = [l for l in nav if l and not l.startswith(("*", ">>", "--")) and l == l.strip()]
-    for label in ("Reminders", "Reset"):
-        assert f'openNav("{label}")' in COMMUNITY_JS, label
+    for button, label in NAV_LABELS.items():
+        assert f'"{button}": "{label}"' in COMMUNITY_JS, label
         assert label in nav, label
-    # The scoreboard opens in its own box beside the tool, never as a GuidedTrack page (Igor 2026-12-01).
-    assert "Scoreboard" not in nav and 'openNav("Scoreboard")' not in COMMUNITY_JS
-    assert 'on("ut-btn-board", toggleBoard)' in COMMUNITY_JS and 'id="ut-me"' in TEMPLATE
-    for button in ("ut-btn-board", "ut-btn-remind", "ut-btn-share", "ut-reset", "ut-tab-today", "ut-tab-history"):
-        assert f'id="{button}"' in TEMPLATE and f'"{button}"' in COMMUNITY_JS, button
+        assert f'id="{button}" hidden title=' in TEMPLATE, f"{button} starts hidden: it shows only while its item can be opened"
+    assert "openNav(NAV_ICONS[id])" in COMMUNITY_JS
+    assert 'on("ut-btn-share", openShare)' in COMMUNITY_JS and 'id="ut-btn-share"' in TEMPLATE
 
 
-def test_community_script_never_writes_html_from_data():
-    """Nicknames are typed by strangers: they only ever go in as text."""
+def test_reset_is_an_icon_beside_the_share_button():
+    """Igor 2026-12-24: "Reset everything" is an icon next to the share button, no longer a footer link.
+    The confirmation is the program's own question (test_reset_asks_first...)."""
+    buttons = re.findall(r'<button type="button" class="ut-tool" id="([\w-]+)"', TEMPLATE)
+    assert buttons == ["ut-btn-track", "ut-btn-remind", "ut-btn-reset", "ut-btn-share"]
+    assert 'id="ut-btn-reset" hidden title="Reset everything" aria-label="Reset everything"' in TEMPLATE
+    footer = TEMPLATE[TEMPLATE.index("<footer"):TEMPLATE.index("</footer>")]
+    assert "Reset" not in footer and "<button" not in footer
+    assert 'id="ut-reset"' not in TEMPLATE and "#ut-reset" not in STYLE and '"ut-reset"' not in COMMUNITY_JS
+    assert "confirm(" not in COMMUNITY_JS, "one confirmation, the program's: a second dialog would ask twice"
+
+
+def test_the_scoreboard_is_gone():
+    """Igor 2026-12-24: get rid of the scoreboard. Nothing of it is shown or run on the page, and the
+    program no longer mentions it to anyone."""
+    for name, text in (("template", TEMPLATE), ("script", COMMUNITY_JS), ("style", STYLE)):
+        for part in ("ut-board", "ut-btn-board", "ut-me", "ut-tab-", "ut-stage", "toggleBoard", "nickname", "setInterval"):
+            assert part not in text, f"{part} in the {name}"
+    assert "Scoreboard" not in TEMPLATE
+    assert "method: \"POST\"" not in COMMUNITY_JS, "the page sends nothing to the server anymore"
+    for name, text in GT_FILES.items():
+        shown = [content for _, content in gt_lines(text)]
+        assert not any("scoreboard" in line.lower() for line in shown), name
+    for gone in ("boardRoundsToday", "boardRoundsDate", "boardTodayMinutes", "boardNick"):
+        assert gone not in GT_MAIN + GT_OWL + GT_SETUP, gone
+
+
+def test_page_script_never_writes_html_from_data():
     assert "innerHTML" not in COMMUNITY_JS and "insertAdjacentHTML" not in COMMUNITY_JS
     assert "https://unstuck-suggest-api.vercel.app" in COMMUNITY_JS
 
@@ -654,29 +724,34 @@ def test_every_server_field_guidedtrack_reads_is_always_sent():
     assert checked == 4
 
 
-def test_a_round_is_reported_once_and_only_for_people_who_opted_in():
+def test_a_round_is_reported_once_and_only_for_reminder_subscribers():
+    """Until 2026-12-24 every round went to the server, for the scoreboard. With that gone, a round leaves
+    GuidedTrack only for people who asked for reminder emails."""
     credit = block_under(GT_MAIN, "*if: roundPending = 1")
     assert '>> boardRoundId = "{boardId}-{roundsLifetime}"' in credit and ">> boardPost = 1" in credit
     assert credit.index(">> roundsLifetime = roundsLifetime + 1") < credit.index(">> boardRoundId = \"{boardId}-{roundsLifetime}\"")
     post = block_under(GT_MAIN, "*if: boardPost = 1")
     assert post[0] == ">> boardPost = 0", "the flag is cleared before the call, so a reload cannot send it twice"
-    assert post[1] == ">> remindFlag = 0", "every round is reported; the server credits only people who joined"
+    assert post[1] == ">> remindFlag = 0"
+    assert post[2] == '*if: remindState = "on" or remindState = "pending"' and post[3] == ">> remindFlag = 1"
+    assert post[4] == "*if: remindFlag = 1" and post[5] == "*service: unstuckSuggest", "no reminders, no call"
+    assert block_under(GT_MAIN, "*if: remindFlag = 1")[0] == "*service: unstuckSuggest"
     assert GT_MAIN.index("*label: roundDone") < GT_MAIN.index("*if: boardPost = 1")
     hatch = GT_MAIN[GT_MAIN.index("*label: hatchOwl"):]
     assert '>> boardRoundId = ""' in hatch and ">> boardPost = 1" in hatch
 
 
-def test_no_chat_anywhere():
-    """Igor 2026-12-01 dropped the chat (too distracting) after it was built: nothing of it may remain."""
-    owl = (ROOT / "guidedtrack" / "Unstuck - owl.gt").read_text()
-    for text in (GT_MAIN, owl, COMMUNITY_JS, TEMPLATE):
+def test_no_chat_anywhere_and_the_page_gets_only_the_owl_stage():
+    """Igor 2026-12-01 dropped the chat (too distracting) after it was built: nothing of it may remain.
+    The hidden #ut-pass element now carries the owl stage alone (for the share wording): the person's
+    server id and minutes were for the scoreboard."""
+    for text in (GT_MAIN, GT_OWL, COMMUNITY_JS, TEMPLATE):
         assert "chat" not in text.lower()
     assert not (API_DIR / "api" / "chat.js").exists()
-    assert '<div id="ut-pass" hidden><span class="ut-pass-id">{boardId}</span><span class="ut-pass-owl">{owlStage}</span><span class="ut-pass-min">{boardTodayMinutes}</span></div>' in GT_SETUP
-    for cls in (".ut-pass-id", ".ut-pass-owl", ".ut-pass-min"):
-        assert cls in COMMUNITY_JS, cls
-    assert 'querySelectorAll("#ut-pass")' in COMMUNITY_JS, "a page can carry several; the last is the newest"
-    assert "boardNick" not in GT_MAIN + owl + GT_SETUP
+    assert '<div id="ut-pass" hidden><span class="ut-pass-owl">{owlStage}</span></div>' in GT_SETUP
+    assert "ut-pass-id" not in GT_SETUP + COMMUNITY_JS and "ut-pass-min" not in GT_SETUP + COMMUNITY_JS
+    assert 'querySelectorAll("#ut-pass .ut-pass-owl")' in COMMUNITY_JS, "a page can carry several; the last is the newest"
+    assert "all[all.length - 1]" in COMMUNITY_JS
 
 
 def test_reminder_signup_says_it_can_be_stopped_and_only_follows_a_day_of_use():
@@ -686,16 +761,98 @@ def test_reminder_signup_says_it_can_be_stopped_and_only_follows_a_day_of_use():
     assert "Also send me the Clearer Thinking newsletter" in GT_MAIN
 
 
-def test_runs_started_before_the_scoreboard_get_its_variables_first():
+def test_runs_started_before_a_variable_existed_get_it_first():
     """Igor 2026-12-01: his run (started before the scoreboard existed) showed "You're on today's scoreboard
     as ." and could not join: a run in progress never re-runs the top of the program. So every user of the
-    community variables calls "Unstuck - setup" first."""
-    for var in ("boardId", "remindState", "remindEmail", "roundsLifetime", "boardRoundsToday", "boardRoundsDate", "boardPost", "boardRoundId"):
+    reminder and time-goal variables calls "Unstuck - setup" first."""
+    for var in ("boardId", "remindState", "remindEmail", "roundsLifetime", "boardPost", "boardRoundId", "goalMinutes"):
         assert f"*if: not {var}" in GT_SETUP, var
         assert f"*if: not {var}" not in GT_MAIN, f"{var} is set in one place only"
     assert "*page" not in GT_SETUP and "*question" not in GT_SETUP
     nav = block_under(GT_MAIN, "*navigation")
-    assert nav[nav.index("Reminders") + 1] == "*program: Unstuck - setup"
+    for item in ("Track your progress", "Reminders"):
+        assert nav[nav.index(item) + 1] == "*program: Unstuck - setup", item
     assert block_under(GT_MAIN, "*if: roundPending = 1")[1] == "*program: Unstuck - setup"
     assert GT_MAIN[GT_MAIN.index("*label: hatchOwl"):].split("\n")[2].strip() == "*program: Unstuck - setup"
-    assert GT_OWL.index("*program: Unstuck - setup") < GT_OWL.index("<div class=\"uo-card\">"), "the owl card hands the page its pass on most pages"
+    assert GT_OWL.index("*program: Unstuck - setup") < GT_OWL.index("<div class=\"uo-card\">"), "the owl card runs it on most pages"
+
+
+# ---------------------------------------------------------------- Track your progress (Igor 2026-12-24)
+TRACK = "\n".join(block_under(GT_MAIN, "Track your progress"))
+GOAL_QUESTION = "*question: How long do you want to work on this task in total?"
+
+
+def test_time_on_a_task_is_ten_minutes_per_finished_round():
+    """One source for the time: roundOfTask, which only the round credit raises (test_a_round_is_credited_once)."""
+    sets = [c for _, c in gt_lines(GT_MAIN) if c.startswith(">> taskMinutes =")]
+    assert len(sets) == 3 and set(sets) == {">> taskMinutes = roundOfTask * 10"}, sets
+    assert "Each finished round adds 10 minutes." in TRACK
+    assert "{taskMinutes} minutes</p>" in TRACK and "{taskMinutes} of {goalMinutes} minutes</p>" in TRACK
+
+
+def test_the_time_goal_is_optional_and_set_only_from_track_your_progress():
+    """Igor 2026-12-24 (his choice of three): no new question in the flow; the goal is set, changed and
+    removed from the Track your progress screen."""
+    nav_end = GT_MAIN.index("*if: not fast")
+    for q in (GOAL_QUESTION, "*question: Your time goal", "*question: How many minutes in total?"):
+        assert q in TRACK, q
+        assert q not in GT_MAIN[nav_end:], f"{q} is never asked in the flow"
+    picks = gt_options(GT_MAIN, GOAL_QUESTION)
+    assert picks == ["30 minutes", "1 hour", "2 hours", "Another amount", "Never mind"]
+    for label, minutes in (("30 minutes", 30), ("1 hour", 60), ("2 hours", 120)):
+        assert gt_children(GT_MAIN, label) == [f">> goalMinutes = {minutes}", '>> trackStep = "show"'], label
+    assert gt_children(GT_MAIN, "Never mind") == ['>> trackStep = "show"'], "Never mind keeps the goal as it was"
+    assert gt_children(GT_MAIN, "Remove my goal") == [">> goalMinutes = 0"]
+    assert gt_options(GT_MAIN, '*if: goalMinutes > 0 and trackStep = "show"') == []  # a block, not a question
+    assert "optional" in TRACK.lower()
+
+
+def test_a_custom_goal_must_be_10_to_6000_minutes():
+    custom = block_under(GT_MAIN, '*if: trackStep = "custom"')
+    assert "*type: number" in custom and "*save: goalTry" in custom
+    assert "*if: goalTry >= 10 and goalTry <= 6000" in custom
+    assert custom[custom.index("*if: goalValid = 1") + 1] == ">> goalMinutes = goalTry.round"
+    assert "*question: That needs to be a number from 10 to 6000." in custom
+    assert gt_children(GT_MAIN, "Try another number") == [], "it asks again: trackStep is still custom"
+
+
+def test_the_goal_belongs_to_the_task():
+    """A new task and a Reset both clear it."""
+    after_task = section(GT_MAIN, "*save: taskName", "*label: pickCause")
+    assert ">> goalMinutes = 0" in after_task and ">> roundOfTask = 0" in after_task
+    assert ">> goalMinutes = 0" in gt_children(GT_MAIN, "Yes, reset everything")
+
+
+def test_the_track_screen_copes_with_no_task_and_shows_the_finished_steps():
+    assert "Nothing to track yet." in TRACK
+    lines = block_under(GT_MAIN, "Track your progress")
+    assert lines.index("*if: taskName") < lines.index('*if: not (taskName = "")'), "an unset name is never compared"
+    assert "*for: doneStep in stepsDone" in lines and "✓ {doneStep}" in lines
+    assert "Task: {taskName} (finished)" in lines and "Task: {taskName}" in lines
+    # every state of the screen has a way back
+    assert TRACK.count("Back to Unstuck") == 3
+    # the bar's width is the only inline style, a number the program computed (capped at 100)
+    assert 'style="width: {goalPercent}%"' in TRACK and ">> goalPercent = 100" in lines
+
+
+def test_each_finished_round_shows_the_time_on_the_task():
+    page = section(GT_MAIN, "*label: roundDone", "-- PLAN THE NEXT ROUND")
+    assert "{roundMessage}\n\n{progressLine}\n" in page, "its own paragraph under the round message"
+    assert '>> progressLine = "Time on this task: {taskMinutes} minutes."' in page
+    hint = block_under(page, "*if: taskFinished = 0 and goalMinutes = 0 and roundOfTask = 1")
+    assert len(hint) == 1 and "To set a time goal, open Track your progress" in hint[0], "said once per task, never asked"
+    goal = block_under(page, "*if: taskFinished = 0 and goalMinutes > 0")
+    assert any("Goal reached" in l for l in goal) and any("{goalLeft} to go." in l for l in goal)
+
+
+# ---------------------------------------------------------------- a blank line between paragraphs (Igor 2026-12-24)
+@pytest.mark.parametrize("name", GT_FILES)
+def test_a_blank_line_between_paragraphs(name):
+    """Igor 2026-12-24: "always leave a blank line between paragraphs". Two text lines written one under
+    the other would share one paragraph, so the sources never have that."""
+    assert adjacent_prose_lines(GT_FILES[name]) == []
+
+
+def test_paragraphs_on_the_page_are_a_blank_line_apart():
+    rule = STYLE[STYLE.index(".program_container .main .text p,\n.program_container .main p {"):]
+    assert "margin: 16px 0;" in rule[:rule.index("}")]
