@@ -18,16 +18,20 @@ from __future__ import annotations
 #   proven_countries  where this campaign's subscribers are known to open (shown in the report
 #                  when the campaign fails the quality floor with no country targets). Never applied.
 #   theme          one line for the model that judges search terms and placements.
+# US, UK, Canada, Australia, Germany, France, Netherlands, Switzerland: the Rationality Test campaign's
+# targets until 2026-11-29 and again from 2026-12-24. Sign-ups of Oct 28 to Nov 28 there cost $2.95
+# each and opened at 94% of the organic rate (measured 2026-12-22).
+CORE_COUNTRIES = [2840, 2826, 2124, 2036, 2276, 2250, 2528, 2756]
+
 CAMPAIGNS = {
     23221804730: {
         "name": "[PMAX] Rationality Test",
         "tag": "rationality_test_pmax",
-        "regime_start": "2026-11-30",   # the 8 country targets were removed in the Google Ads UI on 2026-11-29
-        "countries": None,
-        # US, UK, Canada, Australia, Germany, France, Netherlands, Switzerland: its targets until
-        # 2026-11-29. Sign-ups of Oct 28 to Nov 28 there cost $2.95 each and opened at 94% of the
-        # organic rate (measured 2026-12-22).
-        "proven_countries": [2840, 2826, 2124, 2036, 2276, 2250, 2528, 2756],
+        # Worldwide from 2026-11-29 (the 8 targets were removed in the Google Ads UI) to 2026-12-24,
+        # when Igor said "restore the countries": the reading starts again the day after.
+        "regime_start": "2026-12-25",
+        "countries": CORE_COUNTRIES,
+        "proven_countries": CORE_COUNTRIES,
         "theme": ("A free 8-minute online test of how rational a person's thinking is (reasoning styles, "
                   "cognitive biases, decision making), for curious adults. The person gets a report and "
                   "is asked for an email address to join the Clearer Thinking newsletter."),

@@ -344,8 +344,18 @@ def test_load_notion_snapshot_header_cap_and_empty(store):
     assert "## pages\n" + "y" * 11 + "\n(... the rest of the Notion copy was cut" in cut and "y" * 12 not in cut
 
 
+class _FixtureWeek(datetime):
+    """The clock on 2026-12-22, the week the fixtures were written: their Docs row edited on Dec 16 is
+    inside the 7-day window only until that day, so with the real clock this test failed from Dec 23."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc)
+
+
 def test_main_writes_then_reports_nothing_changed(store, monkeypatch, capsys):
     sessions(monkeypatch)
+    monkeypatch.setattr(ns, "datetime", _FixtureWeek)
     pushed = []
     monkeypatch.setattr(am, "git_commit_and_push", lambda paths, msg: pushed.append((list(paths), msg)) or None)
     assert ns.main(["--dry-run"]) == 0 and not store.exists() and pushed == []

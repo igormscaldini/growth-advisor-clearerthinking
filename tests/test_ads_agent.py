@@ -296,8 +296,10 @@ def fake_ctx(today):
 
 @pytest.fixture
 def offline(monkeypatch):
-    """A run with nothing real behind it: fixed account picture, no list walk, a silent model."""
+    """A run with nothing real behind it: fixed account picture, no list walk, a silent model. The
+    campaign starts with no country list, whatever ads_config.py holds today (Igor edits that file)."""
     asked = {"text": 0}
+    monkeypatch.setitem(ads_config.CAMPAIGNS[CID], "countries", None)
     monkeypatch.setattr(G, "read_account", lambda today, weekly: fake_ctx(today))
     monkeypatch.setattr(G, "read_subscribers", lambda today: [])
     monkeypatch.setattr(G, "judge_search_terms", lambda c: ([], "Reviewed the search terms."))
