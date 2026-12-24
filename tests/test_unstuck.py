@@ -25,6 +25,10 @@ IMG = "https://programs.clearerthinking.org/unstuck/img/"
 CALENDAR_API = "https://programs.clearerthinking.org/api/program-helpers/unstuck-calendar"
 
 
+ANCHOR = '<div class="ut-anchor"></div>'  # a page that needs *back: no to work starts with this marker
+NAV_HIDE = ".program_container .navigation_container { display: none !important; }"  # hides the bar, and the icons with it
+
+
 # ---------- helpers ----------
 def gt_lines(text):
     """(indent, content) for every line that is neither blank nor a comment."""
@@ -745,21 +749,22 @@ def test_reset_asks_first_keeps_the_ai_count_and_never_sits_next_to_a_countdown(
     nav = block_under(GT_MAIN, "*navigation")
     assert nav[0] == "*name: unstuckNav"
     at = nav.index("Reset")
-    assert nav[at + 1] == "*question: Reset everything?", "the question comes before any assignment"
+    assert nav[at + 1:at + 5] == ["*html", ANCHOR, f"<style>{NAV_HIDE}</style>", "*question: Reset everything?"], \
+        "the question comes before any assignment"
     assert gt_options(GT_MAIN, "*question: Reset everything?") == ["Yes, reset everything", "No, keep everything"]
     assert gt_children(GT_MAIN, "No, keep everything") == [], "No changes nothing"
-    assert nav[at + 2].startswith("*tip:") and "can't undo" in nav[at + 2] and "time goal" in nav[at + 2]
+    assert nav[at + 5].startswith("*tip:") and "can't undo" in nav[at + 5] and "time goal" in nav[at + 5]
     yes = gt_children(GT_MAIN, "Yes, reset everything")
     for var in ("taskName", "stepsDone", "roundOfTask", "goalMinutes", "nextNote", "planDate", "owlStage", "owlsGrownToday", "roundPending"):
         assert any(l.startswith(f">> {var} = ") for l in yes), var
     assert yes[-1] == "*goto: newTask"
     assert not any("aiCalls" in l for l in yes), "a reset must not get round the daily AI limit"
     # leaving a running countdown makes it jump the person forward later: no bar on those pages
-    nav_hide = ".program_container .navigation_container { display: none !important; }"
-    assert GT_MAIN.count(nav_hide) == sum(1 for _, c in gt_lines(GT_MAIN) if c.startswith("*countdown:")) == 5
+    flow = GT_MAIN[GT_MAIN.index("*if: not fast"):]
+    assert flow.count(NAV_HIDE) == sum(1 for _, c in gt_lines(GT_MAIN) if c.startswith("*countdown:")) == 5
     for q in [c for c in QUESTIONS_BEFORE_A_COUNTDOWN if any(k.startswith("*countdown") for k in gt_children(GT_MAIN, c))]:
         before = GT_MAIN[:GT_MAIN.index(q)]
-        assert before.rfind(nav_hide) > before.rfind("*question:"), q
+        assert before.rfind(NAV_HIDE) > before.rfind("*question:"), q
 
 
 # ---------------------------------------------------------------- the host page (team repo copy of unstuck/assets/host)
@@ -895,8 +900,11 @@ def test_runs_started_before_a_variable_existed_get_it_first():
         assert f"*if: not {var}" not in GT_MAIN, f"{var} is set in one place only"
     assert "*page" not in GT_SETUP and "*question" not in GT_SETUP
     nav = block_under(GT_MAIN, "*navigation")
-    for item in ("Track your progress", "Reminders"):
-        assert nav[nav.index(item) + 1] == "*program: Unstuck - setup", item
+    assert nav[nav.index("Reminders") + 1] == "*program: Unstuck - setup"
+    # the tracker is the only page of its item that is opened first, and setup runs right after its marker
+    at = nav.index("*label: trackShow")
+    assert nav[nav.index("Track your progress") + 1] == "*goto: trackShow"
+    assert nav[at + 1:at + 5] == ["*html", ANCHOR, f"<style>{NAV_HIDE}</style>", "*program: Unstuck - setup"]
     assert block_under(GT_MAIN, "*if: roundPending = 1")[1] == "*program: Unstuck - setup"
     assert GT_MAIN[GT_MAIN.index("*label: hatchOwl"):].split("\n")[2].strip() == "*program: Unstuck - setup"
     assert GT_OWL.index("*program: Unstuck - setup") < GT_OWL.index("<div class=\"uo-card\">"), "the owl card runs it on most pages"
@@ -925,20 +933,25 @@ def test_the_time_goal_is_optional_and_set_only_from_track_your_progress():
     picks = gt_options(GT_MAIN, GOAL_QUESTION)
     assert picks == ["30 minutes", "1 hour", "2 hours", "Another amount", "Never mind"]
     for label, minutes in (("30 minutes", 30), ("1 hour", 60), ("2 hours", 120)):
-        assert gt_children(GT_MAIN, label) == [f">> goalMinutes = {minutes}", '>> trackStep = "show"'], label
-    assert gt_children(GT_MAIN, "Never mind") == ['>> trackStep = "show"'], "Never mind keeps the goal as it was"
-    assert gt_children(GT_MAIN, "Remove my goal") == [">> goalMinutes = 0"]
-    assert gt_options(GT_MAIN, '*if: goalMinutes > 0 and trackStep = "show"') == []  # a block, not a question
+        assert gt_children(GT_MAIN, label) == [f">> goalMinutes = {minutes}"], label
+    assert gt_children(GT_MAIN, "Never mind") == [], "Never mind keeps the goal as it was"
+    assert gt_children(GT_MAIN, "Another amount") == ["*goto: trackCustom"]
+    assert gt_children(GT_MAIN, "Set a time goal") == gt_children(GT_MAIN, "Change my goal") == ["*goto: trackPick"]
+    assert gt_children(GT_MAIN, "Remove my goal") == [">> goalMinutes = 0", "*goto: trackShow"], "then the tracker again"
+    after_pick = TRACK[TRACK.index("Never mind"):].split("\n")
+    assert after_pick[1] == "*goto: trackShow", "every answer but Another amount shows the tracker again"
     assert "optional" in TRACK.lower()
 
 
 def test_a_custom_goal_must_be_10_to_6000_minutes():
-    custom = block_under(GT_MAIN, '*if: trackStep = "custom"')
+    custom = section(TRACK, "*label: trackCustom", "*label: trackShow").split("\n")
     assert "*type: number" in custom and "*save: goalTry" in custom
     assert "*if: goalTry >= 10 and goalTry <= 6000" in custom
     assert custom[custom.index("*if: goalValid = 1") + 1] == ">> goalMinutes = goalTry.round"
     assert "*question: That needs to be a number from 10 to 6000." in custom
-    assert gt_children(GT_MAIN, "Try another number") == [], "it asks again: trackStep is still custom"
+    assert gt_children(GT_MAIN, "Try another number") == ["*goto: trackCustom"], "it asks again"
+    invalid = block_under(GT_MAIN, "*question: That needs to be a number from 10 to 6000.")
+    assert invalid == ["Try another number", "*goto: trackCustom", "Never mind"], "Never mind falls through to the tracker"
 
 
 def test_the_goal_belongs_to_the_task():
@@ -949,7 +962,9 @@ def test_the_goal_belongs_to_the_task():
 
 
 def test_the_track_screen_copes_with_no_task_and_shows_the_finished_steps():
-    assert "Nothing to track yet." in TRACK
+    nothing = block_under(GT_MAIN, "*question: Nothing to track yet")
+    assert nothing[0].startswith("*tip: Once you start a task") and nothing[1:] == ["*back: no", "Back to Unstuck", "*goto: trackEnd"]
+    assert gt_children(GT_MAIN, "*if: trackHasTask = 0") == ["*goto: trackNothing"]
     lines = block_under(GT_MAIN, "Track your progress")
     assert lines.index("*if: taskName") < lines.index('*if: not (taskName = "")'), "an unset name is never compared"
     assert "*for: doneStep in stepsDone" in lines and "✓ {doneStep}" in lines
@@ -958,6 +973,101 @@ def test_the_track_screen_copes_with_no_task_and_shows_the_finished_steps():
     assert TRACK.count("Back to Unstuck") == 3
     # the bar's width is the only inline style, a number the program computed (capped at 100)
     assert 'style="width: {goalPercent}%"' in TRACK and ">> goalPercent = 100" in lines
+
+
+STARTS_A_PAGE = ("*if", "*while", "*for", "*program", "*service")
+
+
+def menu_item_problems(nav_lines, item, leave_questions, closing_answers):
+    """What would let a menu item freeze or trap the page (see NO LOOP IN A MENU ITEM in Unstuck.gt).
+    nav_lines: (indent, content) of the *navigation block; item: the item's name; leave_questions: the
+    questions a person leaves the item by; closing_answers: the answers that close it. Returns a list of
+    problems, empty when the item is safe."""
+    start = next(i for i, (indent, c) in enumerate(nav_lines) if c == item and indent == 1)
+    body = []
+    for indent, content in nav_lines[start + 1:]:
+        if indent <= 1:
+            break
+        body.append((indent, content))
+    problems = []
+    end_label = body[-1][1] if body and body[-1][1].startswith("*label: ") else None
+    page_hides = False   # has the current page hidden the bar yet?
+    for i, (indent, content) in enumerate(body):
+        if NAV_HIDE in content:
+            page_hides = True
+        if content.startswith("*question:"):
+            kids = [c for ind, c in body[i + 1:i + 12] if ind == indent + 1]
+            if not page_hides:
+                problems.append(f"the bar is not hidden on the page of {content!r}")
+            if content in leave_questions and "*back: no" not in kids:
+                problems.append(f"{content!r} leaves the back arrow on the page the person returns to")
+            if "*type: number" in kids or "*type: text" in kids:
+                page_hides = False       # a typed answer ends the page; an option's *goto lands on a label
+        if content.startswith("*label:"):
+            page_hides = False           # a label starts a new page here: each one is reached by *goto
+        if content in closing_answers:
+            # what runs between this answer and the end of the item
+            under = []
+            for ind, c in body[i + 1:]:
+                if ind <= indent:
+                    break
+                under.append(c)
+            if under:
+                if not end_label or under != ["*goto: " + end_label[len("*label: "):]]:
+                    problems.append(f"{content!r} runs {under} before the item ends")
+            else:
+                rest = [c for _, c in body[i + 1:]]
+                if rest and rest != [end_label]:
+                    problems.append(f"{content!r} is followed by {rest[0]!r}: it must be the item's last line or jump to its end")
+    return problems
+
+
+def test_menu_item_checker_on_hand_made_items():
+    hide = f"<style>{NAV_HIDE}</style>"
+    top = f"\tTrack\n\t\t*html\n\t\t\t{hide}\n"
+    ask, back = {"*question: Goal"}, {"Back"}
+    good = gt_lines(top + "\t\t*question: Goal\n\t\t\t*back: no\n\t\t\tBack")
+    assert menu_item_problems(good, "Track", ask, back) == []
+    # the shape that froze: a condition runs after the closing answer (a loop, or a second *if block)
+    for after in ("\t\t*if: goal > 0\n\t\t\t*question: Other\n\t\t\t\tx", "\t\t*while: s = 1\n\t\t\tx"):
+        frozen = gt_lines(top + "\t\t*question: Goal\n\t\t\t*back: no\n\t\t\tBack\n" + after)
+        assert any("is followed by" in p for p in menu_item_problems(frozen, "Track", ask, back)), after
+    work_after = gt_lines(top + "\t\t*question: Goal\n\t\t\t*back: no\n\t\t\tBack\n\t\t\t\t>> x = 1")
+    assert menu_item_problems(work_after, "Track", ask, back) == ["'Back' runs ['>> x = 1'] before the item ends"]
+    # two closing questions: the first jumps to the end label, the second is the last line before it
+    two = gt_lines(top + "\t\t*question: Goal\n\t\t\t*back: no\n\t\t\tBack\n\t\t\t\t*goto: trackEnd\n\t\t*label: other\n\t\t*html\n\t\t\t"
+                   + hide + "\n\t\t*question: Goal\n\t\t\t*back: no\n\t\t\tBack\n\t\t*label: trackEnd")
+    assert menu_item_problems(two, "Track", ask, back) == []
+    bare = gt_lines("\tTrack\n\t\t*question: Goal\n\t\t\tBack")
+    assert len(menu_item_problems(bare, "Track", ask, back)) == 2, "bar shown, and the arrow left on"
+    second_page = gt_lines(top + "\t\t*question: A\n\t\t\tx\n\t\t*label: two\n\t\t*question: Goal\n\t\t\t*back: no\n\t\t\tBack")
+    assert menu_item_problems(second_page, "Track", ask, back) == ["the bar is not hidden on the page of '*question: Goal'"]
+
+
+def test_a_menu_item_cannot_freeze_or_trap_the_page():
+    """Path walk 2026-12-24: the tab froze (100% CPU) on "Back to Unstuck" after a tracker visit and a reload.
+    Bisected in small programs: after a reload an item must run nothing that can start a page between its
+    closing answer and its end. Reminders still does: it cannot be opened while reminder emails are off (no
+    bell icon), and has to be rebuilt the same way before they are switched on."""
+    nav = gt_lines(GT_MAIN[GT_MAIN.index("*navigation"):GT_MAIN.index("*if: not fast")])
+    leave = {"*question: Nothing to track yet", "*question: Your time goal", "*question: Reset everything?"}
+    closing = {"Back to Unstuck", "No, keep everything"}
+    assert menu_item_problems(nav, "Track your progress", leave, closing) == []
+    assert menu_item_problems(nav, "Reset", leave, closing) == []
+    assert sum(1 for _, c in nav if c in closing) == 3 + 1, "three in the tracker, one in Reset"
+    track = block_under(GT_MAIN, "Track your progress")
+    assert not any(c.startswith("*while") for c in track) and not re.search(r"\btrackStep\b", GT_MAIN)
+    assert track[-1] == "*label: trackEnd" and track[-2] == "Back to Unstuck"
+    labels = [c for c in track if c.startswith("*label:")]
+    assert labels == ["*label: trackPick", "*label: trackCustom", "*label: trackShow", "*label: trackNothing",
+                      "*label: trackGoalSet", "*label: trackEnd"]
+    # the page after the typed number starts with the marker too, so *back: no works when it shows the tracker
+    after_number = TRACK[TRACK.index("*save: goalTry"):].split("\n")
+    assert after_number[1:4] == ["*html", ANCHOR, f"<style>{NAV_HIDE}</style>"]
+    # Reset closes on its last line; Yes leaves for the task question
+    reset = nav[[c for _, c in nav].index("Reset"):]
+    assert reset[-1][1] == "No, keep everything"
+    assert any(c.startswith(STARTS_A_PAGE) for c in block_under(GT_MAIN, "Reminders")), "known: see the docstring"
 
 
 def test_each_finished_round_shows_the_time_on_the_task():
