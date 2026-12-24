@@ -32,7 +32,9 @@ def test_positly_completion_is_the_last_thing_in_the_program():
 def test_every_answer_is_saved_under_its_own_name():
     names = saved_names(SURVEY)
     questions = [content for _, content in LINES if content.startswith("*question:")]
-    assert len(names) == len(questions) == 32  # counted by hand from the source, section by section: 5 + 11 + 10 + 6
+    # counted by hand from the source, section by section: 6 + 10 + 10 + 5, plus the countdown page,
+    # which is a question that saves nothing
+    assert len(names) == 31 and len(questions) == 32
     assert len(set(names)) == len(names)
     assert all(re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name) for name in names)
 
@@ -45,14 +47,26 @@ def test_the_link_to_the_tool_carries_the_join_code_and_no_positly_id():
     assert all("tester={testerCode}" in link for link in links)
     assert all("participantID" not in link and "assignmentID" not in link for link in links)
     assert "?src=positly&" in links[0] and "?fast=1&src=qa&" in links[1]
-    assert 'href="{toolLink}" target="_blank"' in SURVEY
+    assert SURVEY.count('href="{toolLink}" target="_blank"') == 2  # the tool page and the page after the countdown
 
 
 def test_the_wait_is_one_round_long_and_short_only_in_test_mode():
     assert (0, ">> toolWait = 10.minutes") in LINES
     assert (2, ">> toolWait = 5.seconds") in LINES
-    wait = LINES.index((0, "*wait: toolWait"))
-    assert LINES[wait + 1] == (0, "*button: I've tried Unstuck. Continue")
+
+
+def test_the_continue_button_comes_only_after_the_countdown():
+    """The end time is fixed before the page's restart point (its first *html), so a reload counts down
+    what is left; the countdown question's single answer is hidden, so the page can only move on by itself."""
+    ends = LINES.index((0, ">> toolWaitEnds = calendar::now + toolWait"))
+    assert LINES[ends + 1] == (0, "*html")
+    assert ".program_container .main ul.answers { display: none !important; }" in SURVEY
+    countdown = LINES.index((1, "*countdown: toolWaitLeft"))
+    assert LINES[countdown - 2][1].startswith("*question: A Continue button appears when the timer")
+    assert gt_options(SURVEY, "*question: A Continue button appears when the timer") == ["Continue"]
+    button = LINES.index((0, "*button: I've tried Unstuck. Continue"))
+    assert button > countdown
+    assert "*wait" not in SURVEY
 
 
 def test_the_two_idea_lists_are_the_same():

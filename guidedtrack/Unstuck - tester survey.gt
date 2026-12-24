@@ -3,7 +3,7 @@
 -- For people recruited through Positly to test Unstuck (programs.clearerthinking.org/unstuck/).
 -- They pick a task of their own, use the tool for at least one 10-minute round in another tab, then
 -- give their opinion and brainstorm ways to make the tool more valuable and more unlike other tools.
--- About 25 minutes: 15 with the tool, 10 of questions.
+-- 25 to 30 minutes: about 15 with the tool, 10 to 15 of questions.
 --
 -- POSITLY: the activity link is this program's run URL. Positly adds participantID, assignmentID and
 -- the demographics to it, and GuidedTrack saves them with the run. The last line calls Positly's
@@ -14,15 +14,18 @@
 -- code is in the "Unstuck" run export (column tester) and in this one (column testerCode). The Positly
 -- participant id never leaves this survey.
 --
--- THE WAIT: the button that leaves the "Now try Unstuck" page appears 10 minutes after the page opens,
--- because one round alone takes 10 minutes. It keeps people from skipping the tool. To drop it,
--- delete the *wait line and the sentence above it.
+-- THE WAIT: the "Now try Unstuck" page shows a 10-minute countdown (one round alone takes 10 minutes)
+-- and only then moves on to the page with the Continue button, so nobody can skip the tool. The end
+-- time is stored before the page's restart point, so a reload counts down only what is left. The
+-- countdown question's one answer is hidden by the page's style block. To drop the wait, delete that
+-- question (the page with the Continue button then follows at once).
 --
 -- TEST RUNS: add ?fast=1 to the run URL for a 5-second wait and a link to the tool's own test mode.
 --
 -- SCALES: numbers are saved, 1 = lowest. partScale: 3 very useful, 2 somewhat, 1 not useful,
--- 0 did not see or use it. recommend is 0 to 10. roundsFinished is 0, 0.5 (started, not finished),
--- 1 or 2 (two or more).
+-- 0 did not see or use it. techniqueHelpful: 1 to 5, 0 = does not remember a technique. recommend is
+-- 0 to 10. roundsFinished is 0, 0.5 (started, not finished), 1 or 2 (two or more). likelyToday is
+-- asked BEFORE the tool (how likely they were to work on the task today anyway).
 --
 -- DESIGN RULE (Igor, 2026-12-24): always a blank line between paragraphs.
 --------------------------------------------------------------------------------
@@ -41,6 +44,7 @@
 >> oftenScale = [["Almost never", 1], ["Rarely", 2], ["Sometimes", 3], ["Often", 4], ["Almost always", 5]]
 >> motivationScale = [["Not at all motivated", 1], ["Slightly motivated", 2], ["Moderately motivated", 3], ["Very motivated", 4], ["Extremely motivated", 5]]
 >> helpfulScale = [["Not at all helpful", 1], ["Slightly helpful", 2], ["Moderately helpful", 3], ["Very helpful", 4], ["Extremely helpful", 5]]
+>> techniqueScale = [["Not at all helpful", 1], ["Slightly helpful", 2], ["Moderately helpful", 3], ["Very helpful", 4], ["Extremely helpful", 5], ["I don't remember a technique", 0]]
 >> likelyScale = [["Very unlikely", 1], ["Unlikely", 2], ["Not sure", 3], ["Likely", 4], ["Very likely", 5]]
 >> progressScale = [["None", 1], ["A little", 2], ["A fair amount", 3], ["A lot", 4], ["I finished the task", 5]]
 >> differentScale = [["Not at all different", 1], ["Slightly different", 2], ["Moderately different", 3], ["Very different", 4], ["Extremely different", 5]]
@@ -53,19 +57,21 @@
 --------------------------------------------------------------------------------
 *header: Help us test a new tool for procrastination
 
-In this study you'll try Unstuck, a free tool from Clearer Thinking that helps you start a task you've been putting off. Then you'll tell us what you think of it.
+In this study you'll try Unstuck, a free tool from Clearer Thinking designed to help you start a task you've been putting off. Then you'll tell us what you think of it.
 
-It takes about 25 minutes:
+It takes 25 to 30 minutes:
 
 *list
 	About 15 minutes using Unstuck, including 10 minutes of real work on a task of your own.
-	About 10 minutes answering questions.
+	10 to 15 minutes answering questions.
 
 You need a real task that you've been putting off and can work on right now, where you are. Small is fine: an email you've been avoiding, a form, a chore, some studying or writing.
 
 We want your honest opinion. Critical answers help us as much as positive ones.
 
 We don't ask for your name or email. Your answers are used to improve the tool and may be quoted without identifying you.
+
+What you type into Unstuck (your task and your steps) is stored without your name. If you press its "Suggest with AI" button, that text is sent to an AI service to write the suggestion. Please don't type anything private.
 
 *button: Start
 
@@ -106,23 +112,35 @@ We don't ask for your name or email. Your answers are used to improve the tool a
 	*save: taskType
 
 *question: How long have you been putting this task off?
-	Since today
-	A few days
-	A few weeks
-	A month or more
+	Less than a day
+	1 to 6 days
+	1 to 4 weeks
+	More than a month
 	*save: taskDelay
+
+*question: Before you joined this study, how likely were you to work on this task today?
+	*answers: likelyScale
+	*save: likelyToday
 
 *question: How motivated do you feel to work on this task right now?
 	*answers: motivationScale
 	*save: motivationBefore
 
 --------------------------------------------------------------------------------
--- 3. THE TOOL. The page starts with an invisible element so GuidedTrack restarts it here on a reload.
+-- 3. THE TOOL. toolWaitEnds is set before the page's restart point (the *html block), so a reload
+-- does not start the 10 minutes again.
 --------------------------------------------------------------------------------
 *progress: 20%
 
+>> toolWaitEnds = calendar::now + toolWait
+
 *html
 	<div hidden></div>
+	<style>
+		.program_container .main ul.answers { display: none !important; }
+	</style>
+
+>> toolWaitLeft = toolWaitEnds - calendar::now
 
 *header: Now try Unstuck
 
@@ -131,17 +149,29 @@ Unstuck opens in a new tab. Keep this tab open: you'll come back here for the qu
 What to do:
 
 *list
-	Follow the tool with the task you chose.
+	Type the task you chose and follow the steps.
 	Do at least one full round. A round is 10 minutes of working on your task while the tool's timer runs.
-	After the round, look around. Try the icons at the top right of the tool, or do a second round if you like.
+	After the round, press the clock icon at the top right of the tool and look at that screen. Do a second round if you like.
 	Then come back to this tab.
 
 *html
 	<p style="margin: 22px 0;"><a href="{toolLink}" target="_blank" rel="noopener" style="display: inline-block; padding: 13px 24px; border-radius: 8px; background: #0885f8; color: #ffffff; font-size: 17px; font-weight: 600; text-decoration: none;">Open Unstuck in a new tab</a></p>
 
-The button to continue appears below 10 minutes after this page opens, because one round alone takes 10 minutes. Take longer if you need it.
+-- The one answer is hidden (style above): the page moves on by itself when the countdown ends.
+*question: A Continue button appears when the timer at the top of this page ends.
+	*tip: The timer runs for 10 minutes, because one round alone takes 10 minutes.
+	*countdown: toolWaitLeft
+	Continue
 
-*wait: toolWait
+*html
+	<div hidden></div>
+
+*header: Have you tried Unstuck?
+
+If you're still in a round, finish it first. This page waits for you.
+
+*html
+	<p><a href="{toolLink}" target="_blank" rel="noopener">Open Unstuck again</a></p>
 
 *button: I've tried Unstuck. Continue
 
@@ -151,6 +181,7 @@ The button to continue appears below 10 minutes after this page opens, because o
 *progress: 40%
 
 *question: How many full 10-minute rounds did you finish?
+	*tip: Your credit for this study doesn't depend on your answer.
 	*answers: roundsScale
 	*save: roundsFinished
 
@@ -174,12 +205,12 @@ The button to continue appears below 10 minutes after this page opens, because o
 	Tiredness
 	Difficulty focusing
 	Don't know where to start
-	Not sure
+	I picked "Not sure"
 	I don't remember
 	*save: causePicked
 
 *question: Unstuck then gave you a short technique for that. How helpful was the technique?
-	*answers: helpfulScale
+	*answers: techniqueScale
 	*save: techniqueHelpful
 
 *progress: 50%
@@ -192,10 +223,6 @@ The button to continue appears below 10 minutes after this page opens, because o
 	*question: How motivated do you feel to work on this task right now?
 		*answers: motivationScale
 		*save: motivationAfter
-
-*question: If you hadn't used Unstuck just now, how likely is it that you would have worked on this task today?
-	*answers: likelyScale
-	*save: wouldHaveWorkedAnyway
 
 *question: Overall, how helpful was Unstuck for getting started on your task?
 	*answers: helpfulScale
@@ -230,7 +257,7 @@ The button to continue appears below 10 minutes after this page opens, because o
 	*answers: partScale
 	*save: partTimer
 
-*question: How useful was the egg that grows into an owl as you finish rounds?
+*question: How useful was the egg that hatches and grows into an owl as you finish rounds?
 	*answers: partScale
 	*save: partOwl
 
@@ -272,17 +299,13 @@ The button to continue appears below 10 minutes after this page opens, because o
 
 *header: Your ideas
 
-The last part is about ideas. We're looking for ways to make Unstuck more valuable, and less like other productivity tools.
+The last part is about your ideas: what you would add or change.
 
 Rough, half-formed ideas are welcome.
 
 *question: If you could add or change one thing to make Unstuck much more valuable to you, what would it be?
 	*type: paragraph
 	*save: ideaMoreValuable
-
-*question: What would make you come back to Unstuck several times a week?
-	*type: paragraph
-	*save: ideaComeBack
 
 *question: What could Unstuck do that no other tool you know does?
 	*tip: Think of something you would mention to a friend.
