@@ -146,6 +146,48 @@ def geo_names(criterion_ids) -> dict:
     return {int(i): _GEO_NAMES.get(int(i), str(i)) for i in criterion_ids}
 
 
+_COUNTRY_BY_CODE: dict = {}
+
+
+def countries_of(place_ids) -> dict:
+    """{place id: country id} for the location ids Google writes into a tag ({loc_physical_ms}: a
+    city, a region, a postal code or a country). Ids Google does not know are left out."""
+    if not _COUNTRY_BY_CODE:
+        for r in rows("""SELECT geo_target_constant.id, geo_target_constant.name, geo_target_constant.country_code
+                         FROM geo_target_constant WHERE geo_target_constant.target_type = 'Country'"""):
+            g = r["geo_target_constant"]
+            if g.get("country_code"):
+                _COUNTRY_BY_CODE[g["country_code"]] = int(g["id"])
+                _GEO_NAMES.setdefault(int(g["id"]), g.get("name") or g["country_code"])
+    out, wanted = {}, sorted({int(i) for i in place_ids})
+    for i in range(0, len(wanted), 400):
+        names = ", ".join(f"'geoTargetConstants/{x}'" for x in wanted[i:i + 400])
+        for r in rows(f"""SELECT geo_target_constant.id, geo_target_constant.country_code
+                          FROM geo_target_constant WHERE geo_target_constant.resource_name IN ({names})"""):
+            g = r["geo_target_constant"]
+            if g.get("country_code") in _COUNTRY_BY_CODE:
+                out[int(g["id"])] = _COUNTRY_BY_CODE[g["country_code"]]
+    return out
+
+
+def tag_fill(campaign_id: int, start: date, end: date, sep: str = "__") -> dict:
+    """How many of the campaign's clicks landed on a URL whose utm_campaign carries a location id
+    filled in by Google: {"clicks", "with_place"}. The check that a tag written with {loc_physical_ms}
+    is really being filled."""
+    clicks = filled = 0
+    for r in rows(f"""
+        SELECT campaign.id, expanded_landing_page_view.expanded_final_url, metrics.clicks
+        FROM expanded_landing_page_view WHERE campaign.id = {campaign_id}
+          AND segments.date BETWEEN '{start}' AND '{end}'"""):
+        n = int(r["metrics"].get("clicks", 0))
+        url = r["expanded_landing_page_view"].get("expanded_final_url", "")
+        value = url.split("utm_campaign=")[1].split("&")[0] if "utm_campaign=" in url else ""
+        parts = value.split(sep)
+        clicks += n
+        filled += n if len(parts) > 1 and parts[1].isdigit() else 0
+    return {"clicks": clicks, "with_place": filled}
+
+
 def by_country(campaign_id: int, start: date, end: date) -> list:
     """Spend per country of the viewer, largest first: [{id, name, cost, clicks, conversions}]."""
     totals = defaultdict(dict)

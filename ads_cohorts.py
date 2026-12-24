@@ -14,6 +14,10 @@ The measures, per campaign and evaluation window:
 - cost per reader: spend / (new subscribers x open rate), the dollars it takes to add one expected
   open to an edition, which is what goal 4 (average unique opens per campaign) counts.
 
+Since 2026-12-24 a campaign's tag arrives with three parts Google fills in per click (parse_tag):
+where the person was, the device and the asset group. beehiiv stores no country, so this is what
+lets one campaign be read country by country (country_readings).
+
 Pure functions over the slimmed rows of beehiiv_walk.py; the source rules (what is an ad sign-up, what
 is a tool sign-up, which records are not subscribers) are the Nov 18 report's, imported, not copied.
 """
@@ -50,17 +54,42 @@ BOOTSTRAP_SEED = 20261222
 
 OK, UNCERTAIN, FAILING, TOO_SMALL = "ok", "uncertain", "failing", "too small to judge"
 
+# A tag as the ad's landing URL carries it: the campaign's tag, then what Google fills in for each
+# click, in this order (ads_actions.tracking_tag writes it, parse_tag reads it).
+TAG_SEP = "__"
+TAG_FIELDS = ("geo", "device", "asset_group")
+DEVICES = {"m": "phone", "t": "tablet", "c": "computer"}
+
 
 # ---------- reading one record ----------
 
-def first_campaign_tag(row: dict) -> str:
-    """The campaign tag of the visit that created the subscriber: the first entry of the tools'
-    ordered list, or beehiiv's own utm_campaign when the list is empty."""
+def parse_tag(entry: str) -> dict:
+    """One tag split into its parts: `rationality_test_pmax__1023191__m__6627175966` is the campaign
+    tag, the id of the place the click came from (a city, region or country in Google's list), the
+    device and the asset group. A part Google left empty or unfilled, and every part of a tag written
+    before 2026-12-24, comes back as None."""
+    parts = (entry or "").split(TAG_SEP)
+    found = dict(zip(TAG_FIELDS, parts[1:]))
+
+    def number(key):
+        return int(found[key]) if found.get(key, "").isdigit() else None
+    return {"tag": parts[0], "geo": number("geo"),
+            "device": found.get("device") if found.get("device") in DEVICES else None,
+            "asset_group": number("asset_group")}
+
+
+def first_tag_parts(row: dict) -> dict:
+    """The parsed tag of the visit that created the subscriber: the first entry of the tools' ordered
+    list, or beehiiv's own utm_campaign when the list is empty."""
     listed = rules.tokens((row.get("cf") or {}).get(CAMPAIGNS_FIELD), ",")
     if listed:
-        return listed[0]
+        return parse_tag(listed[0])
     native = (row.get("utm_campaign") or "").strip().lower()
-    return "" if native in rules.BLANK else native
+    return parse_tag("" if native in rules.BLANK else native)
+
+
+def first_campaign_tag(row: dict) -> str:
+    return first_tag_parts(row)["tag"]
 
 
 def signup_day(row: dict) -> date:
@@ -178,9 +207,15 @@ def verdict(ad: dict, base: dict, interval: tuple | None) -> str:
 
 # ---------- one campaign over one window ----------
 
-def evaluate(rows: list, tag: str, spend_by_day: dict, start: date, end: date) -> dict:
+def evaluate(rows: list, tag: str, spend_by_day: dict, start: date, end: date, *, member=None,
+             spend: float | None = None, interval_from: int = 1) -> dict:
     """Everything the agent needs to know about one campaign's subscribers who signed up on
-    [start, end] (account-clock days), with the spend of the same days."""
+    [start, end] (account-clock days), with the spend of the same days.
+
+    `member` narrows the ad side to part of the campaign (one country: a test on the row), in which
+    case `spend` is that part's spend. The organic side is always everyone. `interval_from` skips the
+    resampling for a cohort with fewer reached subscribers than that (no verdict is possible under
+    MIN_COHORT anyway, and a dozen small countries would cost a minute)."""
     tags = {tag}
     ad_rows, base_rows = [], []
     for r in rows:
@@ -188,13 +223,16 @@ def evaluate(rows: list, tag: str, spend_by_day: dict, start: date, end: date) -
             continue
         group = group_of(r, tags)
         if group == tag:
-            ad_rows.append(r)
+            if member is None or member(r):
+                ad_rows.append(r)
         elif group == ORGANIC:
             base_rows.append(r)
     ad, base = cohort_stats(ad_rows), cohort_stats(base_rows)
     std = standardized_ratio(ad_rows, base_rows)
-    interval = bootstrap_ratio_interval(ad_rows, base_rows) if ad["reached"] and base["reached"] else None
-    spend = sum(v for d, v in spend_by_day.items() if start <= d <= end)
+    enough = ad["reached"] >= max(interval_from, 1) and base["reached"] >= 1
+    interval = bootstrap_ratio_interval(ad_rows, base_rows) if enough else None
+    if spend is None:
+        spend = sum(v for d, v in spend_by_day.items() if start <= d <= end)
     readers = ad["subscribers"] * ad["open_rate"]
     return {
         "tag": tag, "start": str(start), "end": str(end), "spend": round(spend, 2),
@@ -205,6 +243,27 @@ def evaluate(rows: list, tag: str, spend_by_day: dict, start: date, end: date) -
         "cost_per_reader": (spend / readers) if readers > 0 else None,
         "new_per_day": ad["subscribers"] / ((end - start).days + 1),
     }
+
+
+def country_readings(rows: list, tag: str, start: date, end: date, country_of: dict,
+                     spend_by_country: dict) -> dict:
+    """The same reading per country of the click, for the subscribers whose tag names a place.
+
+    country_of {place id from the tag: country id}; spend_by_country {country id: dollars over the
+    window}. Returns {"tagged": subscribers of the campaign in the window, "located": those whose tag
+    names a place in a known country, "coverage": located / tagged, "countries": {country id:
+    evaluate(...)}}. A country is only judged on its own subscribers; the organic side is everyone."""
+    def country(r):
+        return country_of.get(first_tag_parts(r)["geo"])
+    mine = [r for r in rows if r.get("created") is not None and start <= signup_day(r) <= end
+            and first_campaign_tag(r) == tag and rules.is_subscriber(r)]
+    located = [r for r in mine if country(r) is not None]
+    out = {}
+    for cid in sorted({country(r) for r in located}):
+        out[cid] = evaluate(rows, tag, {}, start, end, member=lambda r, cid=cid: country(r) == cid,
+                            spend=float(spend_by_country.get(cid, 0.0)), interval_from=MIN_COHORT)
+    return {"tagged": len(mine), "located": len(located),
+            "coverage": (len(located) / len(mine)) if mine else 0.0, "countries": out}
 
 
 def unreached(rows: list, start: date, end: date) -> dict:
@@ -239,7 +298,7 @@ def simple_check(rows: list, tag: str, start: date, end: date) -> dict:
         first = listed[0] if listed else (r.get("utm_campaign") or "").strip().lower()
         media = [m.strip().lower() for m in str(cf.get("UTM Media (Comma-Separated)") or "").split(",") if m.strip()]
         tools = [t.strip().lower() for t in str(cf.get("Tools Tried (Pipe-Separated)") or "").split("|") if t.strip()]
-        if first == tag:
+        if first.split("__")[0] == tag:   # the tag's own name, without the per-click parts
             key = "ad"
         elif (tools and tools[0] != "who attracts you" and (r.get("utm_channel") or "").lower() != "import"
               and (not media or media[0] not in ("cpc", "paid_social"))

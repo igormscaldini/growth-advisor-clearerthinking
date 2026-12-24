@@ -2,15 +2,20 @@
 
 The limits live HERE, in code, not in a prompt: the model that reads search terms or writes a
 headline only proposes; `validate` decides, and nothing reaches the account without passing it.
-Seven kinds of change exist (ACTION_TYPES). Each one is small, undoable with `undo`, and written to
+Eight kinds of change exist (ACTION_TYPES). Each one is small, undoable with `undo`, and written to
 the ledger (encrypted, advisor_memory/ads/) with the reason and the evidence, which is also what the
 email report is built from.
 
-What the agent can never do, because no action exists for it: raise the total daily budget above
-ads_config.TOTAL_DAILY_BUDGET_CAP, create or delete a campaign, change languages, bidding, conversion
-goals or audiences, touch a campaign that is not listed in ads_config.CAMPAIGNS, upload anyone's email
-address. Countries are the one setting it only ever copies: a campaign's targets are made to match the
-`countries` list Igor wrote in ads_config.py, once, and a later difference is reported, never fought.
+Igor's two hard rules (2026-12-24: "apply all the suggestions necessary, without my approval"): never
+more than ads_config.TOTAL_DAILY_BUDGET_CAP a day in daily budgets across the whole account, and every
+change is emailed to him with its reason. The first is enforced here (`_validate_budget`), the second
+in ads_agent (a change stays marked unreported until an email that names it went out).
+
+What the agent can never do, because no action exists for it: create or delete a campaign, change
+languages, bidding, conversion goals or audiences, touch a campaign that is not listed in
+ads_config.CAMPAIGNS, upload anyone's email address. Countries are its own decision since that day,
+inside two lists Igor can edit: a country is only ever added from a campaign's `countries` (the proven
+ones) or `candidate_countries` (the ones it may put on test), and the last country is never removed.
 
     validate(action, state, ledger, today) -> (ok, why)      pure, no network
     apply(action, dry_run) -> {"ok", "resource_name", "error"}  dry_run = Google validates, nothing changes
@@ -24,18 +29,33 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+import ads_cohorts
 import ads_config
 
 ROOT = Path(__file__).parent
 LEDGER_FILE = ROOT / "advisor_memory" / "ads" / "ledger.json.enc"
 
-NEGATIVE, PLACEMENT, BUDGET, PAUSE_CAMPAIGN, PAUSE_ASSET, TEXT_ASSET, LOCATIONS = (
+NEGATIVE, PLACEMENT, BUDGET, PAUSE_CAMPAIGN, PAUSE_ASSET, TEXT_ASSET, LOCATIONS, TRACKING = (
     "add_negative_keyword", "exclude_placement", "set_budget", "pause_campaign", "pause_asset",
-    "add_text_asset", "set_locations")
-ACTION_TYPES = (NEGATIVE, PLACEMENT, BUDGET, PAUSE_CAMPAIGN, PAUSE_ASSET, TEXT_ASSET, LOCATIONS)
+    "add_text_asset", "set_locations", "set_tracking_tag")
+ACTION_TYPES = (NEGATIVE, PLACEMENT, BUDGET, PAUSE_CAMPAIGN, PAUSE_ASSET, TEXT_ASSET, LOCATIONS, TRACKING)
 LEVER_OF = {NEGATIVE: "negative_keywords", PLACEMENT: "placement_exclusions", BUDGET: "budgets",
             PAUSE_CAMPAIGN: "emergency_pause", PAUSE_ASSET: "pause_assets", TEXT_ASSET: "new_text_assets",
-            LOCATIONS: "locations"}
+            LOCATIONS: "locations", TRACKING: "tracking_tag"}
+
+# Why a campaign's countries change (params["rule"] of a LOCATIONS change; an entry without one is
+# LOC_CONFIG). LOC_CONFIG: the list in ads_config.py, applied once. LOC_RESTRICT: back to that list
+# because the subscribers fail the quality floor. LOC_DROP: one country whose own subscribers fail.
+# LOC_CROWDED: one country on test that takes too much of the spend before it can be judged.
+# LOC_TEST: candidate countries added, to be judged on who opens.
+LOC_CONFIG, LOC_RESTRICT, LOC_DROP, LOC_CROWDED, LOC_TEST = "config", "restrict", "drop", "crowded", "test"
+LOCATION_RULES = (LOC_CONFIG, LOC_RESTRICT, LOC_DROP, LOC_CROWDED, LOC_TEST)
+BUDGET_CAP_RULE = "cap"      # params["rule"] of a budget cut that exists only to respect the daily cap
+TAG_REVERT = "revert"        # params["rule"] of a tracking change that puts the old URL back
+# What Google fills in for each click, by the part of the tag it becomes (ads_cohorts.TAG_FIELDS).
+# All three are on Google's list of ValueTrack parameters Performance Max supports (help answer
+# 6305348, read 2026-12-24); {network}, {placement} and {creative} are not, so they are not used.
+VALUETRACK = {"geo": "{loc_physical_ms}", "device": "{device}", "asset_group": "{assetgroupid}"}
 
 LIMITS = {
     # negative keywords
@@ -52,6 +72,12 @@ LIMITS = {
     "budget_days_between_changes": 14,   # per campaign: Google says judge over two weeks
     # campaign pauses
     "campaign_pauses_per_day": 1,
+    # countries
+    "country_restrict_days": 28,         # between two cuts back to the proven list, per campaign
+    "country_changes_per_28_days": 2,    # single countries dropped or tests started, per campaign
+    "country_tests_at_once": 2,          # candidate countries added by one test
+    # tracking tag
+    "tracking_days_between_changes": 90,  # per asset group: the tag is plumbing, not something to tune
     # assets
     "asset_pauses_per_30_days": 4,       # per campaign
     "text_assets_per_30_days": 3,        # per campaign
@@ -183,7 +209,9 @@ def validate(action: dict, state: dict, ledger: list, today: date, levers: dict 
     if kind == PAUSE_ASSET:
         return _validate_pause_asset(p, state, ledger, today, campaign_id)
     if kind == LOCATIONS:
-        return _validate_locations(p, state, ledger, campaign_id, managed)
+        return _validate_locations(p, state, ledger, today, campaign_id, managed, levers)
+    if kind == TRACKING:
+        return _validate_tracking(p, state, ledger, today, campaign_id, managed)
     return _validate_text_asset(p, state, ledger, today, campaign_id)
 
 
@@ -247,6 +275,15 @@ def _validate_budget(p, state, ledger, today, campaign_id, campaign, managed, bu
         return False, f"a budget cannot go under ${LIMITS['budget_min']:.0f} a day"
     if abs(new - old) < 0.005:
         return False, "the budget would not change"
+    # The cap is a hard rule and counts every enabled campaign of the account, listed here or not.
+    total = sum(c["budget"] for cid, c in state["campaigns"].items()
+                if c["status"] == "ENABLED" and cid != campaign_id) + new
+    if p.get("rule") == BUDGET_CAP_RULE:   # a cut that exists to respect the cap: no step, no waiting
+        if new > old:
+            return False, "the cap rule only lowers a budget"
+        if total + old - new <= budget_cap + 0.005:
+            return False, "the account is inside the cap already"
+        return True, ""
     if abs(new - old) / old > LIMITS["budget_max_step"] + 1e-9:
         return False, f"a budget moves by at most {LIMITS['budget_max_step']:.0%} at a time"
     days = LIMITS["budget_days_between_changes"]
@@ -255,11 +292,9 @@ def _validate_budget(p, state, ledger, today, campaign_id, campaign, managed, bu
     earlier = [e for e in recent(ledger, BUDGET, today, days, campaign_id) if _when(e) < today]
     if earlier:
         return False, f"its budget was changed less than {days} days ago"
-    total = sum(c["budget"] for cid, c in state["campaigns"].items()
-                if cid in managed and c["status"] == "ENABLED" and cid != campaign_id) + new
-    if total > budget_cap + 0.005:
-        return False, (f"managed campaigns would spend ${total:.2f} a day, above the "
-                       f"${budget_cap:.2f} cap in ads_config.py")
+    if new > old and total > budget_cap + 0.005:
+        return False, (f"the account's enabled campaigns would be budgeted at ${total:.2f} a day, above "
+                       f"the ${budget_cap:.2f} cap in ads_config.py")
     return True, ""
 
 
@@ -317,19 +352,118 @@ def location_change(live: list, wanted: list) -> tuple:
     return add, remove
 
 
-def _validate_locations(p, state, ledger, campaign_id, managed) -> tuple:
-    wanted = (managed[campaign_id] or {}).get("countries")
-    if not wanted:
-        return False, "ads_config.py lists no countries for this campaign, so its targeting is Igor's to set"
-    if any(e["type"] == LOCATIONS and not e.get("undone") and e["params"].get("campaign_id") == campaign_id
-           for e in ledger):
-        return False, ("the agent already set this campaign's countries once; a difference since then is "
-                       "someone's own change and is reported, not reverted")
-    add, remove = location_change(state.get("locations", {}).get(campaign_id, []), wanted)
+def location_rule(entry: dict) -> str:
+    return entry["params"].get("rule") or LOC_CONFIG
+
+
+def location_changes(ledger: list, campaign_id: int) -> list:
+    """The agent's own country changes on one campaign that still stand, oldest first."""
+    return [e for e in ledger if e["type"] == LOCATIONS and not e.get("undone")
+            and e["params"].get("campaign_id") == campaign_id]
+
+
+def _validate_locations(p, state, ledger, today, campaign_id, managed, levers) -> tuple:
+    """The limits on a country change. The evidence (who opens, who crowds the budget) is the rule's
+    business in ads_rules; here is what no rule may ever do: add a country from outside the two lists
+    in ads_config.py, empty the list (which means every country), act on a stale picture of the
+    campaign, or move faster than a change can be judged."""
+    cfg = managed[campaign_id] or {}
+    core, candidates = list(cfg.get("countries") or []), list(cfg.get("candidate_countries") or [])
+    rule = p.get("rule") or LOC_CONFIG
+    if rule not in LOCATION_RULES:
+        return False, f"unknown reason for a country change: {rule}"
+    add = sorted(p.get("add") or [])
+    remove = sorted(x["geo"] for x in p.get("remove") or [])
     if not add and not remove:
-        return False, "the campaign already targets exactly the countries in ads_config.py"
-    if sorted(p.get("add") or []) != add or sorted(x["geo"] for x in p.get("remove") or []) != [x["geo"] for x in remove]:
+        return False, "the countries would not change"
+    live = {x["geo"]: x["resource_name"] for x in state.get("locations", {}).get(campaign_id, [])}
+    if (any(g in live for g in add) or any(g not in live for g in remove)
+            or any(x.get("resource_name") != live.get(x["geo"]) for x in p.get("remove") or [])):
         return False, "the planned change no longer matches the campaign's current targets"
+    if any(g not in core and g not in candidates for g in add):
+        return False, "a country is only added from the two lists in ads_config.py (countries, candidate_countries)"
+    after = (set(live) | set(add)) - set(remove)
+    if not after:
+        return False, "the campaign would be left with no country, which Google reads as every country"
+    past = location_changes(ledger, campaign_id)
+    if rule in (LOC_CONFIG, LOC_RESTRICT):
+        if not core:
+            return False, "ads_config.py lists no countries for this campaign"
+        if after != set(core):
+            return False, "this change must leave exactly the countries listed in ads_config.py"
+        if rule == LOC_CONFIG and past:
+            return False, ("the agent already set this campaign's countries; a difference since then is left "
+                           "alone unless the subscribers fail the quality floor")
+        since = today - timedelta(days=LIMITS["country_restrict_days"] - 1)
+        if rule == LOC_RESTRICT and any(location_rule(e) == LOC_RESTRICT and _when(e) >= since for e in past):
+            return False, f"the countries were already cut back in the last {LIMITS['country_restrict_days']} days"
+        return True, ""
+    single = [e for e in past if location_rule(e) in (LOC_DROP, LOC_TEST) and _when(e) >= today - timedelta(days=27)]
+    busy = (f"{LIMITS['country_changes_per_28_days']} single-country changes were already made in the last "
+            "28 days, and each needs time to be judged")
+    if rule in (LOC_DROP, LOC_CROWDED):
+        if add or len(remove) != 1:
+            return False, "one country is dropped at a time"
+        if rule == LOC_DROP and len(single) >= LIMITS["country_changes_per_28_days"]:
+            return False, busy
+        return True, ""
+    if not levers.get("country_tests"):
+        return False, "country_tests is switched off in ads_config.LEVERS"
+    if remove or any(g not in candidates for g in add):
+        return False, "a test only adds countries from candidate_countries"
+    if len(add) > LIMITS["country_tests_at_once"]:
+        return False, f"a test adds at most {LIMITS['country_tests_at_once']} countries"
+    if len(single) >= LIMITS["country_changes_per_28_days"]:
+        return False, busy
+    return True, ""
+
+
+def tracking_tag(tag: str) -> str:
+    """The utm_campaign value of a campaign's landing URL: its tag, then what Google fills in for
+    each click (the place, the device, the asset group), which ads_cohorts.parse_tag reads back."""
+    sep = ads_cohorts.TAG_SEP
+    return tag + sep + sep.join(VALUETRACK[field] for field in ads_cohorts.TAG_FIELDS)
+
+
+def tagged_url(url: str, tag: str) -> str | None:
+    """`url` with its utm_campaign completed to the campaign's full tag, everything else untouched.
+    None when the URL does not carry this campaign's tag in exactly one utm_campaign: the agent
+    completes a tag that is there, it never invents one or moves a landing page."""
+    head, mark, rest = (url or "").partition("?")
+    query, hash_mark, fragment = rest.partition("#")
+    pairs = query.split("&") if mark else []
+    hits = [i for i, pair in enumerate(pairs) if pair.partition("=")[0] == "utm_campaign"]
+    if len(hits) != 1 or pairs[hits[0]].partition("=")[2].split(ads_cohorts.TAG_SEP)[0] != tag:
+        return None
+    pairs[hits[0]] = "utm_campaign=" + tracking_tag(tag)
+    return head + "?" + "&".join(pairs) + hash_mark + fragment
+
+
+def tracking_changes(ledger: list, asset_group_id: int) -> list:
+    return [e for e in ledger if e["type"] == TRACKING and not e.get("undone")
+            and e["params"].get("asset_group_id") == asset_group_id]
+
+
+def _validate_tracking(p, state, ledger, today, campaign_id, managed) -> tuple:
+    tag = (managed[campaign_id] or {}).get("tag")
+    groups = [g for g in state.get("asset_groups", {}).get(campaign_id, []) if g["id"] == p.get("asset_group_id")]
+    if not groups:
+        return False, "that asset group is not an enabled asset group of the campaign"
+    old, new = p.get("old_url"), p.get("new_url")
+    if list(groups[0].get("final_urls") or []) != [old]:
+        return False, "the asset group's landing URL is not the one the change was planned on"
+    past = tracking_changes(ledger, p["asset_group_id"])
+    if p.get("rule") == TAG_REVERT:
+        last = past[-1] if past else None
+        if (not last or last["params"].get("rule") == TAG_REVERT
+                or (last["params"]["new_url"], last["params"]["old_url"]) != (old, new)):
+            return False, "there is no tag change of the agent's to take back"
+        return True, ""
+    if not tag or not new or new == old or new != tagged_url(old, tag):
+        return False, "the new URL is not the campaign's own landing URL with its tag completed"
+    since = today - timedelta(days=LIMITS["tracking_days_between_changes"] - 1)
+    if any(_when(e) >= since for e in past):
+        return False, f"this asset group's tag was changed in the last {LIMITS['tracking_days_between_changes']} days"
     return True, ""
 
 
@@ -361,6 +495,11 @@ def describe(action: dict, managed: dict | None = None) -> str:
         if p.get("remove"):
             parts.append(f"no longer targets {said(x['geo'] for x in p['remove'])}")
         return f"Countries of {name}: " + "; ".join(parts)
+    if kind == TRACKING:
+        if p.get("rule") == TAG_REVERT:
+            return f"Tracking tag of {name}: put back as it was"
+        return (f"Tracking tag of {name}: each sign-up now records where the click came from, the device "
+                "and the asset group")
     return f"Added the {p['field_type'].replace('_', ' ').lower()} \"{p['text']}\" to {name}"
 
 
@@ -473,6 +612,17 @@ def _set_campaign_status(client, customer_id, campaign_id: int, status: str, dry
     return _first_resource(client.get_service("CampaignService").mutate_campaigns(request=request))
 
 
+def _set_final_url(client, customer_id, asset_group_id: int, url: str, dry_run) -> str:
+    op = client.get_type("AssetGroupOperation")
+    op.update.resource_name = f"customers/{customer_id}/assetGroups/{asset_group_id}"
+    op.update.final_urls.append(url)
+    _mask(client, op.update_mask, ["final_urls"])
+    request = client.get_type("MutateAssetGroupsRequest")
+    request.customer_id, request.validate_only = customer_id, dry_run
+    request.operations.append(op)
+    return _first_resource(client.get_service("AssetGroupService").mutate_asset_groups(request=request))
+
+
 def _asset_link_name(customer_id, asset_group_id, asset_id, field_type) -> str:
     return f"customers/{customer_id}/assetGroupAssets/{asset_group_id}~{asset_id}~{field_type}"
 
@@ -534,6 +684,8 @@ def apply(action: dict, dry_run: bool = True) -> dict:
         if kind == LOCATIONS:
             return _locations(client, customer_id, p["campaign_id"], add=p.get("add") or [],
                               remove=[x["resource_name"] for x in p.get("remove") or []], dry_run=dry_run)
+        if kind == TRACKING:
+            return _set_final_url(client, customer_id, p["asset_group_id"], p["new_url"], dry_run)
         return _add_text_asset(client, customer_id, p["asset_group_id"], p["field_type"], p["text"], dry_run)
 
     return _run(call)
@@ -559,6 +711,8 @@ def undo(entry: dict, dry_run: bool = True) -> dict:
         if kind == LOCATIONS:   # take away what it added, put back what it removed
             return _locations(client, customer_id, p["campaign_id"], add=[x["geo"] for x in p.get("remove") or []],
                               remove=[r for r in made.split(";") if r], dry_run=dry_run)
+        if kind == TRACKING:
+            return _set_final_url(client, customer_id, p["asset_group_id"], p["old_url"], dry_run)
         return _asset_link(client, customer_id, made, remove=True, dry_run=dry_run)
 
     if kind == LOCATIONS and p.get("add") and not made:
