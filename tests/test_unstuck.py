@@ -291,7 +291,7 @@ def test_a_round_is_credited_once():
     assert GT_MAIN.count(">> stepsDone.add(action)") == 1
     timer_q = block_under(GT_MAIN, "*question: Time's up. How did it go?")
     i = timer_q.index("Pick a different step")
-    assert timer_q[i + 1:i + 3] == [">> roundPending = 0", "*goto: askAction"]
+    assert timer_q[i + 1:i + 4] == ['>> resumeAt = "step"', ">> roundPending = 0", "*goto: askAction"]
 
 
 def test_task_finished_resets_every_round():
@@ -324,9 +324,13 @@ def test_ai_request_runs_once_per_click_and_is_capped():
     assert "*if: aiAvailable = 1\n\t*component" in GT_MAIN
     # the button (and every mention of it) goes away once the day's cap is used
     assert GT_MAIN.count("*if: aiEnabled = 1 and aiCallsToday < aiDailyLimit") == 2
-    for mention in ("or use Suggest with AI on the next screen and judge", "or use Suggest with AI on the next screen.</li>"):
+    for mention in ("or use Suggest with AI on the next screen and judge", 'or use Suggest with AI on the next screen."'):
         i = GT_MAIN.index(mention)
         assert GT_MAIN.rfind("*if: aiAvailable = 1", 0, i) > GT_MAIN.rfind("*if: not (aiAvailable = 1)", 0, i)
+    assert GT_MAIN.count("Suggest with AI on the next screen") == 2, "no mention outside those two guarded ones"
+    # and the step page says why the button is gone (path walk 2026-12-24: it vanished without a word)
+    step_page = section(GT_MAIN, "*label: askAction", "*question: {actionQuestion}")
+    assert "*if: aiEnabled = 1 and aiCallsToday >= aiDailyLimit\n\tYou've used today's AI suggestions." in step_page
 
 
 def test_declining_the_ai_never_empties_the_step_box():
@@ -375,8 +379,111 @@ def test_owl_count_resets_by_date_in_the_subprogram_only():
 def test_fast_mode_shortens_every_timer():
     for name in ("timerLength", "stretchLength", "breathLength", "inhaleLength", "jacksLength"):
         assert len(re.findall(r">> %s = \d+\.(?:seconds|minutes)" % name, GT_MAIN)) == 2, name
-        assert f"*countdown: {name}" in GT_MAIN or name == "timerLength"
+        assert f"calendar::now + {name}" in GT_MAIN, "the length feeds an end time, so a reload keeps the clock"
     assert ">> timerEnds = calendar::now + timerLength" in GT_MAIN
+
+
+COUNTDOWN_LANDINGS = {"round": "timeUp", "stretch": "afterStretch", "jacks": "afterJacks",
+                      "breathing": "afterBreathing", "inhale": "askAction"}
+# where the flow goes when the program is run from its top after a countdown was recovered
+LATER_LANDINGS = {"roundDone": "roundDone", "step": "askAction"}
+
+
+def countdown_markers(text):
+    """For every *countdown of a program, the resumeAt value set last before it (None if none is
+    set between the previous question and this one)."""
+    markers, last = [], None
+    for line in text.splitlines():
+        stripped = line.strip()
+        m = re.match(r'>> resumeAt = "(\w+)"$', stripped)
+        if m:
+            last = m.group(1)
+        elif stripped.startswith("*countdown:"):
+            markers.append(last)
+            last = None
+    return markers
+
+
+def test_countdown_markers_helper_on_a_hand_made_program():
+    made = ('>> resumeAt = "a"\n*question: one\n\t*countdown: x\n\tNext\n'
+            '*question: two\n\t*countdown: y\n\tNext\n'
+            '*if: not (resumeAt = "b")\n\t>> resumeAt = "b"\n>> left = 1\n*question: three\n\t*countdown: left\n')
+    assert countdown_markers(made) == ["a", None, "b"]
+
+
+def test_a_reloaded_countdown_is_caught_at_the_top():
+    """Path walk 2026-12-24: with a *navigation menu in the program, a countdown that was running
+    when the page was reloaded restarts the program from the top when it ends (reproduced in a
+    20-line program). Every countdown names itself, and a block before the first page sends the
+    flow where the countdown should have gone."""
+    assert countdown_markers(GT_MAIN) == ["inhale", "stretch", "jacks", "breathing", "round"]
+    guard = section(GT_MAIN, "-- A RELOADED COUNTDOWN", "*label: newTask")
+    assert GT_MAIN.index("-- A RELOADED COUNTDOWN") > GT_MAIN.index("\n*program: Unstuck - setup\n"), "after the set-up"
+    for marker, label in COUNTDOWN_LANDINGS.items():
+        assert f'*if: resumeAt = "{marker}"\n\t*goto: {label}\n' in guard, marker
+        assert len(re.findall(r"^\t*\*label: %s$" % label, GT_MAIN, flags=re.M)) == 1, label
+    for marker, label in LATER_LANDINGS.items():
+        assert f'*if: resumeAt = "{marker}"\n\t*goto: {label}\n' in guard, marker
+    assert len(re.findall(r"^\*if: resumeAt = ", guard, flags=re.M)) == len(COUNTDOWN_LANDINGS) + len(LATER_LANDINGS)
+    # the page shown after such a jump restarts at the top when it is reloaded or reached with the back
+    # arrow, so the block never empties the marker (verified on a private copy: emptied here, a second
+    # reload showed the first page; emptied by the answer, the back arrow on the result page did)
+    assert '>> resumeAt = ""' not in guard.split("*if: resumeAt =", 1)[1]
+    # no deliberate jump may land above the block
+    assert GT_MAIN.index("*label: newTask") > GT_MAIN.index("-- A RELOADED COUNTDOWN")
+    # answering "Time's up" moves the marker to the page the answer leads to; an entered step to the step page
+    times_up = block_under(GT_MAIN, "*question: Time's up. How did it go?")
+    moved = {answer: times_up[times_up.index(answer) + 1] for answer in gt_options(GT_MAIN, "*question: Time's up. How did it go?")}
+    assert moved == {"I've finished this step": '>> resumeAt = "roundDone"', "I've finished the whole task": '>> resumeAt = "roundDone"',
+                     "I got stuck": '>> resumeAt = "step"', "I didn't get started": '>> resumeAt = "step"',
+                     "Pick a different step": '>> resumeAt = "step"'}
+    assert '>> resumeAt = "step"' in section(GT_MAIN, "*save: action\n", "*goto: confirmStep")
+    # emptied by a new task, by Reset and where the exercises begin (so an exercise never meets its own old marker)
+    assert '>> resumeAt = ""' in section(GT_MAIN, "*save: taskName", "*label: pickCause")
+    assert '>> resumeAt = ""' in gt_children(GT_MAIN, "Yes, reset everything")
+    assert '>> resumeAt = ""' in section(GT_MAIN, '*if: cause = "fatigue"', "*question: Which quick resets")
+    assert '>> resumeAt = ""' in section(GT_MAIN, "*question: {fearReflection}", "*question: Take one deep inhale")
+    # every value the program ever gives the marker is one the block knows
+    values = set(re.findall(r'>> resumeAt = "(\w*)"', GT_MAIN))
+    assert values == set(COUNTDOWN_LANDINGS) | set(LATER_LANDINGS) | {""}
+
+
+def test_exercise_countdowns_keep_their_clock_on_a_reload():
+    """Path walk 2026-12-24: a reloaded stretch started its 60 seconds again. The end time is set once
+    per exercise (the marker doubles as the "already started" flag) and only what is left is counted."""
+    for marker, length in (("inhale", "inhaleLength"), ("stretch", "stretchLength"), ("jacks", "jacksLength"),
+                           ("breathing", "breathLength")):
+        started = block_under(GT_MAIN, f'*if: not (resumeAt = "{marker}")')
+        assert started == [f'>> resumeAt = "{marker}"', f">> exerciseEnds = calendar::now + {length}"], marker
+    assert GT_MAIN.count(">> exerciseLeft = exerciseEnds - calendar::now") == 4
+    assert GT_MAIN.count("*countdown: exerciseLeft") == 4 and GT_MAIN.count("*countdown: timerLeft") == 1
+    assert len(re.findall(r"^\t+\*countdown:", GT_MAIN, flags=re.M)) == 5
+
+
+def test_the_anxiety_start_answers_jump_to_the_timer():
+    """Path walk 2026-12-24: left to fall through, the timer page of an anxiety round restarted at the
+    *if after the question: a reload started a full new countdown and "Time's up" got a back arrow."""
+    assert gt_children(GT_MAIN, "Yes, start the 10-minute timer") == ["*goto: startTimer"]
+    assert gt_children(GT_MAIN, "Start the 10-minute timer") == ["*goto: startTimer"]
+    assert GT_MAIN.count("*label: startTimer\n>> owlMessages.shuffle") == 1
+
+
+def test_a_finished_task_is_not_named_in_tomorrows_calendar_event():
+    plan = section(GT_MAIN, "*question: What time tomorrow?", "<div class=\"ut-plan\">")
+    assert '*if: taskFinished = 1\n\t\t>> planTaskUrl = ""' in plan
+    assert plan.index('>> planTaskUrl = ""') < plan.index(">> urlFixes")
+
+
+def test_the_last_page_says_egg_until_it_hatches():
+    done = section(GT_MAIN, "*label: doneForToday", "*button: Start a new task")
+    assert '>> owlWord = "owl"\n*if: owlStage < 2\n\t>> owlWord = "egg"' in done
+    assert "Your {owlWord} will be here when you come back." in done
+    assert "Your owl will be here" not in GT_MAIN
+
+
+def test_getting_unstuck_is_one_list():
+    stuck = section(GT_MAIN, "*label: gotStuck", "*question: Where are you stuck?")
+    assert stuck.count("<ul>") == 1 and stuck.count("<li>") == 3 and "<li>{askLine}</li>" in stuck
 
 
 def test_a_reload_keeps_the_timer_clock():
@@ -478,7 +585,7 @@ def test_stuck_and_stopping_are_wired():
     stuck_branch = section(GT_MAIN, "\tI got stuck", "\tI didn't get started")
     assert ">> roundPending = 0" in stuck_branch and "*goto: gotStuck" in stuck_branch
     not_started = gt_children(GT_MAIN, "I didn't get started")
-    assert not_started[0] == ">> roundPending = 0" and not_started[-1] == "*goto: askAction"
+    assert ">> roundPending = 0" in not_started and not_started[-1] == "*goto: askAction"
     assert GT_MAIN.count("*goto: stopping") == 2  # the two menus of an unfinished task
     # the next step is optional; an empty one, and every other way out, ends on the goodbye page
     assert "*blank" in gt_children(GT_MAIN, "*question: Before you go")

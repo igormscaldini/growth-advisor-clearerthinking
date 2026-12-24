@@ -143,9 +143,9 @@
 								>> trackStep = "done"
 					*if: goalMinutes > 0 and trackStep = "show"
 						>> goalLeft = goalMinutes - taskMinutes
-						>> goalStatus = "{goalMinutes} minutes on this task. You've reached it."
+						>> goalStatus = "Goal: {goalMinutes} minutes. Reached."
 						*if: goalLeft > 0
-							>> goalStatus = "{goalMinutes} minutes on this task. {goalLeft} to go."
+							>> goalStatus = "Goal: {goalMinutes} minutes. {goalLeft} to go."
 
 						*question: Your time goal
 							*tip: {goalStatus}
@@ -286,7 +286,7 @@
 			*button: Back to Unstuck
 	Reset
 		*question: Reset everything?
-			*tip: This clears your task, the steps you've finished, the time you've tracked and any time goal, any saved next step and your owl, including today's owl count. You can't undo it.
+			*tip: This clears your task, your finished steps, your tracked time and time goal, any saved next step and your owl, along with the owls you grew today. You can't undo it.
 			Yes, reset everything
 				>> taskName = ""
 				>> goalMinutes = 0
@@ -305,6 +305,7 @@
 				>> owlStage = 0
 				>> owlsGrownToday = 0
 				>> owlFullDate = ""
+				>> resumeAt = ""
 				*goto: newTask
 			No, keep everything
 
@@ -381,6 +382,41 @@
 >> owlMessages = ["Dealing with procrastination can be genuinely challenging, and you're capable of doing this anyway. Take a deep breath and go for it.", "Struggling to start doesn't mean something's wrong with you. It's a skill anyone can build, like learning an instrument, and you're building it right now.", "Whatever you're feeling about this task right now is okay. No judgment here, just the next small step.", "You don't have to feel ready to start. The feeling often catches up once you've begun.", "You're far from alone. Procrastination affects a huge number of people, and it's not a character flaw, it's just something brains do."]
 
 ---------------------------------------------------------------------------------
+-- A RELOADED COUNTDOWN (path walk, 2026-12-24; reproduced in a 20-line program): in a program that has
+-- a *navigation menu, a *countdown that was running when the page was reloaded (or left and reopened,
+-- which is what a phone does to a tab left alone for ten minutes) does not move on to the next page
+-- once the time is up. GuidedTrack runs the program again from the top, which showed the first page
+-- and lost the round. The menu cannot go (the page's icons click its items), so resumeAt says where
+-- the flow belongs whenever the program is run from its top, and this block sends it there.
+-- - Every countdown names itself before it starts: "round" lands on "Time's up", an exercise or the
+--   breath on the page after it. The exercise countdowns also keep their end time (exerciseEnds, set
+--   once per exercise), so a reload counts down only the time that is left.
+-- - The page shown after such a jump restarts at the TOP of the program whenever it is reloaded or
+--   reached again with the back arrow. So resumeAt is never cleared on the way: answering "Time's up"
+--   moves it to "roundDone" (the result page) or "step" (the step page), entering a step sets "step".
+--   Cleared here, a back arrow on the result page of a recovered round showed the first page while the
+--   task was still held (verified on a private copy).
+-- - It is emptied by a new task, by Reset and where the tiredness and anxiety exercises begin.
+-- Deliberate jumps to newTask land below this block, so they never meet it.
+---------------------------------------------------------------------------------
+*if: not resumeAt
+	>> resumeAt = ""
+*if: resumeAt = "round"
+	*goto: timeUp
+*if: resumeAt = "roundDone"
+	*goto: roundDone
+*if: resumeAt = "step"
+	*goto: askAction
+*if: resumeAt = "stretch"
+	*goto: afterStretch
+*if: resumeAt = "jacks"
+	*goto: afterJacks
+*if: resumeAt = "breathing"
+	*goto: afterBreathing
+*if: resumeAt = "inhale"
+	*goto: askAction
+
+---------------------------------------------------------------------------------
 -- TASK
 ---------------------------------------------------------------------------------
 *label: newTask
@@ -408,6 +444,7 @@
 >> roundOfTask = 0
 >> goalMinutes = 0
 >> taskFinished = 0
+>> resumeAt = ""
 >> actionDefault = ""
 >> stuckCount = 0
 >> nextNote = ""
@@ -542,13 +579,19 @@
 		*tip: If the thought comes back, try saying to yourself: "I'm having the thought that..." It's a thought, not an order, and you can start anyway.
 		*back: no
 		Okay, I'm ready
+			>> resumeAt = ""
 
 	-- NAV_HIDE: no Reset while a countdown runs (see RESET at the top).
 	*html
 		<style>.program_container .navigation_container { display: none !important; }</style>
 
+	-- See A RELOADED COUNTDOWN: the marker and the end time are set once, after the page's first content.
+	*if: not (resumeAt = "inhale")
+		>> resumeAt = "inhale"
+		>> exerciseEnds = calendar::now + inhaleLength
+	>> exerciseLeft = exerciseEnds - calendar::now
 	*question: Take one deep inhale and one deep exhale.
-		*countdown: inhaleLength
+		*countdown: exerciseLeft
 		*back: no
 		Next
 
@@ -631,6 +674,7 @@
 	>> pickedStretch = 0
 	>> pickedJacks = 0
 	>> pickedBreathing = 0
+	>> resumeAt = ""
 
 	*question: Which quick resets will you do?
 		*tip: Pick as many as you like, or none. Each has its own short timer, and the next starts right after. Skip the energetic breathing if you're pregnant or have a heart or lung condition, epilepsy, or panic attacks.
@@ -659,12 +703,18 @@
 		*html
 			<style>.program_container .navigation_container { display: none !important; }</style>
 
+		*if: not (resumeAt = "stretch")
+			>> resumeAt = "stretch"
+			>> exerciseEnds = calendar::now + stretchLength
+		>> exerciseLeft = exerciseEnds - calendar::now
 		*question: Stretch for 60 seconds, standing or seated.
 			*tip: Reach up, bend gently to each side, then roll your shoulders. Move slowly and stop if anything hurts.
-			*countdown: stretchLength
+			*countdown: exerciseLeft
 			*back: no
 			Next
 
+	-- afterStretch, afterJacks, afterBreathing: where a reloaded exercise countdown lands (see A RELOADED COUNTDOWN).
+	*label: afterStretch
 	-- Invisible marker: the page after a timer must start with content (see the header).
 	*html
 		<div class="ut-anchor"></div>
@@ -676,12 +726,17 @@
 		*html
 			<style>.program_container .navigation_container { display: none !important; }</style>
 
+		*if: not (resumeAt = "jacks")
+			>> resumeAt = "jacks"
+			>> exerciseEnds = calendar::now + jacksLength
+		>> exerciseLeft = exerciseEnds - calendar::now
 		*question: Do jumping jacks for 30 seconds.
 			*tip: Or march in place if jumping isn't possible right now.
-			*countdown: jacksLength
+			*countdown: exerciseLeft
 			*back: no
 			Next
 
+	*label: afterJacks
 	-- Invisible marker: the page after a timer must start with content (see the header).
 	*html
 		<div class="ut-anchor"></div>
@@ -693,12 +748,17 @@
 		*html
 			<style>.program_container .navigation_container { display: none !important; }</style>
 
+		*if: not (resumeAt = "breathing")
+			>> resumeAt = "breathing"
+			>> exerciseEnds = calendar::now + breathLength
+		>> exerciseLeft = exerciseEnds - calendar::now
 		*question: Sit down and do energetic breathing for 30 seconds.
 			*tip: A short, sharp exhale, then a fuller inhale, at a quick, steady pace. It can make you lightheaded, so stay seated, and don't do it while driving or in water (a bath or a pool). If you feel dizzy, stop and breathe normally.
-			*countdown: breathLength
+			*countdown: exerciseLeft
 			*back: no
 			Next
 
+	*label: afterBreathing
 	*header: Tiredness: a quick technique
 
 	*question: A few quick boosts.
@@ -792,6 +852,10 @@ Task: {taskName}
 *if: not (stuckNote = "")
 	You said you're stuck on: {stuckNote}
 
+-- With today's suggestions used up the button is gone: say why (path walk, 2026-12-24).
+*if: aiEnabled = 1 and aiCallsToday >= aiDailyLimit
+	You've used today's AI suggestions. Describe the step yourself, it works just as well.
+
 *if: aiAvailable = 1
 	*component
 		✨ Suggest with AI
@@ -812,6 +876,7 @@ Task: {taskName}
 >> nextNote = ""
 >> stepHint = ""
 >> stuckNote = ""
+>> resumeAt = "step"
 *goto: confirmStep
 
 ---------------------------------------------------------------------------------
@@ -886,17 +951,15 @@ Task: {taskName}
 *label: gotStuck
 *header: Getting unstuck
 Try one of these:
+>> askLine = "Ask: talk to someone who has done this kind of task."
+*if: aiAvailable = 1
+	>> askLine = "Ask: talk to someone who has done this kind of task, or use Suggest with AI on the next screen."
 *html
 	<ul>
 		<li>Explain it: describe what has you stuck below, as if to someone who knows nothing about the task. Many people find that explaining it is enough to get unstuck.</li>
 		<li>Brainstorm: list ideas for 3 minutes without judging them, then pick one.</li>
+		<li>{askLine}</li>
 	</ul>
-*if: aiAvailable = 1
-	*html
-		<ul><li>Ask: talk to someone who has done this kind of task, or use Suggest with AI on the next screen.</li></ul>
-*if: not (aiAvailable = 1)
-	*html
-		<ul><li>Ask: talk to someone who has done this kind of task.</li></ul>
 *if: stuckCount > 1
 	*html
 		<p>Getting stuck on the same task more than once is common. If it keeps happening, a coach can help you work out why. Clearer Thinking offers paid coaching: <a href="https://www.clearerthinking.org/coaching?utm_source=unstuck&amp;utm_medium=tool&amp;utm_campaign=unstuck_stuck" target="_blank" rel="noopener">see the coaching options</a></p>
@@ -951,7 +1014,11 @@ Try one of these:
 *header: That's all for today. Nice work showing up.
 *if: not (nextNote = "")
 	Next time, start here: {nextNote}
-Your owl will be here when you come back. Close this tab whenever you like.
+-- Before two finished rounds there is an egg, and the card above keeps what hatches a surprise.
+>> owlWord = "owl"
+*if: owlStage < 2
+	>> owlWord = "egg"
+Your {owlWord} will be here when you come back. Close this tab whenever you like.
 
 *if: not (nextNote = "")
 	*question: When you're back:
@@ -987,12 +1054,14 @@ Next 10 minutes: {action}
 		*tip: If yes, a 10-minute timer will start. Leave this tab open, go do it, and come back when the time is up. Ten minutes is enough for one tiny step.
 		*back: no
 		Yes, start the 10-minute timer
+			*goto: startTimer
 		No, I'm going to keep avoiding it
 			Fair enough, and no judgment. Avoiding it is a choice too, and you can come back any time. If this step feels too big, pick a smaller one. The timer's here whenever you're ready.
 
 			*question: What would you like to do?
 				*back: no
 				Start the 10-minute timer
+					*goto: startTimer
 				Pick a smaller step
 					*goto: askAction
 				That's all for today
@@ -1011,12 +1080,17 @@ Next 10 minutes: {action}
 -- roundPending, taskFinished and timerEnds are set before the page's restart point (the
 -- marker below), so a revisit or reload skips them: a round is credited only once, and a
 -- reload counts down only the time that is left (timerLeft; negative = moves on at once).
+-- The anxiety question's two "start" answers jump here (startTimer): left to fall through, the page
+-- restarted at the *if that follows that question, which ran these lines again on a reload (a full
+-- new countdown) and put the back arrow on "Time's up" (path walk, 2026-12-24).
 ---------------------------------------------------------------------------------
+*label: startTimer
 >> owlMessages.shuffle
 >> owlMessage = owlMessages[1]
 >> roundPending = 1
 >> taskFinished = 0
 >> timerEnds = calendar::now + timerLength
+>> resumeAt = "round"
 
 *html
 	<div class="ut-anchor"></div>
@@ -1040,7 +1114,9 @@ This round: {action}
 	Continue
 
 -- Time is up: the chime, then the options. This page starts with content (the style block),
--- and the countdown question above has *back: no, so it has no back arrow.
+-- and the countdown question above has *back: no, so it has no back arrow. timeUp is where a
+-- reloaded countdown lands (see A RELOADED COUNTDOWN); every answer moves resumeAt on.
+*label: timeUp
 *html
 	<style>
 		.program_container audio { display: none; }
@@ -1055,19 +1131,24 @@ This round: {action}
 *question: Time's up. How did it go?
 	*back: no
 	I've finished this step
+		>> resumeAt = "roundDone"
 		>> taskFinished = 0
 	I've finished the whole task
+		>> resumeAt = "roundDone"
 		>> taskFinished = 1
 	I got stuck
+		>> resumeAt = "step"
 		>> roundPending = 0
 		>> stuckCount = stuckCount + 1
 		*goto: gotStuck
 	I didn't get started
+		>> resumeAt = "step"
 		>> roundPending = 0
 		>> stepHint = "No problem. Try an even smaller step this time."
 		>> actionDefault = action
 		*goto: askAction
 	Pick a different step
+		>> resumeAt = "step"
 		>> roundPending = 0
 		*goto: askAction
 
@@ -1186,6 +1267,10 @@ This round: {action}
 	>> planWhenText = "{planWhen}"
 	>> planWhenUrl = planWhenText.encode("URL")
 	>> planTaskUrl = taskName.encode("URL")
+	-- A finished task is not what tomorrow's ten minutes are for: with no task the event reads
+	-- "Unstuck: ten minutes on the task" (path walk, 2026-12-24).
+	*if: taskFinished = 1
+		>> planTaskUrl = ""
 	>> urlFixes = [["&", "%26"], ["#", "%23"], ["+", "%2B"]]
 	*for: urlFix in urlFixes
 		>> urlFrom = urlFix[1]
