@@ -1,0 +1,599 @@
+<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Unstuck: path walk, bugs and clarity</title><style>
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;max-width:760px;margin:40px auto;padding:0 20px;color:#222;line-height:1.55;font-size:17px}
+h1{font-size:30px;line-height:1.2;margin-bottom:6px}
+h1+p{color:#666;font-size:15px;margin-top:0}
+h2{font-size:24px;margin-top:48px;border-top:1px solid #e5e5e5;padding-top:24px}
+h3{font-size:19px;margin-top:28px}
+li{margin:6px 0}
+ol li{padding-left:4px}
+a{color:#1a5fb4;word-break:break-all}
+strong{color:#111}
+
+body{max-width:920px}
+a{word-break:normal;overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.45;margin:18px 0}
+th{text-align:left;font-weight:600;color:#555;border-bottom:2px solid #ddd;padding:8px 10px}
+td{vertical-align:top;border-bottom:1px solid #eee;padding:9px 10px}
+code{font-size:.88em;background:#f5f5f5;padding:1px 4px;border-radius:3px}
+.score{display:inline-block;font-size:13px;font-weight:700;padding:2px 9px;border-radius:11px;margin-right:6px;vertical-align:middle;white-space:nowrap}
+.score.hi{background:#e3f3e8;color:#1c6b36}
+.score.mid{background:#fcf1d2;color:#7a5a00}
+.score.lo{background:#eeeeee;color:#666}
+
+.bugs td:first-child{width:9%;white-space:nowrap}
+.bugs td:nth-child(2){width:47%}
+.sev-high{color:#b42318;font-weight:700}
+.sev-med{color:#9a5b00;font-weight:700}
+.sev-low{color:#666;font-weight:700}
+.state{border-left:4px solid #e8590c;background:#fff4e6;padding:.2rem 1.1rem;margin:1.2rem 0;border-radius:4px}
+.copy{background:#f4f7fb;border-radius:6px;padding:.1rem .9rem;margin:.6rem 0}
+.notes td:first-child{width:30%}
+</style></head><body><h1 id="unstuck-every-path-walked-what-broke-and-what-is-unclear">Unstuck: every path walked, what broke and what is unclear</h1>
+<p>Clearer Thinking, Unstuck tool. Report made 2026-12-24 08:20pm.</p>
+<h2 id="in-short">In short</h2>
+<ul>
+<li>Four testers walked every path of the live tool in a real browser, on desktop and at phone width: all six causes, every answer of every question, the timer, the owl through a full hatch, Track your progress, Reset, the icons, reloads, the back arrow and returning after a break. 34 sessions with shortened timers, plus runs with the real 10-minute timer.</li>
+<li><strong>Two serious bugs.</strong> The first is older than today's changes: reloading the page during a round, or leaving the tab and coming back, sent the person to the first screen when the timer ended. The round was lost. On a phone this is the normal way to use the tool, because a tab left alone for ten minutes is often reloaded on return.</li>
+<li><strong>The second came in with the Track your progress screen I built today, and it is live:</strong> open the tracker, press "Back to Unstuck", reload, open it again, press "Back to Unstuck", and the tab freezes (100% of a processor core, 1 to 2 GB of memory). Reopening the tab freezes it again; the ways out are the back arrow four times or Reset.</li>
+<li>Both come from GuidedTrack quirks around the navigation menu, each reproduced in a program of about 20 lines. Unstuck needs that menu (the page's icons click its items), so the program now works around both.</li>
+<li>Fifteen program fixes are written, covered by tests and verified on a private copy of the program. Ten more findings are open: eight need a change to the page (the team's repository) and two a change to the suggestion server.</li>
+<li>15 scored suggestions for clearer wording follow the bug tables. None of them has been applied.</li>
+</ul>
+<div class="state">
+<p><strong>State when this report was made:</strong> the fixes are in the repository (commits <code>ea96e41</code>, <code>e664a21</code> and <code>af1d2ac</code>, 1,676 tests passing) and are <strong>not live yet</strong>. The live program (GuidedTrack 39188) still holds the version pushed earlier today, so both serious bugs are still there until the fixed program is pushed. Only the main program changes; the page and the two subprograms stay as they are.</p>
+<p><strong>My recommendation:</strong> push the fixed program before any Positly tester is sent to the tool.</p>
+</div>
+<h2 id="how-it-was-tested">How it was tested</h2>
+<p>Each tester drove Chrome through <code>https://programs.clearerthinking.org/unstuck/</code> with <code>?fast=1&amp;src=qa</code> (20-second rounds, runs tagged as tests in the export), reading every page and trying reloads, the back arrow and leaving in the middle. Three of the four re-ran the main bug with the real 10-minute timer to rule out the test flag. I then reproduced it myself on the live tool, on a private copy of the program, and on a private copy of the program as it was before today's work, which is how we know today's changes did not cause it.</p>
+<p>The freeze was found by the fourth tester, who walked Track your progress, Reset, the icons and a returning visit. I reproduced it on the private copy and then cut it down in small test programs until one line made the difference (the rule is in the table below).</p>
+<p>What the test browser cannot do: it has no sound (nobody heard the chime), it is not a real phone (screen lock and tab discarding were imitated by leaving the page and coming back), and no test crossed midnight (the once-a-day questions and a real next-day return were not seen).</p>
+<h2 id="bugs-fixed-in-the-program-ready-to-go-live">Bugs fixed in the program, ready to go live</h2>
+<p>All verified on the private copy unless the last column says otherwise.</p>
+<div class="bugs">
+<table>
+<thead>
+<tr>
+<th>Severity</th>
+<th>What happened</th>
+<th>Fix</th>
+<th>Checked</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="sev-high">High</span></td>
+<td>A round whose page was reloaded, or left and reopened, ended on "What are you procrastinating on?". No credit, no time tracked, and retyping the task started it from zero. Found by three testers, reproduced more than 13 times, also with the real timer.</td>
+<td>The program records where the person is. When GuidedTrack restarts it from the top, a block before the first page sends the flow to "Time's up. How did it go?".</td>
+<td>Reload mid-round; reload again on "Time's up"; back arrow and reload on the result page; two rounds in a row with the tab closed and reopened; a round after using the back arrow. Each ended on "Time's up" and counted once.</td>
+</tr>
+<tr>
+<td><span class="sev-high">High</span></td>
+<td>Same bug on the short exercise timers: a reloaded stretch, jumping jacks, energetic breathing or the anxiety breath ended on the first screen.</td>
+<td>Same recovery: the flow goes to the page after that exercise.</td>
+<td>With the real 60-second stretch and 10-second breath: the next exercise, then the boosts page, then the step page.</td>
+</tr>
+<tr>
+<td><span class="sev-high">High</span></td>
+<td><strong>From today's Track your progress screen.</strong> The tab froze on "Back to Unstuck", or on Reset's "No, keep everything", once the tracker had been opened and the page then reloaded (also without a reload: clock, back, clock, back arrow, clock, back). Clicking the clock or the round arrow while the tracker was open was a third way in.</td>
+<td>GuidedTrack's rule, found by cutting the case down: after a reload, a menu item must run nothing that can start a page between the answer that closes it and its end. The tracker closed through a loop. It is rebuilt so that every closing answer is the last thing that runs, and the icons hide while a menu screen is open.</td>
+<td>The tester's three sequences, plus a reload on every tracker screen (tracker, goal choices, number box, error question) and around a full round. No freeze; time and goal intact.</td>
+</tr>
+<tr>
+<td><span class="sev-med">Medium</span></td>
+<td>After "Yes, reset everything" the task question had a back arrow. It led back to "Reset everything?" and then to "What's keeping you stuck right now?" with an empty task, and the flow went on like that.</td>
+<td>No back arrow on the page that follows Reset.</td>
+<td>No arrow after "Yes" and after "No".</td>
+</tr>
+<tr>
+<td><span class="sev-med">Medium</span></td>
+<td>A tracker visit put a back arrow on pages that have none ("Time's up", the result page, once the running timer). On the result page it returned to "Time's up", which could be answered again. Later the arrow also walked back into the tracker.</td>
+<td>No back arrow on the page a person returns to from the tracker.</td>
+<td>"Time's up", the result page and the timer page had no arrow after a tracker visit; on later pages the arrow goes to the previous page of the tool, never into the tracker.</td>
+</tr>
+<tr>
+<td><span class="sev-med">Medium</span></td>
+<td>A reloaded exercise timer started again from its full time (a stretch showed 00:50, then 00:56 after the reload).</td>
+<td>Each exercise keeps its end time, like the round timer.</td>
+<td>Stretch reloaded at 8 seconds showed 00:48.</td>
+</tr>
+<tr>
+<td><span class="sev-med">Medium</span></td>
+<td>Anxiety path only: a reload during the round restarted the full 10 minutes, and "Time's up" had a back arrow that started a whole new round with no way out.</td>
+<td>The two "start" answers of the anxiety question now jump straight to the timer.</td>
+<td>Reload showed the time left; "Time's up" has no back arrow.</td>
+</tr>
+<tr>
+<td><span class="sev-med">Medium</span></td>
+<td>After "I've finished the whole task", the calendar event for tomorrow was still named after the finished task.</td>
+<td>A finished task is left out: the event reads "Unstuck: ten minutes on the task".</td>
+<td>Both calendar links, and the helper's answer for an empty task.</td>
+</tr>
+<tr>
+<td><span class="sev-med">Medium</span></td>
+<td>With no saved next step, the last page offered only "Start a new task", which starts the task's time and goal again. A time goal could not outlive one sitting.</td>
+<td>The last page offers "Continue this task" for an unfinished task.</td>
+<td>Stopped with an empty note, reloaded, continued: the finished step and the time were still there.</td>
+</tr>
+<tr>
+<td><span class="sev-med">Medium</span></td>
+<td>When the day's AI suggestions are used up the button disappears and nothing says why. (In normal use the limit is 100 a day per person; testers hit the test limit of 3.)</td>
+<td>The step page says: "You've used today's AI suggestions. Describe the step yourself, it works just as well."</td>
+<td><strong>Not checked yet</strong>: the private copy has no AI service. To be checked on the live tool after the push.</td>
+</tr>
+<tr>
+<td><span class="sev-low">Low</span></td>
+<td>"Your owl will be here when you come back." was shown while it was still an egg, which also gives away what hatches.</td>
+<td>"Your egg will be here..." until it has hatched.</td>
+<td>Seen after one round.</td>
+</tr>
+<tr>
+<td><span class="sev-low">Low</span></td>
+<td>Uneven gaps between the three bullets of "Getting unstuck" (they were two lists).</td>
+<td>One list.</td>
+<td>One list, three bullets.</td>
+</tr>
+<tr>
+<td><span class="sev-low">Low</span></td>
+<td>The calendar box and the if-then box had 10px between paragraphs, against your 16px rule.</td>
+<td>16px.</td>
+<td>Measured: 16px.</td>
+</tr>
+<tr>
+<td><span class="sev-low">Low</span></td>
+<td>The reset warning mentioned "today's owl count", which nothing explains.</td>
+<td>"This clears your task, your finished steps, your tracked time and time goal, any saved next step and your owl, along with the owls you grew today. You can't undo it."</td>
+<td>Tests only.</td>
+</tr>
+<tr>
+<td><span class="sev-low">Low</span></td>
+<td>The goal line on Track your progress repeated itself ("60 minutes on this task. 50 to go.").</td>
+<td>"Goal: 60 minutes. 50 to go." and "Goal: 60 minutes. Reached."</td>
+<td>Tests only.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Two things to know about these fixes:</p>
+<ul>
+<li>After a recovered round the result page shows a back arrow where it normally has none. Pressing it stays on the result page, and nothing is counted twice.</li>
+<li>After a visit to the tracker or to Reset, the page the person returns to has no back arrow, and the arrow on later pages stops at that page. While a tracker or Reset screen is open, the clock, bell and round-arrow icons are hidden (the share icon stays).</li>
+</ul>
+<h2 id="bugs-still-open">Bugs still open</h2>
+<h3 id="they-need-a-change-to-the-page-team-repository-so-a-pull-request-and-a-production-deploy">They need a change to the page (team repository, so a pull request and a production deploy)</h3>
+<div class="bugs">
+<table>
+<thead>
+<tr>
+<th>Severity</th>
+<th>What happens</th>
+<th>Likely fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="sev-med">Medium</span></td>
+<td>A long unbroken text, such as a pasted link as the task, runs out of the card, and on a phone the whole page scrolls sideways.</td>
+<td>One CSS line (let long words wrap).</td>
+</tr>
+<tr>
+<td><span class="sev-low">Low</span></td>
+<td>The share box stays open when the page changes. On a phone it covers the "Time's up" heading and the first two answers.</td>
+<td>Close it on every page change.</td>
+</tr>
+<tr>
+<td><span class="sev-low">Low</span></td>
+<td>The share box's sentence ends in a colon with no link visible after it, and "Copy link" copies the whole sentence instead of the link.</td>
+<td>Show the link under the sentence; copy the link alone.</td>
+</tr>
+<tr>
+<td><span class="sev-low">Low</span></td>
+<td>Checkboxes sit on the left border of their row with about 50px of empty space before the label, so at phone width the options wrap to four or five lines.</td>
+<td>Padding of the checkbox rows.</td>
+</tr>
+<tr>
+<td><span class="sev-low">Low</span></td>
+<td>On a freshly loaded page the answer under the pointer gets a blue outline, and checkbox rows a gray tick, although nothing is selected. It reads as a preselected answer.</td>
+<td>Lighter hover style, no tick on hover.</td>
+</tr>
+<tr>
+<td><span class="sev-low">Low</span></td>
+<td>The "Other (please specify)" box on the feeling page has a double border, square corners and a check mark over the text.</td>
+<td>Style that one field.</td>
+</tr>
+<tr>
+<td><span class="sev-low">Low</span></td>
+<td>A question's bold text and the gray tip under it sit 4 to 6px apart. On pages where the question is itself a message (the three anxiety replies) it looks like two paragraphs stacked, against the blank-line rule.</td>
+<td>More space above tips, or move those messages out of the question.</td>
+</tr>
+<tr>
+<td><span class="sev-low">Low</span></td>
+<td>The calendar file has lines up to 184 bytes; the standard asks for a break at 75. Content is otherwise correct, and it was not tried in Apple Calendar or Outlook.</td>
+<td>Fold long lines in the helper.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="they-need-the-suggestion-server-a-redeploy-of-the-proxy">They need the suggestion server (a redeploy of the proxy)</h3>
+<div class="bugs">
+<table>
+<thead>
+<tr>
+<th>Severity</th>
+<th>What happens</th>
+<th>Likely fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="sev-med">Medium</span></td>
+<td>Asking for another AI suggestion often returns a rewording of an earlier one. Four examples, such as "Write a short email describing the faucet leak and your request, then attach the two photos to it." and then "Draft a brief email describing the leak and attach the two photos you took."</td>
+<td>The program sends the suggestions already shown, and the prompt tells the model to give a different step.</td>
+</tr>
+<tr>
+<td><span class="sev-low">Low</span></td>
+<td>For a specific task the "tiny step" was the whole task (the faucet email above), next to the line "Keep it small."</td>
+<td>Prompt: ask for a step of two minutes or less.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="guidedtrack-behaviour-no-clean-fix-found">GuidedTrack behaviour, no clean fix found</h3>
+<div class="bugs">
+<table>
+<thead>
+<tr>
+<th>Severity</th>
+<th>What happens</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="sev-low">Low</span></td>
+<td>On the tracker and Reset screens, an answer picked on an earlier visit ("Back to Unstuck", "Try another number") still shows its blue tick.</td>
+<td>GuidedTrack remembers the last answer of a page it shows again.</td>
+</tr>
+<tr>
+<td><span class="sev-low">Low</span></td>
+<td>Text typed into a box but not yet submitted was lost after a visit to the tracker and back (seen once).</td>
+<td>The page is drawn again on return.</td>
+</tr>
+<tr>
+<td><span class="sev-low">Low</span></td>
+<td>Reloading "Time's up" logs a browser error: the chime may not play without a click first. No visible effect. The likely consequence, which nobody could hear: <strong>after a reload or a return during a round, the chime at the end is silent.</strong></td>
+<td>Browser rule, cannot be overridden. It matters for suggestion 1 below.</td>
+</tr>
+<tr>
+<td><span class="sev-low">Low</span></td>
+<td>"Next" on the feeling page with nothing chosen, and "Start" with only spaces typed, look active and do nothing, with no hint.</td>
+<td>GuidedTrack's own validation.</td>
+</tr>
+<tr>
+<td><span class="sev-low">Low</span></td>
+<td>The back arrow from "Ready to start?" sometimes returns to an empty step box (seen twice, not reproducible on demand).</td>
+<td>The typed step is cleared once saved.</td>
+</tr>
+<tr>
+<td><span class="sev-low">Low</span></td>
+<td>The boosts page and the exercise pages have no back arrow, so a mistaken "Next" cannot be undone there.</td>
+<td>Side effect of keeping the arrow away from timers.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="before-reminder-emails-are-switched-on">Before reminder emails are switched on</h3>
+<p>The Reminders menu item (the bell, hidden while reminder emails are off) is built the way the tracker was, so it would freeze the same way after a reload. Nobody can open it today. It has to be rebuilt like the tracker before reminders go on; a test now names it as known.</p>
+<h3 id="seen-once">Seen once</h3>
+<ul>
+<li>A round on the anxiety path ended after about 5 seconds instead of 20 (phone width). Most likely the anxiety restart bug fixed above.</li>
+<li>While checking the fix, one run that closed the tab 3 seconds after starting the round came back to the step page instead of "Time's up", with the task and its time intact. The same sequence repeated three times gave "Time's up". Most likely the tab closed before GuidedTrack had saved the round's start.</li>
+</ul>
+<h3 id="working-as-you-decided-earlier">Working as you decided earlier</h3>
+<ul>
+<li>No way to end a round early. Three testers asked for one independently (see suggestion 6).</li>
+<li>The share icon stays visible during countdowns.</li>
+</ul>
+<h2 id="what-held-up">What held up</h2>
+<ul>
+<li>Rounds, time and the owl were never counted twice: not after a reload, the back arrow or three fast clicks on an answer.</li>
+<li>The owl grew correctly through seven rounds on one task and through a hatch across four tasks; time on the task went 10 to 80 minutes in step.</li>
+<li>A task with <code>&amp; % ; " &lt; &gt; # ,</code> and "café" was shown as plain text everywhere and survived in both calendar links.</li>
+<li>Both calendar links: right title, tomorrow at the chosen time, 10 minutes long, link back to the tool.</li>
+<li>Nothing overflowed at phone width except the checkbox rows and the long-link case above.</li>
+<li>"Not sure" leads to the matching technique for all six options.</li>
+<li>Track your progress showed the right time after every round (0, 10, 20, 30 minutes), listed the finished steps oldest first, and added nothing for "I got stuck" or "I didn't get started".</li>
+<li>Time goals: the three presets and typed goals of 10, 15, 45, 90 and 6000 minutes were accepted; 0, 5, 9, 6001 and -30 were refused with a clear message. A new task starts at 0 minutes with no goal.</li>
+<li>Reset: "No" changes nothing, "Yes" lands on the task question and the tracker then says there is nothing to track.</li>
+<li>A reload, and closing and reopening the browser, kept the task, its time, the steps and the goal.</li>
+</ul>
+<h2 id="what-can-be-made-clearer">What can be made clearer</h2>
+<p>The testers wrote down every place where the text left them guessing. Merged and ranked, these are the changes I would make, best first. Where I propose wording it follows the Clearer Thinking copy rules (literal, short, no promise the tool cannot keep). Nothing below has been changed in the tool.</p>
+<table>
+<thead>
+<tr>
+<th>Score</th>
+<th>Recommendation</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="score hi">9/10</span></td>
+<td><a href="#rec-1">1. Say how you will know the 10 minutes are over</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score hi">8/10</span></td>
+<td><a href="#rec-2">2. Add "I made progress, but I'm not finished" to "Time's up"</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score hi">8/10</span></td>
+<td><a href="#rec-3">3. Make "Right now" say what it does</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score hi">7/10</span></td>
+<td><a href="#rec-4">4. Tell people their progress is saved, and where</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score hi">7/10</span></td>
+<td><a href="#rec-5">5. Back "Research-backed" with sources</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score hi">7/10</span></td>
+<td><a href="#rec-6">6. Tell people what to do when they finish early</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score hi">7/10</span></td>
+<td><a href="#rec-7">7. Explain the dots under the egg</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score hi">7/10</span></td>
+<td><a href="#rec-8">8. Tiredness: say when the timer starts, and give the health warning its own line</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score hi">7/10</span></td>
+<td><a href="#rec-9">9. Track your progress: say what counts, and in which unit</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score mid">6/10</span></td>
+<td><a href="#rec-10">10. Give optional boxes a visible way to skip</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score mid">6/10</span></td>
+<td><a href="#rec-11">11. Say what the checklists are for</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score mid">6/10</span></td>
+<td><a href="#rec-12">12. "What time tomorrow?": say what the time is for</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score mid">6/10</span></td>
+<td><a href="#rec-13">13. Anxiety path: four spots</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score mid">6/10</span></td>
+<td><a href="#rec-14">14. AI suggestions: offer another one, and say where the text goes</a></td>
+<td>Adopt</td>
+</tr>
+<tr>
+<td><span class="score mid">5/10</span></td>
+<td><a href="#rec-15">15. "Start a different task" should say the current one is closed</a></td>
+<td>Adopt</td>
+</tr>
+</tbody>
+</table>
+<h3 id="rec-1"><span class="score hi">9/10</span> 1. Say how you will know the 10 minutes are over</h3>
+<p>On "Ready to start?" the tip reads: "A 10-minute timer will start. Leave this tab open, go do it, and come back when the time is up." A chime plays at the end, and no page mentions it. All three testers who ran rounds asked how they would know.</p>
+<div class="copy">
+<p>Proposed: "A 10-minute timer will start. Keep this tab open with the sound on: a chime plays when the time is up."</p>
+</div>
+<p><strong>For:</strong> the person is meant to be away from the screen, so this is the one fact the page has to give. <strong>Against:</strong> the chime is silent when the phone is muted, and very likely when the tab was reloaded during the round (see the open bug above), so the line promises something that sometimes fails. Worth one check by ear on a phone before shipping.</p>
+<p><strong>Score: 9/10.</strong></p>
+<h3 id="rec-2"><span class="score hi">8/10</span> 2. Add "I made progress, but I'm not finished" to "Time's up"</h3>
+<p>The five answers are finished the step, finished the whole task, got stuck, didn't get started, pick a different step. None fits the most likely outcome of ten minutes: worked the whole time, step not done. Today that person has to pick a false answer, and three of the false ones add no time, which undermines the new time tracking.</p>
+<p>The new answer would count the round (10 minutes, the owl grows) and keep the same step in the box for the next round.</p>
+<p><strong>For:</strong> flagged by all three testers; it makes "time on this task" honest. <strong>Against:</strong> six answers on one page, and you would have to decide whether an unfinished step appears under "Steps you've finished".</p>
+<p><strong>Score: 8/10.</strong></p>
+<h3 id="rec-3"><span class="score hi">8/10</span> 3. Make "Right now" say what it does</h3>
+<p>After the first round the tool asks "When will you use Unstuck next?" with "Tomorrow, at a time I pick", "Next time I notice I'm avoiding something" and "Right now". All three testers read the question as the end of the session; the way to keep working is the third option, which does not say so.</p>
+<div class="copy">
+<p>Proposed: rename the option "Right now: another 10 minutes".</p>
+</div>
+<p><strong>For:</strong> one label, no change to the flow. <strong>Against:</strong> the bigger fix some testers wanted, asking this only when the person stops, would lose everyone who closes the tab without pressing "I'm stopping", and the planning question is the part with a study behind it. So rename only.</p>
+<p><strong>Score: 8/10.</strong></p>
+<h3 id="rec-4"><span class="score hi">7/10</span> 4. Tell people their progress is saved, and where</h3>
+<p>The last page says: "Your owl will be here when you come back. Close this tab whenever you like." It does not say that the task, its time and the goal are kept, or that they live in this browser.</p>
+<div class="copy">
+<p>Proposed: "Your task, your time and your owl are saved in this browser. Come back to this page to pick them up."</p>
+</div>
+<p><strong>For:</strong> with time tracking and a goal, "will it be here tomorrow" is now a real question. <strong>Against:</strong> it holds only while the browser keeps the site's data (a private window or cleared cookies lose it), and no test crossed a night, so the sentence should be checked with one real next-day visit first.</p>
+<p><strong>Score: 7/10.</strong></p>
+<h3 id="rec-5"><span class="score hi">7/10</span> 5. Back "Research-backed" with sources</h3>
+<p>The subtitle on the first page says "Research-backed techniques to help you overcome procrastination". One page names a study (Gollwitzer and Sheeran, 2006). The testers listed claims that carry none: energetic breathing, pink or white noise, temptation bundling, "Procrastination affects a huge number of people", "Many people find that explaining it is enough to get unstuck", "Getting stuck on the same task more than once is common".</p>
+<p>The change: one "Why this works" line with a link on each technique page, and any claim without a good source reworded as a suggestion.</p>
+<p><strong>For:</strong> the Clearer Thinking writing rule asks for a link on every non-obvious empirical claim, and the skeptical part of the audience checks exactly this. <strong>Against:</strong> it needs a real literature check per claim, with the papers read, and it adds text to pages meant to be quick. I have not looked the sources up, so none are proposed here.</p>
+<p><strong>Score: 7/10.</strong></p>
+<h3 id="rec-6"><span class="score hi">7/10</span> 6. Tell people what to do when they finish early</h3>
+<p>The timer page says: "Go do it. A few options will appear here once the timer is over." There is no way to end the round, which is your earlier decision. All three testers asked for one, because a tiny step can take two minutes.</p>
+<div class="copy">
+<p>Proposed, keeping your rule: add "Finished early? Use the rest of the 10 minutes on the next small step."</p>
+</div>
+<p><strong>For:</strong> it answers the question on the page where it comes up, without adding an exit. <strong>Against:</strong> someone who really is done still waits, or reloads. A real "End this round now" link would serve them better; I would score that link 5, because it changes the technique from ten minutes of work into a to-do list, and that is your call.</p>
+<p><strong>Score: 7/10.</strong></p>
+<h3 id="rec-7"><span class="score hi">7/10</span> 7. Explain the dots under the egg</h3>
+<p>The card shows "● ○ ○ ○ ○ ○ ○" before any round and two filled dots after the first, so the dots read as rounds and are always one ahead. The caption "Finish two rounds and see what hatches" uses "rounds" before the word has been explained.</p>
+<p>The change: no dot filled before the first round, and "Finish two 10-minute rounds and see what hatches".</p>
+<p><strong>For:</strong> the card is on almost every page, and three testers misread it. <strong>Against:</strong> cosmetic, and the first dot has meant "the egg" since the owl was built, so the growth stages need renumbering in the owl subprogram.</p>
+<p><strong>Score: 7/10.</strong></p>
+<h3 id="rec-8"><span class="score hi">7/10</span> 8. Tiredness: say when the timer starts, and give the health warning its own line</h3>
+<p>"Which quick resets will you do?" has one gray tip: "Pick as many as you like, or none. Each has its own short timer, and the next starts right after. Skip the energetic breathing if you're pregnant or have a heart or lung condition, epilepsy, or panic attacks." The first timer starts the moment "Next" is pressed, which nothing says, and the warning is the third sentence of the tip. On the exercise pages the button under the running timer says "Next" although it skips the exercise.</p>
+<div class="copy">
+<p>Proposed tip: "Tick the ones you'll do now. The first timer starts when you press Next."</p>
+<p>Proposed, as its own paragraph above the options: "Skip the energetic breathing if you're pregnant or have a heart or lung condition, epilepsy, or panic attacks."</p>
+<p>Exercise pages: rename the button "Skip".</p>
+</div>
+<p><strong>For:</strong> safety text should not be the easiest sentence to miss. <strong>Against:</strong> a longer page for a technique that is about getting moving.</p>
+<p><strong>Score: 7/10.</strong></p>
+<h3 id="rec-9"><span class="score hi">7/10</span> 9. Track your progress: say what counts, and in which unit</h3>
+<p>Six small things on the new screen left the tester guessing.</p>
+<ul>
+<li>"Each finished round adds 10 minutes." A round answered "I got stuck" or "I didn't get started" adds nothing, so "finished round" means a round where the step was finished.</li>
+<li>"Goal: 60 minutes. 50 to go." has no unit on the second number.</li>
+<li>The tip under "Your time goal" says a goal is optional and does not say what it does.</li>
+<li>A goal below the time already worked is accepted and reads "30 of 10 minutes".</li>
+<li>A goal that is not a multiple of 10 is accepted, although time moves in steps of 10 (a goal of 45 goes from "5 minutes to go" to 50 of 45).</li>
+<li>"Back to Unstuck" is said from inside Unstuck.</li>
+</ul>
+<div class="copy">
+<p>Proposed card note: "Time on this task so far. Each round where you finish your step adds 10 minutes."</p>
+<p>Proposed goal line: "Goal: 60 minutes. 50 minutes to go."</p>
+<p>Proposed tip: "It's optional. Choose a total for this task, and this screen shows how much is left after each round."</p>
+<p>Proposed answer to a goal below the time done: "You've already done 30 minutes on this task. Choose a goal above that."</p>
+<p>Proposed button: "Back to my task"</p>
+</div>
+<p><strong>For:</strong> the screen is new today, so these are cheap to settle before testers see it, and each is one line. <strong>Against:</strong> the card note changes again if suggestion 2 is adopted (a round with progress would count too), so decide that one first. Rounding typed goals to the nearest 10 is the simpler rule, but it changes a number the person typed.</p>
+<p><strong>Score: 7/10.</strong></p>
+<h3 id="rec-10"><span class="score mid">6/10</span> 10. Give optional boxes a visible way to skip</h3>
+<p>"Before you go: what's the very next step on this task?" and "Where are you stuck?" are optional, and the only button under an empty box says "Submit". Two testers hesitated.</p>
+<p>The change: show "Skip" on the button while the box is empty, with the same page-level styling that already turns "Submit" into "Start" on the first page.</p>
+<p><strong>For:</strong> small, and it removes a moment of doubt at the point where people are leaving. <strong>Against:</strong> the label is drawn by the page's styling, so a screen reader still hears "Submit".</p>
+<p><strong>Score: 6/10.</strong></p>
+<h3 id="rec-11"><span class="score mid">6/10</span> 11. Say what the checklists are for</h3>
+<p>"A few quick boosts." and "What will you do before you start?" both say: "Do as many of these as you think will help you, then continue." It is unclear whether to do them now or only tick them, and the ticks are used nowhere afterwards.</p>
+<div class="copy">
+<p>Proposed: "Do any of these now, then press Next. Ticking is optional."</p>
+<p>For the phone line on the focus page: "If this page is on your phone, keep it open with the sound on."</p>
+</div>
+<p><strong>For:</strong> literal and short. <strong>Against:</strong> saying that ticks are optional invites the question of why the boxes exist. The alternative is to show the ticked items again on "Ready to start?", which is more work.</p>
+<p><strong>Score: 6/10.</strong></p>
+<h3 id="rec-12"><span class="score mid">6/10</span> 12. "What time tomorrow?": say what the time is for</h3>
+<p>The tip reads: "Ten minutes is enough. Pick a moment you're usually free." It does not say that the time becomes a calendar event the person adds themselves, or that Unstuck sends nothing. The picker opens on the current minute (for example 04:27 PM).</p>
+<div class="copy">
+<p>Proposed: "Pick a time. On the next screen you can add a 10-minute event to your calendar. Unstuck doesn't send reminders itself."</p>
+</div>
+<p><strong>For:</strong> three testers were unsure what they were setting. <strong>Against:</strong> the last sentence turns false the day the email reminders are switched on, and I do not know whether GuidedTrack's time picker can open on a round time.</p>
+<p><strong>Score: 6/10.</strong></p>
+<h3 id="rec-13"><span class="score mid">6/10</span> 13. Anxiety path: four spots</h3>
+<p>All four come from the tester who walked this path, and tone matters most here.</p>
+<ul>
+<li>"Is what's worrying you a fact, or your reading of the situation?" has no example of either.</li>
+<li>After "It's a fact", the tip still suggests saying "I'm having the thought that...", which treats the fact as a thought.</li>
+<li>"Okay, I'm ready" starts a breathing countdown without saying so, and the breathing page does not say it moves on by itself.</li>
+<li>"No, I'm going to keep avoiding it" reads as a judgment. A neutral label would be "Not right now".</li>
+</ul>
+<p><strong>For:</strong> this is the path for people who arrive stressed, where a wrong note costs most. <strong>Against:</strong> "keep avoiding" may be deliberate, since naming the avoidance is part of the technique. I do not know where that label came from, so check before changing it.</p>
+<p><strong>Score: 6/10.</strong></p>
+<h3 id="rec-14"><span class="score mid">6/10</span> 14. AI suggestions: offer another one, and say where the text goes</h3>
+<p>To see a second suggestion a person has to press "I'll write my own" and then the AI button again, with no count of what is left. Nothing says before the click that the task text is sent to an AI model (the page after it does).</p>
+<p>The change: a third answer "Show another suggestion", and one line under the button: "Sends your task description to an AI model."</p>
+<p><strong>For:</strong> the tester survey already tells participants this, and the tool should say it too. <strong>Against:</strong> an easier "another one" means more AI calls, and it only pays off once repeated suggestions stop being rewordings (open bug above).</p>
+<p><strong>Score: 6/10.</strong></p>
+<h3 id="rec-15"><span class="score mid">5/10</span> 15. "Start a different task" should say the current one is closed</h3>
+<p>Since today a task carries its time and an optional goal. "Start a different task" drops both without a word.</p>
+<div class="copy">
+<p>Proposed: "Start a different task (this one's time starts over)".</p>
+</div>
+<p><strong>For:</strong> it prevents losing a time goal by accident. <strong>Against:</strong> a long label for a rare regret; "Continue this task" on the last page (fixed above) already covers the common case.</p>
+<p><strong>Score: 5/10.</strong></p>
+<h2 id="smaller-wording-notes">Smaller wording notes</h2>
+<p>Too small to score one by one; each is a one-line change if you want it.</p>
+<div class="notes">
+<table>
+<thead>
+<tr>
+<th>Where</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Result page</td>
+<td>"🔔 Nice work." The bell reads as a reminder or an alarm. A check mark would not.</td>
+</tr>
+<tr>
+<td>Step page, first round</td>
+<td>"What's one tiny step you could take right now..." never mentions 10 minutes; later rounds ask "What's the next easy thing you can do in 10 minutes?". Use the second form from the start.</td>
+</tr>
+<tr>
+<td>After "I didn't get started"</td>
+<td>"Try an even smaller step this time." sits above a box filled with the same step, and the AI button is greyed out with "Clear the box to ask the AI". Leave the box empty or add "Edit your step to make it smaller."</td>
+</tr>
+<tr>
+<td>After "I didn't get started"</td>
+<td>It never offers to rethink the cause. A link "Or pick a different reason you're stuck" would.</td>
+</tr>
+<tr>
+<td>"Pick a smaller step" and "Pick a different step"</td>
+<td>Both open an empty box; the previous step is gone, so a small edit means retyping.</td>
+</tr>
+<tr>
+<td>"Saved. Next time, start here"</td>
+<td>The first option is "Use that step now", right after the person chose to stop. Put "That's all for today" first.</td>
+</tr>
+<tr>
+<td>Fully grown owl</td>
+<td>"Your next round starts a new egg, or hatch one now." and "Hatch a new owl" do the same thing, and "Hatch" gives an egg. Drop the option or call it "Start a new egg now".</td>
+</tr>
+<tr>
+<td>Step page after six rounds, phone</td>
+<td>"Completed so far" pushes the question about 1,070px down. Show the last three steps.</td>
+</tr>
+<tr>
+<td>Time line after a round</td>
+<td>"Time on this task: 10 minutes." does not say that time is 10 minutes per finished round. Add "(10 per finished round)".</td>
+</tr>
+<tr>
+<td>"Not sure" page</td>
+<td>"fast breathing" here, "Energetic breathing" on the page itself; "check whether it's a fact" is hard to parse.</td>
+</tr>
+<tr>
+<td>"Don't know where to start"</td>
+<td>The button "Okay, I'm ready" does not say ready for what. "Next: write my first step" does.</td>
+</tr>
+<tr>
+<td>Low motivation</td>
+<td>"small time investment" gives no size, "That pull" has no clear referent, and the 1 to 10 rating is never mentioned again.</td>
+</tr>
+<tr>
+<td>After "Not really" (tiredness)</td>
+<td>"Rest first: that's all for today" says two things. "Stop for today and rest" says one. "Try a very small step" opens the usual step page with no word about making it smaller.</td>
+</tr>
+<tr>
+<td>Headings</td>
+<td>"A few quick boosts." ends with a period; the other headings do not.</td>
+</tr>
+<tr>
+<td>"Getting unstuck"</td>
+<td>"Where are you stuck?" does not say the text is shown on the next screen and sent with an AI request.</td>
+</tr>
+<tr>
+<td>Goal choices</td>
+<td>"1 hour" and "2 hours" are then shown as 60 and 120 minutes. Either label them "1 hour (60 minutes)" or show hours on the tracker.</td>
+</tr>
+<tr>
+<td>Goal number box</td>
+<td>12.5 becomes 13 without a word, and the message "Your answer should be a number." disappears after 2 seconds.</td>
+</tr>
+<tr>
+<td>Finished task</td>
+<td>The page after "I've finished the whole task" does not mention the goal, while the tracker still offers "Change my goal" for a finished task.</td>
+</tr>
+<tr>
+<td>Tracker before a new task is typed</td>
+<td>After "Start a new task" the tracker still shows the finished task until the new one is entered.</td>
+</tr>
+</tbody>
+</table>
+</div></body></html>
