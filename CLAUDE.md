@@ -406,6 +406,24 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   from the beehiiv draft (web links tagged `utm_source=website&utm_medium=referral`). New Wix posts and beehiiv drafts
   are duplicated from the previous ones, so they inherit the last sponsor's box and links: check both. Blog HTML embeds
   use the custom width/height on desktop only; on phones Wix fits the height to the content (measured 2026-11-05).
+  The usual leftovers (found 2026-12-24): the sponsor logo's link keeps last time's `utm_content` in both beehiiv boxes
+  and in the Wix box, the beehiiv hero image keeps the previous article's link, and text links pasted into the Wix box
+  lack `target="_blank"` (an embed is a frame, so they open inside it).
+- Tip jar (first placed 2026-12-24, in "How set in stone is your personality?"; Spencer and Travis agreed to try it):
+  `wix/tip_jar_web.html` (Wix "HTML code" embed, 940 x 525) and `newsletter_snippets/tip_jar_newsletter.html` (beehiiv
+  HTML Snippet) are the sources, kept in step by `tests/test_tip_jar.py`. Copy is "Version 1 - Broad" of the Google Doc
+  "Tip Jar Copy" (id 1xP6oJZsssYMwrUq5RjIAHhGjlcbqkbSIPoimLm63qUA, four versions; Travis finds 1 and 3 strongest).
+  Each placement has its own Stripe `client_reference_id` (`tipjar_web_<slug>_v<copy version>`, `tipjar_nl_...`), saved
+  on the Checkout Session of Payment Link `cNibJ00w343p1jTgX1ak00E`: count tips per placement with
+  `Session.list(payment_link=...)`. Placed right after the article's strongest section. How: beehiiv = `insertAfter`
+  with `<pre data-type="htmlSnippet"><code>` + the escaped block; Wix = one `ExecuteWixAPI` read-modify-write of the
+  draft post's `richContent` (the file goes in as an attachment, so it never passes through the model; an HTML node
+  with `containerData` width 940, height 525; no `action`, so the post stays a draft; compare every other node after).
+  Measured: in the 740 px article column the card is 501 px tall and 609 with "Other amount" open, which pushed the Tip
+  button out of the mockup's 501 px frame, hence `fit()` (hides the description while that field is open); beehiiv adds
+  its own utm parameters to the Stripe links and the amount still pre-fills; about 2 s after an API edit beehiiv saves
+  the draft again and the hashes of blocks holding italics or emoji change while their HTML does not, so re-read
+  before a second edit.
 - `gtm/`: sources of the GTM-WGXZSLV Custom HTML tags (blog audio tracking; `coaching_fab_tools.html` = the
   "Get Coaching" floating button for programs.* pages, trigger scoped by Page Hostname, assessment in
   `reports/coaching_fab_tools_assessment_2026-10-19.html`). The container is SHARED by www (Wix) and programs.*.
