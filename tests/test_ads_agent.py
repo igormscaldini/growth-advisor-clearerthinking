@@ -394,6 +394,43 @@ def test_countries_written_in_the_config_are_applied_by_the_daily_watch_and_only
     assert again["outcome"] == {"done": [], "rejected": [], "failed": []}
 
 
+def test_the_creative_step_waits_for_two_weeks_of_the_current_set_up_and_stays_due(offline, monkeypatch):
+    """The countries were set 3 days ago: three days of asset numbers from the new audience prove
+    nothing, so nothing is paused or written, and the step is not counted as done."""
+    def young(today, weekly, ledger=()):
+        ctx = fake_ctx(today)
+        ctx["campaigns"][CID]["regime"] = today - timedelta(days=3)
+        return ctx
+    monkeypatch.setattr(G, "read_account", young)
+    monkeypatch.setattr(G, "quality_reading", lambda c, rows, today: None)
+    b = book()
+    report = G.run_cycle(MONDAY, weekly=True, creative=True, live=True, book=b)
+    assert report["outcome"]["done"] == [] and offline["text"] == 0 and report["creative_done"] is False
+    assert len(report["held"]) == 1 and "held until the current set-up is 14 days old (it began 2026-12-18)" in report["held"][0]
+    monkeypatch.setattr(G, "write_summary", lambda facts, fallback: fallback)
+    text = G.build_report(report, b)["text"]
+    assert "current set-up (its countries) began on 2026-12-18" in text and "CONSIDERED AND NOT DONE" in text
+
+    def settled(today, weekly, ledger=()):
+        ctx = fake_ctx(today)
+        ctx["campaigns"][CID]["regime"] = today - timedelta(days=14)
+        return ctx
+    monkeypatch.setattr(G, "read_account", settled)
+    report = G.run_cycle(MONDAY, weekly=True, creative=True, live=True, book=book())
+    assert report["creative_done"] is True and len(report["outcome"]["done"]) == 1
+    assert "current set-up (its countries) began" in G.build_report(report, book())["text"]   # inside the 30 days
+    old = lambda today, weekly, ledger=(): _with_regime(fake_ctx(today), today - timedelta(days=45))  # noqa: E731
+    monkeypatch.setattr(G, "read_account", old)
+    report = G.run_cycle(MONDAY, weekly=True, creative=False, live=True, book=book())
+    assert "current set-up (its countries) began" not in G.build_report(report, book())["text"]
+
+
+def _with_regime(ctx, day):
+    for c in ctx["campaigns"].values():
+        c["regime"] = day
+    return ctx
+
+
 def test_a_passing_campaign_gets_two_candidate_countries_to_test(offline, monkeypatch):
     monkeypatch.setitem(ads_config.CAMPAIGNS[CID], "countries", [2840, 2826])
     monkeypatch.setitem(ads_config.CAMPAIGNS[CID], "candidate_countries", [2372, 2554, 2752])
@@ -584,6 +621,14 @@ def test_country_lines_by_hand():
     assert lines[4] == "Ireland: 40 new subscribers, $3.00 each (too few to judge)."
     assert lines[5] == "1 more country with under 10 subscribers each."
     assert len(lines) == 6
+
+
+def test_the_tag_check_says_when_the_tag_was_completed():
+    card = {"reading": None, "by_country": None, "tag_fill": {"clicks": 4000, "with_place": 400},
+            "tag_since": date(2026, 12, 24)}
+    assert G.country_lines(card) == [
+        "Tag check: Google wrote the place of the click into the tag for 10% of the last 7 days' 4,000 clicks. "
+        "The tag was completed on 2026-12-24, so clicks before that day count as unfilled."]
 
 
 def test_country_lines_say_why_there_is_no_reading_yet():

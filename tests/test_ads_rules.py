@@ -284,6 +284,19 @@ def test_a_tag_change_is_taken_back_when_sign_ups_stop_reaching_the_list():
     assert R.tag_broken(reverted, counted, {}, TODAY) is None
 
 
+def test_a_review_that_outlasts_a_day_after_the_agents_url_change_is_reported():
+    pending = [{"id": 7, "primary_status_reasons": ["ASSET_GROUP_UNDER_REVIEW"]}]
+    changed = lambda days: [made(A.TRACKING, days, asset_group_id=7, old_url=BARE, new_url=FULL)]  # noqa: E731
+    assert R.review_note(pending, changed(0), TODAY) is None                   # the same day: normal
+    assert "still reviewing the asset group 1 day after" in R.review_note(pending, changed(1), TODAY)
+    assert "3 days after" in R.review_note(pending, changed(3), TODAY)
+    assert R.review_note(pending, changed(11), TODAY) is None                  # not the agent's doing any more
+    assert R.review_note(pending, [], TODAY) is None                           # the agent never touched it
+    assert R.review_note([{"id": 7, "primary_status_reasons": []}], changed(1), TODAY) is None
+    assert R.review_note([{"id": 8, "primary_status_reasons": ["ASSET_GROUP_UNDER_REVIEW"]}], changed(1), TODAY) is None
+    assert "\u2014" not in R.review_note(pending, changed(1), TODAY)
+
+
 def test_an_unfilled_tag_is_said_plainly_once_the_week_checked_lies_after_the_change():
     empty = {"clicks": 4000, "with_place": 1200}                               # 30% of clicks carry the place
     note = R.tag_fill_note("Core", empty, 8)

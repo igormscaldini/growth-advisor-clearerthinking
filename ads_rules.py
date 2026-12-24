@@ -63,6 +63,8 @@ COUNTRY_TEST_SETTLE_DAYS = 56
 # while none reaches the list under the campaign's tag, the change is taken back.
 TAG_WATCH_FROM, TAG_WATCH_TO = 2, 10
 TAG_WATCH_MIN_SIGNUPS = 20
+CREATIVE_SETTLE_DAYS = 14     # asset numbers are read only after this many days of the current set-up
+LOOKBACK_DAYS = 30            # the longest window the weekly report reads (search terms, placements, assets)
 NOT_SERVING_SHARE = 0.10      # of the daily budget: under this, the campaign has almost stopped
 SERVING_BEFORE_SHARE = 0.50   # the day before still spent this much: the stop is new
 TAG_FILL_SETTLE_DAYS = 7    # the 7-day tag check lies wholly after the change once it is older than this
@@ -279,6 +281,20 @@ def tracking_plan(campaign_id: int, cfg: dict, asset_groups: list, ledger: list,
                                  "after it for each click. I watch the sign-ups for ten days and put the old "
                                  "URL back if they stop reaching the list.")})
     return out
+
+
+def review_note(asset_groups: list, ledger: list, today: date) -> str | None:
+    """Changing a landing URL sends the asset group through Google's review. Say so when it is still
+    under review a day or more after the agent's own tag change (and for ten days at most): ads may
+    not be showing meanwhile, and taking the URL back would only start another review."""
+    for g in asset_groups:
+        last = A.tracking_changes(list(ledger), g["id"])[-1:]
+        age = (today - A._when(last[0])).days if last else None
+        if age is not None and 1 <= age <= TAG_WATCH_TO and "ASSET_GROUP_UNDER_REVIEW" in (g.get("primary_status_reasons") or []):
+            return (f"Google is still reviewing the asset group {age} day{'' if age == 1 else 's'} after I changed its "
+                    "landing URL, and ads may not be showing meanwhile. A review normally ends within a day; if it "
+                    "does not, the asset group's status in Google Ads says what Google is waiting for.")
+    return None
 
 
 def tag_fill_note(name: str, fill: dict | None, days_since_change: int | None) -> str | None:

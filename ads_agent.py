@@ -537,6 +537,9 @@ def run_cycle(today: date, weekly: bool, creative: bool, live: bool, book: dict)
         quiet = R.serving_note(c["daily"], c["budget"], today, said, always=weekly)
         if quiet:
             report["notes"].append(f"{c['name']}: {quiet}")
+        waiting = R.review_note(c.get("asset_groups") or [], ledger, today)
+        if waiting:
+            report["notes"].append(f"{c['name']}: {waiting}")
         move = R.locations_plan(cid, c["cfg"].get("countries"), c["criteria"]["location_targets"],
                                 ctx["country_names"], ledger)
         if move:
@@ -564,11 +567,13 @@ def run_cycle(today: date, weekly: bool, creative: bool, live: bool, book: dict)
                     "targeted": [ctx["country_names"].get(i, str(i)) for i in c["criteria"]["locations"]],
                     "search_note": "", "observation": "", "concentration": None,
                     "limited": R.disapproved(c["assets"]), "by_country": None, "tag_fill": c.get("tag_fill"),
+                    "regime": c.get("regime"), "tag_since": None,
                     "ad_strength": [g["ad_strength"] for g in c["asset_groups"]]}
             if card["reading"]:
                 evals[cid] = card["reading"]
             completed = [A._when(e) for g in c.get("asset_groups") or [] for e in A.tracking_changes(ledger, g["id"])[-1:]
                          if e["params"].get("rule") != A.TAG_REVERT]
+            card["tag_since"] = max(completed) if completed else None
             unfilled = R.tag_fill_note(c["name"], card["tag_fill"], (today - max(completed)).days if completed else None)
             if unfilled:
                 report["notes"].append(unfilled)
@@ -606,6 +611,12 @@ def run_cycle(today: date, weekly: bool, creative: bool, live: bool, book: dict)
                         "held while its subscribers fail the quality floor. The only per-asset signal is Google's "
                         "sign-up count, and right now those sign-ups are people who do not open, so it would steer "
                         "the creative toward the wrong audience.")
+                elif creative and c.get("regime") and (today - c["regime"]).days < R.CREATIVE_SETTLE_DAYS:
+                    report["held"].append(
+                        f"Creative changes on {c['name']}: held until the current set-up is "
+                        f"{R.CREATIVE_SETTLE_DAYS} days old (it began {c['regime']}). Before that, each asset's "
+                        "numbers are too few or still describe the audience the campaign reached before. The "
+                        "step comes back with the next weekly cycle.")
                 elif creative:
                     creative_for.add(cid)
                     since = c.get("assets_since")
@@ -704,8 +715,10 @@ def country_lines(card: dict) -> list:
     fill, found = card.get("tag_fill"), card.get("by_country")
     lines = []
     if fill and fill["clicks"]:
+        since = card.get("tag_since")
+        young = f" The tag was completed on {since}, so clicks before that day count as unfilled." if since else ""
         lines.append(f"Tag check: Google wrote the place of the click into the tag for "
-                     f"{_pct(fill['with_place'] / fill['clicks'])} of the last 7 days' {fill['clicks']:,} clicks.")
+                     f"{_pct(fill['with_place'] / fill['clicks'])} of the last 7 days' {fill['clicks']:,} clicks.{young}")
     if not found or not found["tagged"]:
         return lines
     names = found.get("names") or {}
@@ -741,6 +754,12 @@ def campaign_lines(card: dict) -> list:
              f"({_money(w['cost_per_new'])} each). The week before: {_money(p['cost'], 0)}, "
              f"{p['new_subscribers']:,} new subscribers ({_money(p['cost_per_new'])} each)."]
     lines += reading_lines(card["reading"])
+    regime = card.get("regime")
+    if regime and regime > w["end"] - timedelta(days=R.LOOKBACK_DAYS - 1):
+        lines.append(f"Read the rest with this in mind: the campaign's current set-up (its countries) began on "
+                     f"{regime}. Spend by country and network covers the last 7 days, and placements and search "
+                     f"terms the last {R.LOOKBACK_DAYS}, so days before that date show the audience it reached "
+                     "then, not the one it reaches now.")
     total = sum(n["cost"] for n in card["networks"].values()) or 1
     mix = ", ".join(f"{NETWORK_NAMES.get(k, k.replace('_', ' ').title())} {_pct(v['cost'] / total)}"
                     for k, v in sorted(card["networks"].items(), key=lambda kv: -kv[1]["cost"]) if v["cost"] / total >= 0.01)
