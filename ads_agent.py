@@ -341,10 +341,12 @@ Reply with a JSON array and nothing else: \
 SUMMARY_SYSTEM = """You write the opening paragraph of a report that an automated Google Ads agent emails to \
 Igor, who runs growth at Clearer Thinking. His goal for the ads: newsletter subscribers who open the emails.
 
+The agent acts without asking him: nothing in the facts is waiting for his approval.
+
 You get the facts of this run. Write 3 to 6 plain sentences: what the agent changed and why (or that it \
 changed nothing and why that is right), what the numbers say about what the ads are buying (cost per new \
-subscriber, whether those subscribers open, cost per reader), and the one decision that is his to make, if \
-the facts name one. Lead with what matters most to him.
+subscriber, whether those subscribers open, cost per reader), and, if the facts list something only he can \
+do, that one thing. Lead with what matters most to him.
 
 Use only numbers that appear in the facts, exactly as given. Do not add advice the facts do not support. \
 Write full sentences a busy reader can take in once. No greeting, no sign-off, no headings, no lists, no \
@@ -530,6 +532,11 @@ def run_cycle(today: date, weekly: bool, creative: bool, live: bool, book: dict)
         if stop:
             proposed.append(stop)
         report["notes"] += [f"{c['name']}: {n}" for n in R.pacing_notes(c["daily"], c["budget"], today)]
+        said = list(c.get("primary_status_reasons") or []) + [
+            r for g in c.get("asset_groups") or [] for r in g.get("primary_status_reasons") or []]
+        quiet = R.serving_note(c["daily"], c["budget"], today, said, always=weekly)
+        if quiet:
+            report["notes"].append(f"{c['name']}: {quiet}")
         move = R.locations_plan(cid, c["cfg"].get("countries"), c["criteria"]["location_targets"],
                                 ctx["country_names"], ledger)
         if move:
@@ -560,6 +567,11 @@ def run_cycle(today: date, weekly: bool, creative: bool, live: bool, book: dict)
                     "ad_strength": [g["ad_strength"] for g in c["asset_groups"]]}
             if card["reading"]:
                 evals[cid] = card["reading"]
+            completed = [A._when(e) for g in c.get("asset_groups") or [] for e in A.tracking_changes(ledger, g["id"])[-1:]
+                         if e["params"].get("rule") != A.TAG_REVERT]
+            unfilled = R.tag_fill_note(c["name"], card["tag_fill"], (today - max(completed)).days if completed else None)
+            if unfilled:
+                report["notes"].append(unfilled)
             if c["status"] == "ENABLED":
                 try:
                     card["by_country"] = read_countries(c, rows, card["reading"])
@@ -684,6 +696,40 @@ def reading_lines(reading: dict | None) -> list:
     return lines
 
 
+COUNTRY_LINE_MIN = 10   # subscribers in the window before a country gets its own line
+
+
+def country_lines(card: dict) -> list:
+    """The reading country by country, or why there is none yet."""
+    fill, found = card.get("tag_fill"), card.get("by_country")
+    lines = []
+    if fill and fill["clicks"]:
+        lines.append(f"Tag check: Google wrote the place of the click into the tag for "
+                     f"{_pct(fill['with_place'] / fill['clicks'])} of the last 7 days' {fill['clicks']:,} clicks.")
+    if not found or not found["tagged"]:
+        return lines
+    names = found.get("names") or {}
+    span = f"{card['reading']['start']} to {card['reading']['end']}"
+    if found["coverage"] < R.COUNTRY_MIN_COVERAGE:
+        return lines + [f"Country by country: {_pct(found['coverage'])} of the subscribers who signed up {span} carry "
+                        f"a tag that names the place of the click. I judge countries once it is "
+                        f"{_pct(R.COUNTRY_MIN_COVERAGE)} (the tag changed partway through that window)."]
+    words = {ads_cohorts.OK: "passes", ads_cohorts.FAILING: "FAILS", ads_cohorts.UNCERTAIN: "too close to call",
+             ads_cohorts.TOO_SMALL: "too few to judge"}
+    rows = sorted(found["countries"].items(), key=lambda kv: -kv[1]["ad"]["subscribers"])
+    shown = [(g, e) for g, e in rows if e["ad"]["subscribers"] >= COUNTRY_LINE_MIN]
+    lines.append(f"Country by country, sign-ups {span} ({_pct(found['coverage'])} of them carry the place of the click):")
+    for g, e in shown:
+        ratio = "" if e["quality_ratio"] is None or e["verdict"] == ads_cohorts.TOO_SMALL else \
+            f", they open at {_pct(e['quality_ratio'])} of the organic rate, {_money(e['cost_per_reader'])} per reader"
+        lines.append(f"{names.get(g, g)}: {e['ad']['subscribers']:,} new subscribers, "
+                     f"{_money(e['cost_per_new_subscriber'])} each{ratio} ({words[e['verdict']]}).")
+    rest = len(rows) - len(shown)
+    if rest:
+        lines.append(f"{rest} more countr{'y' if rest == 1 else 'ies'} with under {COUNTRY_LINE_MIN} subscribers each.")
+    return lines
+
+
 NETWORK_NAMES = {"YOUTUBE": "YouTube", "SEARCH": "Search", "CONTENT": "Display", "SEARCH_PARTNERS": "Search partners",
                  "GOOGLE_TV": "Google TV", "MIXED": "Mixed (Discover, Gmail, Maps)"}
 
@@ -703,6 +749,7 @@ def campaign_lines(card: dict) -> list:
         top = ", ".join(f"{x['name']} {_pct(x['cost'] / (card['country_total'] or 1))}" for x in card["countries"])
         targeted = ", ".join(card["targeted"]) or "every country (no country is targeted)"
         lines.append(f"Countries by spend: {top}. Targeting: {targeted}.")
+    lines += country_lines(card)
     if card["observation"]:
         lines.append(f"Who is seeing the ads, from the placement list: {card['observation']}")
     c = card["concentration"]
@@ -738,8 +785,13 @@ def build_report(report: dict, book: dict) -> dict:
         changes = ["Nothing. No change met the bar this run."]
     sections.append(("What I changed" if live else "What I would have changed", changes))
 
+    earlier = report.get("earlier") or []
+    if earlier:
+        sections.append(("Changes from earlier runs that no email reached",
+                         [f"{A.describe(e)} ({e['when'][:10]}). Why: {e['reason']} {e.get('evidence', '')} "
+                          f"(change {e['id']})" for e in earlier]))
     if report["decisions"]:
-        sections.append(("Yours to decide", report["decisions"]))
+        sections.append(("Only you can do", report["decisions"]))
     for card in report["campaigns"]:
         state = "" if card["status"] == "ENABLED" else f" ({card['status'].lower()})"
         sections.append((f"{card['name']}{state}, {_money(card['budget'], 0)} a day", campaign_lines(card)))
@@ -761,14 +813,19 @@ def build_report(report: dict, book: dict) -> dict:
     sections.append(("How to stop or undo", [
         "Undo one change: tell Claude Code \"undo Ads agent change N\", or run `ads_agent.py --undo N --live`.",
         "Pause the agent: `gh workflow disable ads-agent.yml`. Make it report only: `gh variable delete ADS_AGENT_LIVE`.",
-        f"It can never spend more than {_money(ads_config.TOTAL_DAILY_BUDGET_CAP, 0)} a day in total (ads_config.py), "
-        "create or delete a campaign, or change bidding, goals or audiences. Countries change only to the list "
-        "you write in ads_config.py.",
+        f"Hard limit: the account's daily budgets never add up to more than "
+        f"{_money(ads_config.TOTAL_DAILY_BUDGET_CAP, 0)} (ads_config.py). Google may spend up to twice a day's "
+        "budget on a single day and evens it out over the month.",
+        "It never creates or deletes a campaign, and never changes bidding, goals or audiences. It adds a "
+        "country only from the two lists in ads_config.py (countries, candidate_countries); switch "
+        "`country_tests` off there to stop it testing new ones.",
     ]))
 
     facts = "\n\n".join(f"{h.upper()}\n" + "\n".join(lines) for h, lines in sections[:-1])
     fallback = (f"{len(done)} {verb} {'made' if live else 'proposed (dry run, nothing applied)'}. "
                 "The details are below.")
+    if earlier:
+        fallback += f" {len(earlier)} earlier change(s) that no email reached are listed too."
     summary = write_summary(facts, fallback) if report["weekly"] else fallback
     if not live:
         summary = "DRY RUN: nothing in the account was changed. " + summary
@@ -793,9 +850,16 @@ def _clean_keep_lines(text: str) -> str:
 
 
 def should_email(report: dict) -> bool:
-    """The weekly report always goes out; a daily watch only when it acted or has something to say."""
+    """The weekly report always goes out; a daily watch only when it acted, has something to say, or
+    an earlier change is still waiting for its email."""
     o = report["outcome"]
-    return bool(report["weekly"] or o["done"] or o["failed"] or report["notes"])
+    return bool(report["weekly"] or o["done"] or o["failed"] or report["notes"] or report["decisions"]
+                or report.get("earlier"))
+
+
+def unreported(book: dict) -> list:
+    """Changes made for real that no email has named yet (Igor's hard rule: every change is emailed)."""
+    return [e for e in book["changes"] if e.get("reported") is False and not e.get("dry_run")]
 
 
 # ---------- commands ----------
@@ -808,14 +872,18 @@ def cmd_run(args) -> int:
     weekly = bool(args.weekly or args.creative or (due["weekly"] and not args.daily))
     creative = bool(args.creative or (weekly and due["creative"] and not args.weekly))
     say(f"{today}: {'weekly' if weekly else 'daily'}{' + creative' if creative else ''}, {'LIVE' if live else 'dry run'}")
+    waiting = unreported(book)
     report = run_cycle(today, weekly, creative, live, book)
     o = report["outcome"]
+    report["earlier"] = waiting
     say(f"changes: {len(o['done'])} done, {len(o['rejected'])} held back by a limit, {len(o['failed'])} refused by Google")
     mail = build_report(report, book)
 
     emailing = not args.no_email and should_email(report)
     # The log is saved when the account changed, and when a weekly report goes out (so the cycle is
-    # not repeated the same day). A local dry run with --no-email leaves no trace.
+    # not repeated the same day). A local dry run with --no-email leaves no trace. It is saved BEFORE
+    # the email, so a change is on record even if the run dies there; such a change stays marked
+    # unreported and the next run's email carries it.
     if (live and o["done"]) or (weekly and (live or emailing)):
         stamp = {"day": today.isoformat(), "live": live, "changes": len(o["done"]) if live else 0}
         book["runs"].append({**stamp, "mode": "weekly" if weekly else "daily"})
@@ -826,13 +894,24 @@ def cmd_run(args) -> int:
             say(f"ledger push failed: {error[:200]}")
             mail["text"] += "\n\nNOTE: the change log could not be pushed to GitHub; the next run may not see these changes."
 
+    sent = False
     if not emailing:
         say("no email this run")
     else:
         import email_transport
 
-        email_transport.send_or_alert(mail["subject"], mail["text"], report_to(), header_tag="ads-agent",
-                                      label="Google Ads agent report", from_label="CT Ads Agent", html=mail["html"])
+        sent = email_transport.send_or_alert(mail["subject"], mail["text"], report_to(), header_tag="ads-agent",
+                                             label="Google Ads agent report", from_label="CT Ads Agent",
+                                             html=mail["html"])
+    owed = unreported(book)
+    if sent and owed:
+        for e in owed:
+            e["reported"] = True
+        error = save_book(book, f"ads agent: {len(owed)} change(s) reported by email ({today})")
+        if error:
+            say(f"ledger push failed: {error[:200]}")
+    elif owed:
+        say(f"{len(owed)} change(s) not emailed yet; the next run's email will carry them")
     if args.out:   # the same report as a standalone page, for reading in a browser
         made = datetime.now().strftime("%Y-%m-%d %I:%M%p").lower()
         title = html_lib.escape(mail["subject"])
@@ -844,7 +923,7 @@ def cmd_run(args) -> int:
             f'{mail["html"]}</body></html>')
     if not ON_CI and args.show:
         print(mail["subject"] + "\n\n" + mail["text"])
-    return 1 if o["failed"] else 0
+    return 1 if o["failed"] or (emailing and not sent) else 0   # a failed run makes GitHub email Igor itself
 
 
 def cmd_undo(args) -> int:
@@ -881,7 +960,8 @@ def cmd_status() -> int:
     live = os.getenv("ADS_AGENT_LIVE") == "1"
     print(f"Mode here: {'LIVE' if live else 'dry run (ADS_AGENT_LIVE is not 1)'}")
     print(f"Managed campaigns: {len(ads_config.CAMPAIGNS)}; budget cap ${ads_config.TOTAL_DAILY_BUDGET_CAP:.2f} a day")
-    print(f"Changes in the ledger: {len(book['changes'])} ({sum(1 for e in book['changes'] if e.get('undone'))} undone)")
+    print(f"Changes in the ledger: {len(book['changes'])} ({sum(1 for e in book['changes'] if e.get('undone'))} undone, "
+          f"{len(unreported(book))} not emailed yet)")
     for mode in ("daily", "weekly", "creative"):
         print(f"Last {mode} run: {last_run(book, mode) or 'never'}")
     if not ON_CI:

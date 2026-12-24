@@ -53,6 +53,33 @@ def test_first_campaign_tag_skips_an_empty_leading_entry_and_falls_back_to_beehi
     assert C.first_campaign_tag(unset) == ""
 
 
+def test_parse_tag_by_hand():
+    full = C.parse_tag("rationality_test_pmax__1023191__m__6627175966")
+    assert full == {"tag": "rationality_test_pmax", "geo": 1023191, "device": "m", "asset_group": 6627175966}
+    bare = {"tag": "rationality_test_pmax", "geo": None, "device": None, "asset_group": None}
+    assert C.parse_tag("rationality_test_pmax") == bare                      # every tag before 2026-12-24
+    # Google left the place empty, or did not fill the tag in at all: the campaign is still known.
+    assert C.parse_tag("rationality_test_pmax____c__6627175966") == {**bare, "device": "c", "asset_group": 6627175966}
+    assert C.parse_tag("rationality_test_pmax__{loc_physical_ms}__{device}__{assetgroupid}") == bare
+    assert C.parse_tag("rationality_test_pmax__1023191") == {**bare, "geo": 1023191}
+    assert C.parse_tag("rationality_test_pmax__1023191__x__12__extra") == {**bare, "geo": 1023191, "asset_group": 12}
+    assert C.parse_tag("") == {"tag": "", "geo": None, "device": None, "asset_group": None}
+    assert C.parse_tag(None)["tag"] == ""
+    assert C.parse_tag("spring_push")["tag"] == "spring_push"                # a single underscore is not a separator
+
+
+def test_a_full_tag_still_belongs_to_its_campaign():
+    row = sub(D1, ad=True, tag=f"{TAG}__1023191__m__6627175966")
+    assert C.first_campaign_tag(row) == TAG and C.group_of(row, {TAG}) == TAG
+    assert C.first_tag_parts(row) == {"tag": TAG, "geo": 1023191, "device": "m", "asset_group": 6627175966}
+    later = sub(D1, ad=True, tag=f"{TAG}__1023191__m__6627175966, welcome_email__1__c__2")
+    assert C.first_tag_parts(later)["geo"] == 1023191                        # the visit that created the subscriber
+    native = sub(D1)
+    native["utm_campaign"] = f"{TAG}__21137__T__6627175966"
+    assert C.first_tag_parts(native) == {"tag": TAG, "geo": 21137, "device": "t", "asset_group": 6627175966}
+    assert C.first_tag_parts(sub(D1)) == {"tag": "", "geo": None, "device": None, "asset_group": None}
+
+
 def test_signup_day_uses_the_ads_account_clock_not_utc():
     row = sub(D1)
     row["created"] = int(datetime(2026, 12, 1, 3, 0, tzinfo=C.timezone.utc).timestamp())  # 22:00 on Nov 30 in New York
@@ -172,6 +199,71 @@ def test_evaluate_by_hand():
     assert e["verdict"] == C.TOO_SMALL                       # two people prove nothing
 
 
+# ---------- the same reading country by country, by hand ----------
+
+GROUP = 6627175966
+NEW_YORK, CALIFORNIA, LONDON, NOWHERE = 1023191, 21137, 1006886, 9999999     # places as Google's tag names them
+USA, UK = 2840, 2826
+COUNTRY_OF = {NEW_YORK: USA, CALIFORNIA: USA, LONDON: UK}
+
+
+def from_place(place, day, received=0, opened=0, device="m", **kw):
+    return sub(day, received, opened, ad=True, tag=f"{TAG}__{place}__{device}__{GROUP}", **kw)
+
+
+def country_rows():
+    """Organic opens 40 of 100 on day 1 and 20 of 100 on day 2.
+    United States: one subscriber from New York on day 1 (4 of 10 opened), one from California on day 2
+    (2 of 10): rate 6/20 = 0.30, organic with the same day mix (10*0.4 + 10*0.2)/20 = 0.30, ratio 1.0.
+    $30 spent there: $15 per subscriber, 2 * 0.30 = 0.6 expected readers, $50 per reader.
+    United Kingdom: one subscriber from London on day 1 (2 of 20): rate 0.10 against 0.40, ratio 0.25.
+    $8 spent there: $8 per subscriber, 0.1 expected readers, $80 per reader.
+    Not located: one subscriber whose tag predates the change, one from a place in no known country.
+    Not counted at all: an invalid address from New York, a New York sign-up after the window."""
+    return [from_place(NEW_YORK, D1, 10, 4), from_place(CALIFORNIA, D2, 10, 2, device="c"),
+            from_place(LONDON, D1, 20, 2),
+            sub(D1, 10, 10, ad=True), from_place(NOWHERE, D1, 10, 0),
+            from_place(NEW_YORK, D1, 50, 50, status="invalid"), from_place(NEW_YORK, D3, 10, 10),
+            sub(D1, 100, 40), sub(D2, 100, 20)]
+
+
+def test_country_readings_by_hand():
+    found = C.country_readings(country_rows(), TAG, D1, D2, COUNTRY_OF, {USA: 30.0, UK: 8.0, 2356: 99.0})
+    assert (found["tagged"], found["located"]) == (5, 3)
+    assert found["coverage"] == pytest.approx(0.6)
+    assert sorted(found["countries"]) == [UK, USA]
+    usa, uk = found["countries"][USA], found["countries"][UK]
+    assert (usa["ad"]["subscribers"], usa["spend"]) == (2, 30.0)
+    assert usa["ad"]["open_rate"] == pytest.approx(0.30)
+    assert usa["quality_ratio"] == pytest.approx(1.0)
+    assert usa["cost_per_new_subscriber"] == pytest.approx(15.0)
+    assert usa["cost_per_reader"] == pytest.approx(50.0)
+    assert (uk["ad"]["subscribers"], uk["spend"]) == (1, 8.0)
+    assert uk["quality_ratio"] == pytest.approx(0.25)
+    assert uk["cost_per_new_subscriber"] == pytest.approx(8.0)
+    assert uk["cost_per_reader"] == pytest.approx(80.0)
+    # A handful of people is no verdict, and the resampling is skipped for them.
+    assert usa["verdict"] == uk["verdict"] == C.TOO_SMALL
+    assert usa["ratio_interval"] is None and uk["ratio_interval"] is None
+    assert usa["organic"]["subscribers"] == uk["organic"]["subscribers"] == 2      # the organic side is everyone
+
+
+def test_the_campaign_as_a_whole_counts_old_and_new_tags_alike():
+    """The five subscribers of the window, whatever their tag says after the campaign's name: 12 opens
+    on 60 emails. Changing the tag must not make the campaign look like it stopped."""
+    e = C.evaluate(country_rows(), TAG, {D1: 20.0, D2: 18.0}, D1, D2)
+    assert (e["ad"]["records"], e["ad"]["subscribers"]) == (6, 5)
+    assert e["ad"]["open_rate"] == pytest.approx(18 / 60)
+    assert C.simple_check(country_rows(), TAG, D1, D2)["ad_opened_any"] == pytest.approx(4 / 5)
+
+
+def test_country_readings_without_a_single_place():
+    rows = [sub(D1, 10, 5, ad=True), sub(D1, 100, 40)]
+    assert C.country_readings(rows, TAG, D1, D2, COUNTRY_OF, {}) == {
+        "tagged": 1, "located": 0, "coverage": 0.0, "countries": {}}
+    assert C.country_readings([], TAG, D1, D2, COUNTRY_OF, {})["coverage"] == 0.0
+
+
 def test_evaluate_with_no_ad_subscribers_has_no_costs():
     e = C.evaluate([sub(D1, 10, 5)], TAG, {D1: 30.0}, D1, D2)
     assert e["cost_per_new_subscriber"] is None and e["cost_per_reader"] is None
@@ -211,28 +303,33 @@ FIRST = date(2026, 11, 1)
 DAYS = 20
 
 
-def synthetic(ad_factor: float, seed: int = 7) -> tuple:
+def synthetic(ad_factor: float, seed: int = 7, places: tuple = ()) -> tuple:
     """Twenty sign-up days shaped like the real list. Older sign-ups have received more emails, the
     open probability differs by sign-up day (0.20 rising to 0.39), and the ad cohort is concentrated
     on the LATER days (10 a day, then 50 a day), so a pooled comparison is biased and only the
     day-standardised one is fair. Each ad subscriber opens with `ad_factor` times the organic
-    probability of the same day. About 5% of records on both sides are invalid addresses."""
+    probability of the same day. About 5% of records on both sides are invalid addresses.
+
+    `places` = ((place id, factor), ...): the ad subscribers then take these places in turn, each
+    written into the tag as Google does, and open with that place's factor times `ad_factor`."""
     rng = random.Random(seed)
     rows, spend = [], {}
 
-    def person(day, i, ad):
+    def person(day, i, ad, n=0):
         emails = 1 + (DAYS - i) // 3
-        p = (0.20 + 0.01 * i) * (ad_factor if ad else 1.0)
+        place, factor = places[n % len(places)] if (ad and places) else (None, 1.0)
+        tag = f"{TAG}__{place}__m__{GROUP}" if place else TAG
+        p = (0.20 + 0.01 * i) * (ad_factor * factor if ad else 1.0)
         if rng.random() < 0.05:
-            return sub(day, 0, 0, ad=ad, status="invalid", hour=rng.randrange(1, 23))
+            return sub(day, 0, 0, ad=ad, status="invalid", hour=rng.randrange(1, 23), tag=tag)
         opens = sum(1 for _ in range(emails) if rng.random() < p)
-        return sub(day, emails, opens, ad=ad, hour=rng.randrange(1, 23))
+        return sub(day, emails, opens, ad=ad, hour=rng.randrange(1, 23), tag=tag)
 
     for i in range(DAYS):
         day = FIRST + timedelta(days=i)
         spend[day] = 50.0
         rows += [person(day, i, False) for _ in range(60)]
-        rows += [person(day, i, True) for _ in range(10 if i < DAYS // 2 else 50)]
+        rows += [person(day, i, True, n) for n in range(10 if i < DAYS // 2 else 50)]
         rows += [sub(day, 5, 3, tool="Who Attracts You") for _ in range(20)]   # noise that must be ignored
     rng.shuffle(rows)
     return rows, spend
@@ -281,3 +378,81 @@ def test_positive_list_fails_the_quality_floor():
     null_rows, null_spend = synthetic(ad_factor=1.0)
     null = C.evaluate(null_rows, TAG, null_spend, FIRST, FIRST + timedelta(days=DAYS - 1))
     assert e["cost_per_reader"] > 2.5 * null["cost_per_reader"]
+
+
+# ---------- country by country, on lists whose answer is known by construction ----------
+
+LAST = FIRST + timedelta(days=DAYS - 1)
+
+
+def opened_any_by_place(rows) -> dict:
+    """The simplest valid reading per place, written apart from ads_cohorts on purpose (it splits the
+    raw field itself): of the people sent at least one email, the share who opened at least one.
+    Key None = tool sign-ups without an ad."""
+    counts = {}
+    for r in rows:
+        if r["status"] in ("invalid", "pending") or r["st"][0] == 0:
+            continue
+        listed = r["cf"].get(C.CAMPAIGNS_FIELD, "")
+        if listed.startswith(TAG):
+            key = int(listed.split("__")[1])
+        elif r["cf"].get(TOOLS_FIELD) == "Rationality Test":
+            key = None
+        else:
+            continue
+        n, opened = counts.get(key, (0, 0))
+        counts[key] = (n + 1, opened + (1 if r["st"][2] > 0 else 0))
+    return {k: opened / n for k, (n, opened) in counts.items()}
+
+
+def test_null_countries_both_read_as_equal_to_organic():
+    """Two countries whose subscribers open exactly like organic sign-ups of the same days."""
+    rows, _ = synthetic(ad_factor=1.0, places=((NEW_YORK, 1.0), (LONDON, 1.0)))
+    found = C.country_readings(rows, TAG, FIRST, LAST, COUNTRY_OF, {USA: 600.0, UK: 400.0})
+    assert found["coverage"] == 1.0 and found["tagged"] == found["located"]
+    assert sum(e["ad"]["subscribers"] for e in found["countries"].values()) == found["tagged"]
+    for e in found["countries"].values():
+        low, high = e["ratio_interval"]
+        assert 0.85 < e["quality_ratio"] < 1.15 and low <= 1.0 <= high
+        assert e["verdict"] == C.OK
+    # The independent recount agrees: all three groups open at about the same rate.
+    simple = opened_any_by_place(rows)
+    assert simple[NEW_YORK] / simple[None] > 0.8 and simple[LONDON] / simple[None] > 0.8
+
+
+def test_a_country_that_does_not_open_fails_while_the_campaign_as_a_whole_does_not():
+    """Half the ad subscribers (London) open at 0.3 times the organic rate, the other half exactly like
+    organic. The whole campaign reads about (1.0 + 0.3) / 2 = 0.65, which is no failure, so only the
+    country-by-country reading finds the half that is wasted money."""
+    rows, spend = synthetic(ad_factor=1.0, places=((NEW_YORK, 1.0), (LONDON, 0.3)))
+    whole = C.evaluate(rows, TAG, spend, FIRST, LAST)
+    assert 0.55 < whole["quality_ratio"] < 0.75 and whole["verdict"] != C.FAILING
+    found = C.country_readings(rows, TAG, FIRST, LAST, COUNTRY_OF, {USA: 500.0, UK: 500.0})
+    usa, uk = found["countries"][USA], found["countries"][UK]
+    assert 0.85 < usa["quality_ratio"] < 1.15 and usa["verdict"] == C.OK
+    assert 0.2 < uk["quality_ratio"] < 0.4 and uk["ratio_interval"][1] < C.QUALITY_FLOOR
+    assert uk["verdict"] == C.FAILING
+    assert uk["cost_per_reader"] > 2.5 * usa["cost_per_reader"]             # same spend, same head count
+    # The independent recount points the same way.
+    simple = opened_any_by_place(rows)
+    assert simple[LONDON] / simple[None] < 0.6 < simple[NEW_YORK] / simple[None]
+
+
+def test_the_agent_drops_exactly_the_country_that_fails():
+    import ads_actions as A
+    import ads_rules as R
+
+    rows, spend = synthetic(ad_factor=1.0, places=((NEW_YORK, 1.0), (LONDON, 0.3)))
+    whole = C.evaluate(rows, TAG, spend, FIRST, LAST)
+    found = C.country_readings(rows, TAG, FIRST, LAST, COUNTRY_OF, {USA: 500.0, UK: 500.0})
+    live = [{"geo": USA, "resource_name": "a"}, {"geo": UK, "resource_name": "b"}]
+    cfg = {"countries": [USA, UK], "candidate_countries": [2372], "tag": TAG}
+    names = {USA: "United States", UK: "United Kingdom"}
+    plan = R.country_plan(1, cfg, live, whole, found, {}, [], LAST + timedelta(days=8), names)
+    assert [(a["params"]["rule"], a["params"]["remove"]) for a in plan] == [(A.LOC_DROP, [live[1]])]
+    # On the null list nothing is dropped.
+    rows, spend = synthetic(ad_factor=1.0, places=((NEW_YORK, 1.0), (LONDON, 1.0)))
+    found = C.country_readings(rows, TAG, FIRST, LAST, COUNTRY_OF, {USA: 500.0, UK: 500.0})
+    plan = R.country_plan(1, cfg, live, C.evaluate(rows, TAG, spend, FIRST, LAST), found, {}, [],
+                          LAST + timedelta(days=8), names)
+    assert [a["params"]["rule"] for a in plan] == [A.LOC_TEST]              # it passes: the next candidate goes on test

@@ -10,8 +10,12 @@ import ads_actions as A
 TODAY = date(2026, 12, 21)
 CID, OTHER, UNMANAGED = 111, 222, 999
 GROUP = 7
-MANAGED = {CID: {"name": "Core", "countries": None}, OTHER: {"name": "Tier two", "countries": [2840, 2826]}}
-LEVERS = {lever: True for lever in A.LEVER_OF.values()}
+URL = "https://programs.example.org/test.html?utm_source=google&utm_medium=cpc&utm_campaign=core_tag"
+TAGGED = URL + "__{loc_physical_ms}__{device}__{assetgroupid}"
+MANAGED = {CID: {"name": "Core", "countries": None, "tag": "core_tag"},
+           OTHER: {"name": "Tier two", "countries": [2840, 2826], "candidate_countries": [2372, 2554, 2752],
+                   "tag": "tier_two"}}
+LEVERS = {**{lever: True for lever in A.LEVER_OF.values()}, "country_tests": True}
 
 
 def asset(asset_id, field_type, text="", status="ENABLED", group=GROUP):
@@ -25,7 +29,7 @@ def state():
         "campaigns": {
             CID: {"status": "ENABLED", "budget": 30.0, "budget_id": 1, "budget_shared": False},
             OTHER: {"status": "ENABLED", "budget": 20.0, "budget_id": 2, "budget_shared": False},
-            UNMANAGED: {"status": "ENABLED", "budget": 99.0, "budget_id": 3, "budget_shared": False},
+            UNMANAGED: {"status": "PAUSED", "budget": 99.0, "budget_id": 3, "budget_shared": False},
         },
         "negatives": {CID: [{"text": "clearer thinking", "match_type": "PHRASE"},
                             {"text": "mensa", "match_type": "EXACT"}]},
@@ -39,6 +43,7 @@ def state():
                         + [asset(40, "LOGO")]},
         "locations": {CID: [], OTHER: [{"geo": 2840, "resource_name": "customers/1/campaignCriteria/222~2840"},
                                        {"geo": 2356, "resource_name": "customers/1/campaignCriteria/222~2356"}]},
+        "asset_groups": {CID: [{"id": GROUP, "final_urls": [URL]}]},
     }
 
 
@@ -192,8 +197,8 @@ def test_placement_weekly_limit_counts_the_whole_account(state):
 
 # ---------- budgets ----------
 
-def budget(new, old=30.0, campaign_id=CID, budget_id=1):
-    return act(A.BUDGET, campaign_id=campaign_id, budget_id=budget_id, old=old, new=new)
+def budget(new, old=30.0, campaign_id=CID, budget_id=1, **more):
+    return act(A.BUDGET, campaign_id=campaign_id, budget_id=budget_id, old=old, new=new, **more)
 
 
 def test_budget_steps(state):
@@ -229,9 +234,29 @@ def test_budget_waits_two_weeks_but_the_other_half_of_todays_plan_is_allowed(sta
     assert check(budget(28.0), state, [entry(A.BUDGET, 3, campaign_id=OTHER)])[0]   # another campaign
 
 
-def test_the_total_budget_ignores_unmanaged_and_paused_campaigns(state):
+def test_the_cap_counts_every_enabled_campaign_of_the_account_and_no_paused_one(state):
     state["campaigns"][OTHER]["status"] = "PAUSED"
-    assert check(budget(36.0), state)[0]      # 36 alone is under the cap; the $99 unmanaged one is not counted
+    assert check(budget(36.0), state)[0]      # 36 alone is under the cap; the paused ones are not counted
+    state["campaigns"][UNMANAGED].update(status="ENABLED", budget=15.0)   # someone switched on a campaign
+    ok, why = check(budget(36.0), state)      # 36 + 15 = 51: the cap is the account's, not the agent's list
+    assert not ok and "$51.00 a day" in why
+    assert check(budget(35.0), state)[0]      # 35 + 15 = 50, exactly the cap
+    assert check(budget(24.0), state)[0]      # lowering is never stopped by the cap
+
+
+def test_a_cut_made_for_the_cap_skips_the_step_and_the_waiting_time_and_nothing_else(state):
+    state["campaigns"][UNMANAGED].update(status="ENABLED", budget=15.0)       # 30 + 20 + 15 = 65, cap 50
+    cut = budget(15.0, rule=A.BUDGET_CAP_RULE)                                # 50% down in one go
+    last_week = [entry(A.BUDGET, 3, campaign_id=CID)]
+    assert check(cut, state, last_week) == (True, "")
+    assert not check(budget(15.0), state)[0]                                  # the same cut without the rule
+    ok, why = check(budget(31.0, rule=A.BUDGET_CAP_RULE), state)
+    assert not ok and "only lowers" in why
+    ok, why = check(budget(4.0, rule=A.BUDGET_CAP_RULE), state)
+    assert not ok and "under $5" in why                                       # the floor still holds
+    state["campaigns"][UNMANAGED]["status"] = "PAUSED"                        # 30 + 20 = 50: nothing to fix
+    ok, why = check(cut, state)
+    assert not ok and "inside the cap already" in why
 
 
 # ---------- pausing a campaign ----------
@@ -311,26 +336,144 @@ def test_location_change_by_hand(state):
     assert A.location_change([{"geo": 2840, "resource_name": "r"}], [2840]) == ([], [])
 
 
-def locations(campaign_id, add, remove=()):
-    return act(A.LOCATIONS, campaign_id=campaign_id, add=list(add), remove=list(remove))
+def locations(campaign_id, add, remove=(), rule=None):
+    more = {"rule": rule} if rule else {}
+    return act(A.LOCATIONS, campaign_id=campaign_id, add=list(add), remove=list(remove), **more)
 
 
-def test_countries_are_only_copied_from_the_config_and_only_once(state):
-    extra = state["locations"][OTHER][1]
+def test_the_config_list_is_applied_once_and_exactly(state):
+    extra = state["locations"][OTHER][1]                                # India, targeted by hand
     right = locations(OTHER, [2826], [extra])
     assert check(right, state) == (True, "")
-    ok, why = check(locations(CID, [2840]), state)                      # Igor listed no countries there
-    assert not ok and "Igor's to set" in why
-    ok, why = check(locations(OTHER, [2826, 2124], [extra]), state)     # a country the config does not hold
-    assert not ok and "no longer matches" in why
-    ok, why = check(locations(OTHER, [2826]), state)                    # leaves India targeted
-    assert not ok and "no longer matches" in why
+    ok, why = check(locations(CID, [2840]), state)                      # that campaign has no list at all
+    assert not ok and "two lists" in why
+    ok, why = check(locations(OTHER, [2826, 2124], [extra]), state)     # Canada is in neither list
+    assert not ok and "two lists" in why
+    ok, why = check(locations(OTHER, [2826]), state)                    # would leave India targeted
+    assert not ok and "must leave the countries listed" in why
     ok, why = check(right, state, [entry(A.LOCATIONS, 40, campaign_id=OTHER)])
     assert not ok and "already set" in why
     assert check(right, state, [entry(A.LOCATIONS, 40, undone="2026-12-01T00:00:00+00:00", campaign_id=OTHER)])[0]
-    state["locations"][OTHER] = [{"geo": 2840, "resource_name": "a"}, {"geo": 2826, "resource_name": "b"}]
     ok, why = check(locations(OTHER, []), state)
-    assert not ok and "already targets exactly" in why
+    assert not ok and "would not change" in why
+
+
+def test_a_country_change_must_match_the_live_campaign(state):
+    extra = state["locations"][OTHER][1]
+    ok, why = check(locations(OTHER, [2840], [extra]), state)           # the US is targeted already
+    assert not ok and "no longer matches" in why
+    ok, why = check(locations(OTHER, [2826], [{"geo": 2356, "resource_name": "someone else's"}]), state)
+    assert not ok and "no longer matches" in why
+    ok, why = check(locations(OTHER, [2826], [{"geo": 2076, "resource_name": "r"}]), state)   # Brazil is not live
+    assert not ok and "no longer matches" in why
+    ok, why = check(locations(OTHER, [], [], rule="because i say so"), state)
+    assert not ok and "unknown reason" in why
+
+
+def test_cutting_back_to_the_list_is_allowed_again_after_28_days_and_may_leave_a_part_of_it(state):
+    usa, india = state["locations"][OTHER]
+    first = [entry(A.LOCATIONS, 60, campaign_id=OTHER)]                 # the list was applied two months ago
+    back = locations(OTHER, [2826], [india], rule=A.LOC_RESTRICT)
+    assert check(back, state, first) == (True, "")
+    assert check(locations(OTHER, [], [india], rule=A.LOC_RESTRICT), state, first)[0]   # the US alone: part of the list
+    ok, why = check(back, state, first + [entry(A.LOCATIONS, 27, campaign_id=OTHER, rule=A.LOC_RESTRICT)])
+    assert not ok and "last 28 days" in why
+    assert check(back, state, first + [entry(A.LOCATIONS, 28, campaign_id=OTHER, rule=A.LOC_RESTRICT)])[0]
+    ok, why = check(locations(OTHER, [2372], [india], rule=A.LOC_RESTRICT), state, first)   # a candidate is not the list
+    assert not ok and "must leave the countries listed" in why
+
+
+def test_one_country_is_dropped_at_a_time_and_never_the_last(state):
+    usa, india = state["locations"][OTHER]
+    assert check(locations(OTHER, [], [india], rule=A.LOC_DROP), state) == (True, "")
+    ok, why = check(locations(OTHER, [], [usa, india], rule=A.LOC_DROP), state)
+    assert not ok and ("one country" in why or "no country" in why)
+    state["locations"][OTHER] = [usa]
+    ok, why = check(locations(OTHER, [], [usa], rule=A.LOC_DROP), state)
+    assert not ok and "every country" in why
+
+
+def test_single_country_changes_are_paced_but_a_crowding_country_is_always_dropped(state):
+    usa, india = state["locations"][OTHER]
+    two = [entry(A.LOCATIONS, 5, campaign_id=OTHER, rule=A.LOC_DROP), entry(A.LOCATIONS, 20, campaign_id=OTHER, rule=A.LOC_TEST)]
+    ok, why = check(locations(OTHER, [], [india], rule=A.LOC_DROP), state, two)
+    assert not ok and "needs time to be judged" in why
+    assert check(locations(OTHER, [], [india], rule=A.LOC_CROWDED), state, two)[0]     # the safety valve is not paced
+    old = [entry(A.LOCATIONS, 5, campaign_id=OTHER, rule=A.LOC_DROP), entry(A.LOCATIONS, 28, campaign_id=OTHER, rule=A.LOC_TEST)]
+    assert check(locations(OTHER, [], [india], rule=A.LOC_DROP), state, old)[0]        # one of them is 28 days old
+    other_campaign = [entry(A.LOCATIONS, 5, campaign_id=CID, rule=A.LOC_DROP)] * 2
+    assert check(locations(OTHER, [], [india], rule=A.LOC_DROP), state, other_campaign)[0]
+
+
+def test_a_test_adds_candidates_only_two_at_most_and_can_be_switched_off(state):
+    assert check(locations(OTHER, [2372, 2554], rule=A.LOC_TEST), state) == (True, "")
+    ok, why = check(locations(OTHER, [2372, 2554, 2752], rule=A.LOC_TEST), state)
+    assert not ok and "at most 2" in why
+    ok, why = check(locations(OTHER, [2826], rule=A.LOC_TEST), state)   # a listed country is not a candidate
+    assert not ok and "candidate_countries" in why
+    ok, why = check(locations(OTHER, [2356], rule=A.LOC_TEST), state)   # India is live, and in no list
+    assert not ok
+    ok, why = check(locations(OTHER, [2372], [state["locations"][OTHER][1]], rule=A.LOC_TEST), state)
+    assert not ok and "only adds" in why
+    ok, why = check(locations(OTHER, [2372], rule=A.LOC_TEST), state, levers={**LEVERS, "country_tests": False})
+    assert not ok and "country_tests is switched off" in why
+    ok, why = check(locations(OTHER, [2372], rule=A.LOC_TEST), state, levers={**LEVERS, "locations": False})
+    assert not ok and "locations is switched off" in why
+
+
+# ---------- the tracking tag ----------
+
+def tracking(old=URL, new=TAGGED, group=GROUP, **more):
+    return act(A.TRACKING, campaign_id=CID, asset_group_id=group, old_url=old, new_url=new, **more)
+
+
+def test_the_tag_is_completed_and_nothing_else_in_the_url_moves():
+    assert A.tracking_tag("core_tag") == "core_tag__{loc_physical_ms}__{device}__{assetgroupid}"
+    assert A.tagged_url(URL, "core_tag") == TAGGED
+    assert A.tagged_url(TAGGED, "core_tag") == TAGGED                                  # already complete
+    middle = "https://x.org/t?utm_campaign=core_tag&utm_source=google#top"
+    assert A.tagged_url(middle, "core_tag") == (
+        "https://x.org/t?utm_campaign=core_tag__{loc_physical_ms}__{device}__{assetgroupid}&utm_source=google#top")
+    assert A.tagged_url(URL, "another_tag") is None                                    # not this campaign's tag
+    assert A.tagged_url("https://x.org/t", "core_tag") is None                         # no tag to complete
+    assert A.tagged_url("https://x.org/t?utm_campaign=core_tag&utm_campaign=core_tag", "core_tag") is None
+    assert A.tagged_url("https://x.org/t?utm_campaign=core_tag_2", "core_tag") is None  # a longer name is another tag
+
+
+def test_what_the_tag_writes_is_what_the_reader_reads():
+    import ads_cohorts
+    filled = A.tracking_tag("core_tag").replace("{loc_physical_ms}", "1023191").replace("{device}", "m") \
+        .replace("{assetgroupid}", "7")
+    assert ads_cohorts.parse_tag(filled) == {"tag": "core_tag", "geo": 1023191, "device": "m", "asset_group": 7}
+
+
+def test_tag_change_limits(state):
+    assert check(tracking(), state) == (True, "")
+    ok, why = check(tracking(new=URL + "_new"), state)                                 # a renamed tag
+    assert not ok and "tag completed" in why
+    ok, why = check(tracking(new="https://elsewhere.org/?utm_campaign=core_tag__{loc_physical_ms}__{device}__{assetgroupid}"), state)
+    assert not ok and "tag completed" in why                                           # another landing page
+    ok, why = check(tracking(old=URL + "&x=1", new=TAGGED), state)
+    assert not ok and "not the one the change was planned on" in why
+    ok, why = check(tracking(group=555), state)
+    assert not ok and "asset group" in why
+    recent_change = [entry(A.TRACKING, 89, campaign_id=CID, asset_group_id=GROUP, old_url="a", new_url="b")]
+    ok, why = check(tracking(), state, recent_change)
+    assert not ok and "last 90 days" in why
+    assert check(tracking(), state, [entry(A.TRACKING, 90, campaign_id=CID, asset_group_id=GROUP, old_url="a", new_url="b")])[0]
+    assert not check(tracking(), state, levers={**LEVERS, "tracking_tag": False})[0]
+
+
+def test_a_tag_change_can_be_taken_back_once_and_only_the_agents_own(state):
+    state["asset_groups"][CID][0]["final_urls"] = [TAGGED]
+    back = tracking(old=TAGGED, new=URL, rule=A.TAG_REVERT)
+    ok, why = check(back, state)
+    assert not ok and "no tag change" in why
+    made = entry(A.TRACKING, 3, campaign_id=CID, asset_group_id=GROUP, old_url=URL, new_url=TAGGED)
+    assert check(back, state, [made]) == (True, "")
+    assert not check(tracking(old=TAGGED, new=URL + "x", rule=A.TAG_REVERT), state, [made])[0]
+    reverted = entry(A.TRACKING, 1, campaign_id=CID, asset_group_id=GROUP, old_url=TAGGED, new_url=URL, rule=A.TAG_REVERT)
+    assert not check(back, state, [made, reverted])[0]
 
 
 # ---------- describing, applying, undoing ----------
@@ -346,6 +489,8 @@ def test_describe_reads_as_a_sentence_for_every_kind():
         A.describe(text("Test how you reason"), MANAGED),
         A.describe(act(A.LOCATIONS, campaign_id=OTHER, add=[2826], remove=[{"geo": 2356, "resource_name": "r"}],
                        names={"2826": "United Kingdom", "2356": "India"}), MANAGED),
+        A.describe(tracking(), MANAGED),
+        A.describe(tracking(old=TAGGED, new=URL, rule=A.TAG_REVERT), MANAGED),
     ]
     assert lines[0] == 'Blocked the search "police exam" (phrase match) on Core'
     assert lines[1] == "Blocked the search [mensa test] (exact match) on Core"
@@ -355,6 +500,9 @@ def test_describe_reads_as_a_sentence_for_every_kind():
     assert lines[5] == 'Paused the headline "Headline 1" on Core'
     assert lines[6] == 'Added the headline "Test how you reason" to Core'
     assert lines[7] == "Countries of Tier two: now targets United Kingdom; no longer targets India"
+    assert lines[8] == ("Tracking tag of Core: each sign-up now records where the click came from, the device and "
+                        "the asset group")
+    assert lines[9] == "Tracking tag of Core: put back as it was"
     assert not any("\u2014" in line for line in lines)
 
 
@@ -372,7 +520,7 @@ def calls(monkeypatch):
 
     for name, value in (("_campaign_criterion", "crit"), ("_account_exclusion", "excl"), ("_set_budget", "budget"),
                         ("_set_campaign_status", "campaign"), ("_asset_link", "link"), ("_add_text_asset", "newlink"),
-                        ("_locations", "loc1;loc2")):
+                        ("_locations", "loc1;loc2"), ("_set_final_url", "group")):
         monkeypatch.setattr(A, name, record(name, value))
     return seen
 
@@ -388,6 +536,8 @@ def test_apply_sends_each_kind_to_its_own_call_and_dry_run_is_the_default(calls)
     assert calls[-1] == ("_asset_link", (f"customers/123/assetGroupAssets/{GROUP}~3~HEADLINE",), {"status": "PAUSED", "dry_run": False})
     A.apply(locations(OTHER, [2826], [{"geo": 2356, "resource_name": "r2356"}]), dry_run=False)
     assert calls[-1] == ("_locations", (OTHER,), {"add": [2826], "remove": ["r2356"], "dry_run": False})
+    A.apply(tracking(), dry_run=False)
+    assert calls[-1] == ("_set_final_url", (GROUP, TAGGED, False), {})
 
 
 def test_undo_reverses_each_kind(calls):
@@ -402,6 +552,8 @@ def test_undo_reverses_each_kind(calls):
     assert calls[-1] == ("_asset_link", ("newlink",), {"remove": True, "dry_run": False})
     A.undo(made(locations(OTHER, [2826], [{"geo": 2356, "resource_name": "r2356"}]), "loc1"), dry_run=False)
     assert calls[-1] == ("_locations", (OTHER,), {"add": [2356], "remove": ["loc1"], "dry_run": False})
+    A.undo(made(tracking(), "group"), dry_run=False)
+    assert calls[-1] == ("_set_final_url", (GROUP, URL, False), {})        # the old landing URL is back
 
 
 def test_undo_refuses_what_it_cannot_find(calls):

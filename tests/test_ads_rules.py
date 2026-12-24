@@ -1,5 +1,5 @@
 """ads_rules: the Google Ads agent's arithmetic decisions. Pure functions, hand-worked cases."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -53,13 +53,51 @@ def test_pacing_notes():
     assert R.pacing_notes(hot, 0, TODAY) == []
 
 
+def test_a_campaign_that_almost_stops_showing_ads_is_reported_the_day_it_starts():
+    """Budget $50. Two days ago it spent $48, yesterday $3.20 (6% of the budget)."""
+    daily = {TODAY - timedelta(days=2): {"cost": 48.0}, TODAY - timedelta(days=1): {"cost": 3.2}}
+    note = R.serving_note(daily, 50.0, TODAY, ["BUDGET_CONSTRAINED", "ASSET_GROUP_UNDER_REVIEW", "BUDGET_CONSTRAINED"])
+    assert note == ("Yesterday it spent $3.20 of its $50.00 daily budget ($48.00 the day before): it has almost "
+                    "stopped showing ads. Google's status for it: budget constrained, asset group under review.")
+    assert R.serving_note({**daily, TODAY - timedelta(days=1): {"cost": 5.0}}, 50.0, TODAY) is None   # 10%: still running
+    # The second quiet day is not news for the daily watch, but every weekly report says it.
+    second = {TODAY - timedelta(days=2): {"cost": 3.0}, TODAY - timedelta(days=1): {"cost": 0.0}}
+    assert R.serving_note(second, 50.0, TODAY) is None
+    assert "none given" in R.serving_note(second, 50.0, TODAY, always=True)
+    assert "$0.00 of its $50.00" in R.serving_note({}, 50.0, TODAY, always=True)   # no row at all is no spend
+    assert R.serving_note(daily, 0, TODAY) is None
+
+
 # ---------- countries ----------
 
-NAMES = {2840: "United States", 2826: "United Kingdom", 2356: "India"}
+NAMES = {2840: "United States", 2826: "United Kingdom", 2356: "India", 2372: "Ireland", 2554: "New Zealand",
+         2752: "Sweden"}
+USA, UK, INDIA, IRELAND, NZ, SWEDEN = 2840, 2826, 2356, 2372, 2554, 2752
+CFG = {"countries": [USA, UK], "candidate_countries": [IRELAND, NZ, SWEDEN], "tag": "core_tag",
+       "regime_start": "2026-11-01"}
+ALL_ON = {**{lever: True for lever in A.LEVER_OF.values()}, "country_tests": True}
+
+
+def target(geo):
+    return {"geo": geo, "resource_name": f"r{geo}"}
+
+
+def made(kind, days_ago, **params):
+    """A change in the agent's ledger, `days_ago` days before TODAY."""
+    when = datetime(TODAY.year, TODAY.month, TODAY.day, 12, tzinfo=timezone.utc) - timedelta(days=days_ago)
+    return {"id": 1, "type": kind, "params": {"campaign_id": CID, **params}, "when": when.isoformat(timespec="seconds"),
+            "undone": None}
+
+
+def allowed(action, live, ledger=()):
+    """Is this proposal inside every limit of ads_actions, on a campaign with these live targets?"""
+    state = {"campaigns": {CID: {"status": "ENABLED", "budget": 50.0, "budget_id": 1, "budget_shared": False}},
+             "locations": {CID: list(live)}}
+    return A.validate(action, state, list(ledger), TODAY, levers=ALL_ON, managed={CID: CFG}, budget_cap=50.0)
 
 
 def test_locations_plan_copies_the_config_and_only_then():
-    assert R.locations_plan(CID, None, [], NAMES) is None                       # Igor has not decided
+    assert R.locations_plan(CID, None, [], NAMES) is None                       # no list in the config
     live = [{"geo": 2840, "resource_name": "a"}, {"geo": 2356, "resource_name": "b"}]
     assert R.locations_plan(CID, [2840, 2356], live, NAMES) is None             # already matches
     action = R.locations_plan(CID, [2840, 2826], live, NAMES)
@@ -70,6 +108,10 @@ def test_locations_plan_copies_the_config_and_only_then():
     assert "India, United States" in action["evidence"]
     worldwide = R.locations_plan(CID, [2840, 2826], [], NAMES)
     assert worldwide["params"]["add"] == [2826, 2840] and "every country" in worldwide["evidence"]
+    assert worldwide["params"]["rule"] == A.LOC_CONFIG and allowed(worldwide, []) == (True, "")
+    # Once the agent has set this campaign's countries, the list is not re-applied (no nagging, no fight).
+    assert R.locations_plan(CID, [2840, 2826], [], NAMES, [made(A.LOCATIONS, 30, add=[2840, 2826])]) is None
+    assert R.locations_plan(CID, [2840, 2826], [], NAMES, [made(A.LOCATIONS, 30, campaign_id=OTHER)]) is not None
 
 
 def reading(verdict=ads_cohorts.FAILING, ratio=0.17, cost_per_reader=14.0, name_spend=846.0):
@@ -78,19 +120,180 @@ def reading(verdict=ads_cohorts.FAILING, ratio=0.17, cost_per_reader=14.0, name_
             "ad": {"subscribers": 1322, "open_rate": 0.045}}
 
 
-def test_geography_decision_is_asked_only_of_a_failing_worldwide_campaign():
-    cfg = {"countries": None, "proven_countries": [2840, 2826]}
-    text = R.geography_decision("Core", cfg, [], reading(), 351.4, NAMES)
-    assert "17% of the organic rate" in text and "$351" in text
-    assert "United States, United Kingdom" in text and "restore the countries" in text
-    assert "\u2014" not in text
-    assert R.geography_decision("Core", cfg, [], reading(ads_cohorts.OK, 0.9), 351.4, NAMES) is None
-    assert R.geography_decision("Core", cfg, [], reading(ads_cohorts.UNCERTAIN, 0.5), 351.4, NAMES) is None
-    assert R.geography_decision("Core", cfg, [], None, 351.4, NAMES) is None
-    assert R.geography_decision("Core", cfg, [2840], reading(), 351.4, NAMES) is None          # it has targets
-    assert R.geography_decision("Core", {"countries": [2840]}, [], reading(), 351.4, NAMES) is None   # decided already
-    bare = R.geography_decision("Core", {"countries": None}, [], reading(), 351.4, NAMES)
-    assert "runs worldwide" in bare and "recommendation" not in bare
+def test_regime_start_is_the_config_date_or_the_day_after_the_agent_reset_the_countries():
+    assert R.regime_start({}, [], CID) is None
+    assert R.regime_start(CFG, [], CID) == date(2026, 11, 1)
+    reset = made(A.LOCATIONS, 10, add=[USA, UK])                                # no rule = the config list
+    assert R.regime_start(CFG, [reset], CID) == TODAY - timedelta(days=9)
+    cut = made(A.LOCATIONS, 4, rule=A.LOC_RESTRICT, remove=[target(INDIA)])
+    assert R.regime_start(CFG, [reset, cut], CID) == TODAY - timedelta(days=3)
+    single = [made(A.LOCATIONS, 2, rule=A.LOC_DROP, remove=[target(UK)]), made(A.LOCATIONS, 1, rule=A.LOC_TEST, add=[IRELAND])]
+    assert R.regime_start(CFG, [reset] + single, CID) == TODAY - timedelta(days=9)   # judged country by country
+    assert R.regime_start(CFG, [{**cut, "undone": "2026-12-20T00:00:00+00:00"}], CID) == date(2026, 11, 1)
+    assert R.regime_start(CFG, [made(A.LOCATIONS, 4, campaign_id=OTHER)], CID) == date(2026, 11, 1)
+
+
+def test_a_failing_campaign_that_reaches_too_far_is_cut_back_to_its_list():
+    worldwide = R.restrict_plan(CID, CFG, [], reading(), NAMES, [])
+    assert worldwide["params"]["rule"] == A.LOC_RESTRICT
+    assert worldwide["params"]["add"] == [UK, USA] and worldwide["params"]["remove"] == []
+    assert "17% of the organic rate" in worldwide["reason"] and "every country" in worldwide["evidence"]
+    assert "\u2014" not in worldwide["reason"] + worldwide["evidence"]
+    assert allowed(worldwide, [], [made(A.LOCATIONS, 60, add=[USA, UK])]) == (True, "")
+    live = [target(USA), target(INDIA)]                                        # one listed, one not
+    wider = R.restrict_plan(CID, CFG, live, reading(), NAMES, [])
+    assert wider["params"]["add"] == [] and wider["params"]["remove"] == [target(INDIA)]   # keeps what is listed
+    assert allowed(wider, live) == (True, "")
+    # A country the agent dropped for cause is not brought back by the cut.
+    dropped = [made(A.LOCATIONS, 40, rule=A.LOC_DROP, remove=[target(UK)])]
+    assert R.restrict_plan(CID, CFG, [], reading(), NAMES, dropped)["params"]["add"] == [USA]
+
+
+@pytest.mark.parametrize("live,read", [
+    ([target(USA), target(UK)], reading()),                                    # failing, but inside its list
+    ([target(USA)], reading()),                                                # a part of the list
+    ([], reading(ads_cohorts.OK, 0.9)),                                        # worldwide and fine: left alone
+    ([], reading(ads_cohorts.UNCERTAIN, 0.5)),
+    ([], reading(ads_cohorts.TOO_SMALL, None)),
+    ([], None),
+])
+def test_nothing_is_cut_back_without_a_failing_reading_and_a_reach_beyond_the_list(live, read):
+    assert R.restrict_plan(CID, CFG, live, read, NAMES, []) is None
+    assert R.restrict_plan(CID, {"countries": None}, [], reading(), NAMES, []) is None   # no list to go back to
+
+
+def by_country(coverage=1.0, **verdicts):
+    """A country-by-country reading: by_country(usa=("ok", 0.9), ...)."""
+    ids = {"usa": USA, "uk": UK, "india": INDIA, "ireland": IRELAND, "nz": NZ}
+    return {"coverage": coverage, "tagged": 1000, "located": int(1000 * coverage),
+            "countries": {ids[k]: reading(v[0], v[1]) for k, v in verdicts.items()}}
+
+
+def test_a_country_whose_own_subscribers_fail_is_dropped_worst_first_never_the_last():
+    live = [target(USA), target(UK), target(INDIA)]
+    found = by_country(usa=(ads_cohorts.OK, 0.95), uk=(ads_cohorts.FAILING, 0.30), india=(ads_cohorts.FAILING, 0.12))
+    plan = R.country_plan(CID, CFG, live, reading(ads_cohorts.UNCERTAIN, 0.5), found, {}, [], TODAY, NAMES)
+    assert [(a["params"]["rule"], a["params"]["remove"]) for a in plan] == [
+        (A.LOC_DROP, [target(INDIA)]), (A.LOC_DROP, [target(UK)])]             # India (12%) before the UK (30%)
+    assert "India open at 12% of the organic rate" in plan[0]["reason"]
+    assert allowed(plan[0], live) == (True, "")
+    both = by_country(usa=(ads_cohorts.FAILING, 0.2), uk=(ads_cohorts.FAILING, 0.3))
+    plan = R.country_plan(CID, CFG, [target(USA), target(UK)], reading(), both, {}, [], TODAY, NAMES)
+    assert [a["params"]["remove"] for a in plan] == [[target(USA)]]            # one country always stays
+
+
+def test_countries_are_not_judged_until_most_tags_name_the_place():
+    live = [target(USA), target(INDIA)]
+    found = by_country(coverage=0.79, usa=(ads_cohorts.OK, 0.95), india=(ads_cohorts.FAILING, 0.12))
+    assert R.country_plan(CID, CFG, live, reading(ads_cohorts.OK, 0.9), found, {}, [], TODAY, NAMES) == []
+    assert R.country_plan(CID, CFG, live, reading(ads_cohorts.OK, 0.9), None, {}, [], TODAY, NAMES) == []
+    found["coverage"] = 0.80
+    assert len(R.country_plan(CID, CFG, live, reading(ads_cohorts.OK, 0.9), found, {}, [], TODAY, NAMES)) == 1
+
+
+def test_candidates_go_on_test_two_at_a_time_when_the_campaign_passes_and_nothing_is_waiting():
+    live = [target(USA), target(UK)]
+    fine = by_country(usa=(ads_cohorts.OK, 0.95), uk=(ads_cohorts.OK, 0.9))
+    plan = R.country_plan(CID, CFG, live, reading(ads_cohorts.OK, 0.94, 11.67), fine, {}, [], TODAY, NAMES)
+    assert [(a["params"]["rule"], a["params"]["add"]) for a in plan] == [(A.LOC_TEST, [IRELAND, NZ])]
+    assert plan[0]["params"]["names"] == {str(IRELAND): "Ireland", str(NZ): "New Zealand"}
+    assert allowed(plan[0], live) == (True, "")
+    for read in (reading(ads_cohorts.UNCERTAIN, 0.6), reading(ads_cohorts.TOO_SMALL, None), reading(), None):
+        assert R.country_plan(CID, CFG, live, read, fine, {}, [], TODAY, NAMES) == []
+    assert R.country_plan(CID, CFG, live, reading(ads_cohorts.OK, 0.94), fine, {}, [], TODAY, NAMES, tests_on=False) == []
+    assert R.country_plan(CID, {**CFG, "candidate_countries": []}, live, reading(ads_cohorts.OK, 0.94), fine, {}, [],
+                          TODAY, NAMES) == []
+
+
+def test_the_next_test_waits_for_the_last_one_and_skips_what_was_tried_or_dropped():
+    passing = reading(ads_cohorts.OK, 0.94, 11.67)
+    live = [target(USA), target(UK), target(IRELAND), target(NZ)]
+    began = [made(A.LOCATIONS, 30, rule=A.LOC_TEST, add=[IRELAND, NZ])]
+    young = by_country(usa=(ads_cohorts.OK, 0.95), ireland=(ads_cohorts.TOO_SMALL, None))
+    assert R.country_plan(CID, CFG, live, passing, young, {}, began, TODAY, NAMES) == []       # both still waiting
+    judged = by_country(usa=(ads_cohorts.OK, 0.95), ireland=(ads_cohorts.OK, 0.9), nz=(ads_cohorts.UNCERTAIN, 0.6))
+    plan = R.country_plan(CID, CFG, live, passing, judged, {}, began, TODAY, NAMES)
+    assert [a["params"]["add"] for a in plan] == [[SWEDEN]]                    # the only candidate never tried
+    old = [made(A.LOCATIONS, 56, rule=A.LOC_TEST, add=[IRELAND, NZ])]          # eight weeks and still too small
+    assert [a["params"]["add"] for a in R.country_plan(CID, CFG, live, passing, young, {}, old, TODAY, NAMES)] == [[SWEDEN]]
+    failed = by_country(usa=(ads_cohorts.OK, 0.95), ireland=(ads_cohorts.FAILING, 0.2), nz=(ads_cohorts.OK, 0.9))
+    plan = R.country_plan(CID, CFG, live, passing, failed, {}, began, TODAY, NAMES)
+    assert [(a["params"]["rule"], a["params"]["remove"]) for a in plan] == [(A.LOC_DROP, [target(IRELAND)])]
+    # Ireland was dropped and NZ kept: the next test offers Sweden, never Ireland again.
+    history = began + [made(A.LOCATIONS, 2, rule=A.LOC_DROP, remove=[target(IRELAND)])]
+    live = [target(USA), target(UK), target(NZ)]
+    kept = by_country(usa=(ads_cohorts.OK, 0.95), nz=(ads_cohorts.OK, 0.9))
+    assert [a["params"]["add"] for a in R.country_plan(CID, CFG, live, passing, kept, {}, history, TODAY, NAMES)] == [[SWEDEN]]
+
+
+def test_a_country_on_test_that_takes_over_a_third_of_the_spend_is_dropped_before_it_is_judged():
+    """Last 7 days: US $200, Ireland $130, NZ $20, total $350. Ireland holds 130/350 = 37%, over the
+    35% limit; at $120 it would hold 120/340 = 35.3%, at $110 it holds 110/330 = 33.3% and stays."""
+    live = [target(USA), target(IRELAND), target(NZ)]
+    began = [made(A.LOCATIONS, 9, rule=A.LOC_TEST, add=[IRELAND, NZ])]
+    spend = {USA: 200.0, IRELAND: 130.0, NZ: 20.0}
+    plan = R.country_plan(CID, CFG, live, reading(ads_cohorts.OK, 0.9), None, spend, began, TODAY, NAMES)
+    assert [(a["params"]["rule"], a["params"]["remove"]) for a in plan] == [(A.LOC_CROWDED, [target(IRELAND)])]
+    assert "Ireland took 37% of the last 7 days' spend" in plan[0]["evidence"]
+    assert allowed(plan[0], live, began) == (True, "")
+    assert R.country_plan(CID, CFG, live, None, None, {**spend, IRELAND: 110.0}, began, TODAY, NAMES) == []
+    # A proven country may take any share, and so may a tested one once its own reading exists.
+    assert R.country_plan(CID, CFG, live, None, None, {USA: 340.0, IRELAND: 10.0}, began, TODAY, NAMES) == []
+    judged = by_country(usa=(ads_cohorts.OK, 0.9), ireland=(ads_cohorts.OK, 0.9), nz=(ads_cohorts.OK, 0.9))
+    plan = R.country_plan(CID, {**CFG, "candidate_countries": [IRELAND, NZ]}, live, reading(ads_cohorts.OK, 0.9),
+                          judged, spend, began, TODAY, NAMES)
+    assert plan == []
+
+
+# ---------- the tracking tag ----------
+
+BARE = "https://programs.example.org/test.html?utm_source=google&utm_medium=cpc&utm_campaign=core_tag"
+FULL = BARE + "__{loc_physical_ms}__{device}__{assetgroupid}"
+
+
+def test_tracking_plan_completes_a_bare_tag_once():
+    groups = [{"id": 7, "final_urls": [BARE]}, {"id": 8, "final_urls": [FULL]},
+              {"id": 9, "final_urls": ["https://programs.example.org/other.html"]}, {"id": 10, "final_urls": []}]
+    plan = R.tracking_plan(CID, CFG, groups, [], TODAY)
+    assert [(a["type"], a["params"]["asset_group_id"]) for a in plan] == [(A.TRACKING, 7)]
+    assert plan[0]["params"]["old_url"] == BARE and plan[0]["params"]["new_url"] == FULL
+    assert "\u2014" not in plan[0]["reason"] + plan[0]["evidence"]
+    state = {"campaigns": {CID: {"status": "ENABLED", "budget": 50.0, "budget_id": 1, "budget_shared": False}},
+             "asset_groups": {CID: groups}}
+    assert A.validate(plan[0], state, [], TODAY, levers=ALL_ON, managed={CID: CFG}, budget_cap=50.0) == (True, "")
+    # After the agent took a change back, it does not try again for 90 days.
+    taken_back = [made(A.TRACKING, 5, asset_group_id=7, old_url=FULL, new_url=BARE, rule=A.TAG_REVERT)]
+    assert R.tracking_plan(CID, CFG, groups, taken_back, TODAY) == []
+    assert len(R.tracking_plan(CID, CFG, groups, [made(A.TRACKING, 90, asset_group_id=7, old_url="a", new_url="b")], TODAY)) == 1
+
+
+def test_a_tag_change_is_taken_back_when_sign_ups_stop_reaching_the_list():
+    """The tag changed 4 days ago. The 3 full days since: Google counted 12 + 9 + 4 = 25 sign-ups."""
+    change = made(A.TRACKING, 4, asset_group_id=7, old_url=BARE, new_url=FULL)
+    counted = {TODAY - timedelta(days=3): 12, TODAY - timedelta(days=2): 9, TODAY - timedelta(days=1): 4,
+               TODAY - timedelta(days=4): 50}                                  # the day of the change is not counted
+    back = R.tag_broken(change, counted, {}, TODAY)
+    assert back["params"] == {"campaign_id": CID, "asset_group_id": 7, "old_url": FULL, "new_url": BARE,
+                              "rule": A.TAG_REVERT}
+    assert "25 sign-ups counted by Google, 0 new subscribers" in back["evidence"]
+    assert R.tag_broken(change, counted, {TODAY - timedelta(days=2): 1}, TODAY) is None       # one arrived: it works
+    assert R.tag_broken(change, {TODAY - timedelta(days=1): 19}, {}, TODAY) is None           # too few to tell
+    assert R.tag_broken(made(A.TRACKING, 1, asset_group_id=7, old_url=BARE, new_url=FULL), counted, {}, TODAY) is None
+    assert R.tag_broken(made(A.TRACKING, 11, asset_group_id=7, old_url=BARE, new_url=FULL), counted, {}, TODAY) is None
+    reverted = made(A.TRACKING, 4, asset_group_id=7, old_url=FULL, new_url=BARE, rule=A.TAG_REVERT)
+    assert R.tag_broken(reverted, counted, {}, TODAY) is None
+
+
+def test_an_unfilled_tag_is_said_plainly_once_the_week_checked_lies_after_the_change():
+    empty = {"clicks": 4000, "with_place": 1200}                               # 30% of clicks carry the place
+    note = R.tag_fill_note("Core", empty, 8)
+    assert "completed 8 days ago" in note and "only 1,200 of the last 7 days' 4,000 clicks" in note
+    assert "\u2014" not in note
+    assert R.tag_fill_note("Core", empty, 7) is None                           # the week still holds old clicks
+    assert R.tag_fill_note("Core", {"clicks": 4000, "with_place": 2000}, 8) is None      # half is enough
+    assert R.tag_fill_note("Core", {"clicks": 99, "with_place": 0}, 8) is None           # too few clicks to say
+    assert R.tag_fill_note("Core", empty, None) is None                        # the agent never changed the tag
+    assert R.tag_fill_note("Core", None, 30) is None
 
 
 # ---------- the quality reading's window ----------
@@ -110,11 +313,32 @@ def campaigns(a=30.0, b=20.0):
             OTHER: {"name": "Core", "status": "ENABLED", "budget": b, "budget_id": 2, "budget_shared": False}}
 
 
-def test_a_failing_campaign_with_nowhere_better_keeps_its_budget_and_is_escalated():
+def test_a_lone_failing_campaign_is_cut_by_a_step_unless_its_countries_were_just_fixed():
+    """$30 a day, failing, nowhere better to send the money: 20% down, to $24."""
     only = {CID: campaigns()[CID]}
     actions, notes = R.budget_plan({CID: reading()}, only, 50.0)
-    assert actions == []
-    assert len(notes) == 1 and "Worldwide" in notes[0] and "kept the budget" in notes[0]
+    assert notes == [] and [(a["params"]["old"], a["params"]["new"]) for a in actions] == [(30.0, 24.0)]
+    assert "nowhere better" in actions[0]["reason"] and "\u2014" not in actions[0]["reason"]
+    assert R.budget_plan({CID: reading()}, only, 50.0, handled={CID}) == ([], [])   # a country change answered it
+    low = {CID: {**only[CID], "budget": 5.4}}                                  # 20% down would pass the $5 floor
+    assert R.budget_plan({CID: reading()}, low, 50.0) == ([], [])              # $0.40 is not worth a change
+    near = {CID: {**only[CID], "budget": 6.0}}
+    assert [a["params"]["new"] for a in R.budget_plan({CID: reading()}, near, 50.0)[0]] == [5.0]
+
+
+def test_a_passing_campaign_limited_by_budget_climbs_back_toward_the_cap():
+    """$24 a day after a cut, passing again and limited by budget: 20% up is $28.80. With only $3 of
+    room under the cap (another $23 is enabled elsewhere) it gets the $3."""
+    ok = {CID: reading(ads_cohorts.OK, 0.94, 11.67)}
+    one = {CID: {**campaigns(a=24.0)[CID], "constrained": True}}
+    actions, _ = R.budget_plan(ok, one, 50.0)
+    assert [(a["params"]["old"], a["params"]["new"]) for a in actions] == [(24.0, 28.8)]
+    assert [a["params"]["new"] for a in R.budget_plan(ok, one, 50.0, account_total=47.0)[0]] == [27.0]
+    assert R.budget_plan(ok, one, 50.0, account_total=49.8) == ([], [])        # under 50 cents of room
+    assert R.budget_plan(ok, {CID: {**one[CID], "constrained": False}}, 50.0) == ([], [])   # it is not asking for more
+    assert R.budget_plan({CID: reading(ads_cohorts.UNCERTAIN, 0.5, 12.0)}, one, 50.0) == ([], [])
+    at_cap = {CID: {**campaigns(a=50.0)[CID], "constrained": True}}
+    assert R.budget_plan(ok, at_cap, 50.0) == ([], [])
 
 
 def test_budget_moves_from_the_failing_campaign_to_the_one_with_the_cheapest_readers():
@@ -158,10 +382,42 @@ def test_budget_plan_never_takes_a_campaign_under_the_floor_and_skips_paused_or_
     assert R.budget_plan(too_small, campaigns(), 50.0) == ([], [])
 
 
-def test_budget_plan_says_so_when_the_account_is_over_the_cap():
-    evals = {CID: reading(ads_cohorts.OK, 0.9, 10.0), OTHER: reading(ads_cohorts.OK, 0.9, 10.0)}
-    actions, notes = R.budget_plan(evals, campaigns(40.0, 30.0), 50.0)
-    assert actions == [] and len(notes) == 1 and "$70.00" in notes[0]
+def account(*budgets, unmanaged=()):
+    """Enabled campaigns: the managed ones (ids 111, 222, ...) then unmanaged ones (ids 901, ...)."""
+    out = [{"id": CID * (i + 1), "name": f"Managed {i + 1}", "status": "ENABLED", "budget": b, "budget_id": i + 1,
+            "budget_shared": False} for i, b in enumerate(budgets)]
+    return out + [{"id": 901 + i, "name": f"By hand {i + 1}", "status": "ENABLED", "budget": b, "budget_id": 90 + i,
+                   "budget_shared": False} for i, b in enumerate(unmanaged)]
+
+
+def test_the_cap_guard_cuts_managed_campaigns_in_proportion_to_what_they_can_give():
+    """Managed $30 and $20, someone enabled a $15 campaign: $65 against $50, $15 over. Above their $5
+    floors the managed ones can give $25 and $15, $40 together, so each gives 15/40 = 37.5% of that:
+    $9.375 and $5.625, rounded up to $9.38 and $5.63. New budgets $20.62 and $14.37; the account is at
+    20.62 + 14.37 + 15 = $49.99."""
+    campaigns_now = account(30.0, 20.0, unmanaged=[15.0])
+    actions, notes = R.cap_guard(campaigns_now, {CID, OTHER}, 50.0)
+    assert notes == []
+    assert [(a["params"]["campaign_id"], a["params"]["new"]) for a in actions] == [(CID, 20.62), (OTHER, 14.37)]
+    assert all(a["params"]["rule"] == A.BUDGET_CAP_RULE for a in actions)
+    assert "$65.00" in actions[0]["evidence"]
+    state = {"campaigns": {c["id"]: dict(c) for c in campaigns_now}}
+    for action in actions:                                                     # each cut passes the limits in turn
+        assert A.validate(action, state, [], TODAY, levers=ALL_ON, managed={CID: {}, OTHER: {}}, budget_cap=50.0) == (True, "")
+        state["campaigns"][action["params"]["campaign_id"]]["budget"] = action["params"]["new"]
+    assert sum(c["budget"] for c in state["campaigns"].values()) == pytest.approx(49.99)
+
+
+def test_the_cap_guard_leaves_an_account_inside_the_cap_alone_and_says_what_it_cannot_fix():
+    assert R.cap_guard(account(30.0, 20.0), {CID, OTHER}, 50.0) == ([], [])
+    paused = account(30.0, 20.0) + [{"id": 901, "name": "Old", "status": "PAUSED", "budget": 99.0, "budget_id": 9,
+                                     "budget_shared": False}]
+    assert R.cap_guard(paused, {CID, OTHER}, 50.0) == ([], [])
+    # A $60 campaign someone enabled by hand: the managed one goes to its $5 floor and the note names the rest.
+    actions, notes = R.cap_guard(account(50.0, unmanaged=[60.0]), {CID}, 50.0)
+    assert [a["params"]["new"] for a in actions] == [5.0]
+    assert len(notes) == 1 and "$65.00 a day" in notes[0] and "By hand 1 ($60.00)" in notes[0]
+    assert "\u2014" not in notes[0]
 
 
 # ---------- search terms ----------
@@ -291,6 +547,8 @@ def test_the_weakest_asset_is_picked_among_those_shown_often_enough_to_judge():
     assert R.weakest_assets(CID, peers)[0]["params"]["asset_id"] == 5
 
 
-def test_budget_plan_does_not_repeat_a_question_already_asked():
-    only = {CID: campaigns()[CID]}
-    assert R.budget_plan({CID: reading()}, only, 50.0, already_asked={CID}) == ([], [])
+def test_weakest_asset_evidence_names_the_window_it_was_read_over():
+    peers = [{"asset_group_id": 7, "asset_id": i, "field_type": "HEADLINE", "status": "ENABLED", "text": f"H{i}",
+              "name": "", "impressions": 10000, "conversions": c} for i, c in enumerate([20, 20, 20, 20, 2])]
+    assert "impressions since 2026-12-25 (" in R.weakest_assets(CID, peers, "since 2026-12-25")[0]["evidence"]
+    assert "impressions in 30 days (" in R.weakest_assets(CID, peers)[0]["evidence"]

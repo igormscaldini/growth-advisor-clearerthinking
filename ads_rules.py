@@ -63,6 +63,11 @@ COUNTRY_TEST_SETTLE_DAYS = 56
 # while none reaches the list under the campaign's tag, the change is taken back.
 TAG_WATCH_FROM, TAG_WATCH_TO = 2, 10
 TAG_WATCH_MIN_SIGNUPS = 20
+NOT_SERVING_SHARE = 0.10      # of the daily budget: under this, the campaign has almost stopped
+SERVING_BEFORE_SHARE = 0.50   # the day before still spent this much: the stop is new
+TAG_FILL_SETTLE_DAYS = 7    # the 7-day tag check lies wholly after the change once it is older than this
+TAG_FILL_MIN_CLICKS = 100
+TAG_FILL_MIN_SHARE = 0.5
 
 # New subscribers nobody has emailed: looked at among sign-ups 10 to 21 days old (regular sends skip
 # the first 7 days on the list), reported when at least half of them received nothing.
@@ -103,6 +108,22 @@ def pacing_notes(daily: dict, budget: float, today: date) -> list:
     if budget and week > 7 * budget * 1.2:
         notes.append(f"The last 7 days cost ${week:.2f}, over 120% of 7 days of budget (${7 * budget:.2f}).")
     return notes
+
+
+def serving_note(daily: dict, budget: float, today: date, reasons=(), always: bool = False) -> str | None:
+    """Say so when an enabled campaign has almost stopped showing ads: yesterday it spent under
+    NOT_SERVING_SHARE of its budget. A campaign that goes quiet (a review, a policy or a billing
+    problem) changes nothing in the account, so nothing else would report it. Said on the day it
+    starts (the day before still spent over half the budget), and in every weekly report while it
+    lasts (`always`). reasons = Google's own status reasons for the campaign and its asset groups."""
+    cost = lambda back: daily.get(today - timedelta(days=back), {}).get("cost", 0)  # noqa: E731
+    if not budget or cost(1) >= NOT_SERVING_SHARE * budget:
+        return None
+    if not always and cost(2) < SERVING_BEFORE_SHARE * budget:
+        return None
+    said = ", ".join(dict.fromkeys(r.replace("_", " ").lower() for r in reasons)) or "none given"
+    return (f"Yesterday it spent ${cost(1):.2f} of its ${budget:.2f} daily budget (${cost(2):.2f} the day before): "
+            f"it has almost stopped showing ads. Google's status for it: {said}.")
 
 
 def _named(ids, names: dict) -> str:
@@ -258,6 +279,20 @@ def tracking_plan(campaign_id: int, cfg: dict, asset_groups: list, ledger: list,
                                  "after it for each click. I watch the sign-ups for ten days and put the old "
                                  "URL back if they stop reaching the list.")})
     return out
+
+
+def tag_fill_note(name: str, fill: dict | None, days_since_change: int | None) -> str | None:
+    """Say so plainly when the tag was completed over a week ago and Google still writes the place into
+    under half the clicks: until that works no country can be judged, and nobody else would notice.
+    fill = ads_data.tag_fill over the last 7 days; days_since_change = age of the agent's tag change."""
+    if not fill or days_since_change is None or days_since_change <= TAG_FILL_SETTLE_DAYS:
+        return None
+    if fill["clicks"] < TAG_FILL_MIN_CLICKS or fill["with_place"] / fill["clicks"] >= TAG_FILL_MIN_SHARE:
+        return None
+    return (f"{name}: the tag was completed {days_since_change} days ago, but Google wrote the place of the click "
+            f"into it for only {fill['with_place']:,} of the last 7 days' {fill['clicks']:,} clicks. Until that works "
+            "I cannot judge countries one by one, so I keep judging the campaign as a whole. Worth a look at the "
+            "asset group's final URL in Google Ads.")
 
 
 def tag_broken(entry: dict, emails_by_day: dict, tagged_by_day: dict, today: date) -> dict | None:
