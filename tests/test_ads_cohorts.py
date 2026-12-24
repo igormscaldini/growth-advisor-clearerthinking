@@ -246,6 +246,24 @@ def test_country_readings_by_hand():
     assert usa["verdict"] == uk["verdict"] == C.TOO_SMALL
     assert usa["ratio_interval"] is None and uk["ratio_interval"] is None
     assert usa["organic"]["subscribers"] == uk["organic"]["subscribers"] == 2      # the organic side is everyone
+    # The independent count per country: both US subscribers opened something, and so did the UK one
+    # and both organic ones, so every share is 1.0 and so is the ratio (it only counts "opened anything").
+    assert (usa["simple_check"]["ad_people"], uk["simple_check"]["ad_people"]) == (2, 1)
+    assert usa["simple_check"]["ratio"] == pytest.approx(1.0)
+
+
+def test_simple_check_can_be_narrowed_to_the_places_of_one_country():
+    """New York: one opened, one did not. London: neither opened. Organic: one of two opened.
+    US share 1/2 against organic 1/2 = ratio 1.0; UK 0/2 = ratio 0.0; whole campaign 1/5 against 1/2 = 0.4
+    (the fifth is a subscriber whose old tag names no place)."""
+    rows = [from_place(NEW_YORK, D1, 5, 2), from_place(NEW_YORK, D1, 5, 0),
+            from_place(LONDON, D1, 5, 0), from_place(LONDON, D2, 5, 0), sub(D1, 5, 0, ad=True),
+            sub(D1, 5, 1), sub(D2, 5, 0)]
+    assert C.simple_check(rows, TAG, D1, D2, places={NEW_YORK, CALIFORNIA})["ratio"] == pytest.approx(1.0)
+    uk = C.simple_check(rows, TAG, D1, D2, places={LONDON})
+    assert (uk["ad_people"], uk["ratio"]) == (2, 0.0)
+    assert C.simple_check(rows, TAG, D1, D2)["ratio"] == pytest.approx(0.4)
+    assert C.simple_check(rows, TAG, D1, D2, places=set())["ad_people"] == 0
 
 
 def test_the_campaign_as_a_whole_counts_old_and_new_tags_alike():
@@ -433,6 +451,7 @@ def test_a_country_that_does_not_open_fails_while_the_campaign_as_a_whole_does_n
     assert 0.2 < uk["quality_ratio"] < 0.4 and uk["ratio_interval"][1] < C.QUALITY_FLOOR
     assert uk["verdict"] == C.FAILING
     assert uk["cost_per_reader"] > 2.5 * usa["cost_per_reader"]             # same spend, same head count
+    assert uk["simple_check"]["ratio"] < 0.6 < usa["simple_check"]["ratio"]  # the built-in second opinion agrees
     # The independent recount points the same way.
     simple = opened_any_by_place(rows)
     assert simple[LONDON] / simple[None] < 0.6 < simple[NEW_YORK] / simple[None]

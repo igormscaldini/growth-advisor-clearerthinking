@@ -735,8 +735,10 @@ def country_lines(card: dict) -> list:
     for g, e in shown:
         ratio = "" if e["quality_ratio"] is None or e["verdict"] == ads_cohorts.TOO_SMALL else \
             f", they open at {_pct(e['quality_ratio'])} of the organic rate, {_money(e['cost_per_reader'])} per reader"
+        doubt = (", but the simpler count of who opened anything does not agree, so I keep it and look again "
+                 "next week") if e["verdict"] == ads_cohorts.FAILING and not R.confirmed_failing(e) else ""
         lines.append(f"{names.get(g, g)}: {e['ad']['subscribers']:,} new subscribers, "
-                     f"{_money(e['cost_per_new_subscriber'])} each{ratio} ({words[e['verdict']]}).")
+                     f"{_money(e['cost_per_new_subscriber'])} each{ratio} ({words[e['verdict']]}{doubt}).")
     rest = len(rows) - len(shown)
     if rest:
         lines.append(f"{rest} more countr{'y' if rest == 1 else 'ies'} with under {COUNTRY_LINE_MIN} subscribers each.")

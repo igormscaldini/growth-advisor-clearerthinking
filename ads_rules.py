@@ -174,6 +174,20 @@ def tested_countries(ledger: list, campaign_id: int) -> dict:
             if A.location_rule(e) == A.LOC_TEST for g in e["params"].get("add") or []}
 
 
+def confirmed_failing(e: dict | None) -> bool:
+    """A failing verdict that the independent simple count agrees with: of the people sent an email,
+    a smaller share of the ad subscribers than of the organic ones opened anything. The two readings
+    are computed apart on purpose, and a country change is only made when both point the same way
+    (a dropped country is not brought back by the agent). A cohort that fails on invalid addresses
+    needs no second opinion."""
+    if not e or e.get("verdict") != ads_cohorts.FAILING:
+        return False
+    if (e.get("ad") or {}).get("invalid_share", 0) > ads_cohorts.MAX_INVALID_SHARE:
+        return True
+    ratio = (e.get("simple_check") or {}).get("ratio")
+    return ratio is not None and ratio < 1.0
+
+
 def restrict_plan(campaign_id: int, cfg: dict, live_targets: list, reading: dict | None, country_names: dict,
                   ledger: list) -> dict | None:
     """Back to the proven countries when the campaign's subscribers fail the quality floor while it
@@ -182,7 +196,7 @@ def restrict_plan(campaign_id: int, cfg: dict, live_targets: list, reading: dict
     who a campaign reaches; its countries can."""
     core = list(cfg.get("countries") or [])
     live = {x["geo"] for x in live_targets}
-    if not core or not reading or reading["verdict"] != ads_cohorts.FAILING or (live and live <= set(core)):
+    if not core or not confirmed_failing(reading) or (live and live <= set(core)):
         return None
     keep = (live & set(core)) or (set(core) - dropped_countries(ledger, campaign_id)) or set(core)
     add, remove = A.location_change(live_targets, sorted(keep))
@@ -235,7 +249,7 @@ def country_plan(campaign_id: int, cfg: dict, live_targets: list, reading: dict 
     if not by_country or by_country.get("coverage", 0) < COUNTRY_MIN_COVERAGE:
         return out
     gone = {g for a in out for g in (x["geo"] for x in a["params"]["remove"])}
-    failing = sorted((g for g in live if g not in gone and verdict(g) == ads_cohorts.FAILING),
+    failing = sorted((g for g in live if g not in gone and confirmed_failing(countries.get(g))),
                      key=lambda g: countries[g]["quality_ratio"] or 0)
     for g in failing:
         if len(live) - len(gone) <= 1:

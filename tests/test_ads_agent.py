@@ -187,7 +187,7 @@ def reading(verdict=ads_cohorts.FAILING, reached=171):
             "ad": {"subscribers": 1322, "reached": reached, "emails_received": 179, "open_rate": 0.045, "invalid_share": 0.042},
             "organic": {"subscribers": 4053}, "quality_ratio": 0.17, "expected_open_rate": 0.271,
             "ratio_interval": (0.064, 0.295), "cost_per_new_subscriber": 0.64, "cost_per_reader": 14.31,
-            "simple_check": {"ad_opened_any": 0.047, "organic_opened_any": 0.256}}
+            "simple_check": {"ad_opened_any": 0.047, "organic_opened_any": 0.256, "ratio": 0.047 / 0.256}}
 
 
 def test_reading_lines_say_what_was_measured_and_on_how_many_people():
@@ -602,9 +602,9 @@ def country_card(coverage, countries):
                            "countries": countries}}
 
 
-def country(n, verdict, ratio=None, each=3.0, per_reader=11.0):
+def country(n, verdict, ratio=None, each=3.0, per_reader=11.0, simple=None):
     return {"ad": {"subscribers": n}, "verdict": verdict, "quality_ratio": ratio, "cost_per_new_subscriber": each,
-            "cost_per_reader": per_reader}
+            "cost_per_reader": per_reader, "simple_check": {"ratio": ratio if simple is None else simple}}
 
 
 def test_country_lines_by_hand():
@@ -621,6 +621,9 @@ def test_country_lines_by_hand():
     assert lines[4] == "Ireland: 40 new subscribers, $3.00 each (too few to judge)."
     assert lines[5] == "1 more country with under 10 subscribers each."
     assert len(lines) == 6
+    doubt = G.country_lines(country_card(0.94, {2826: country(300, ads_cohorts.FAILING, 0.31, 2.0, 25.0, simple=1.1)}))
+    assert doubt[2].endswith("(FAILS, but the simpler count of who opened anything does not agree, so I keep it "
+                             "and look again next week).")
 
 
 def test_the_tag_check_says_when_the_tag_was_completed():

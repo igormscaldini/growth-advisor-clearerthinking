@@ -262,6 +262,8 @@ def country_readings(rows: list, tag: str, start: date, end: date, country_of: d
     for cid in sorted({country(r) for r in located}):
         out[cid] = evaluate(rows, tag, {}, start, end, member=lambda r, cid=cid: country(r) == cid,
                             spend=float(spend_by_country.get(cid, 0.0)), interval_from=MIN_COHORT)
+        out[cid]["simple_check"] = simple_check(rows, tag, start, end,
+                                                places={p for p, c in country_of.items() if c == cid})
     return {"tagged": len(mine), "located": len(located),
             "coverage": (len(located) / len(mine)) if mine else 0.0, "countries": out}
 
@@ -277,11 +279,12 @@ def unreached(rows: list, start: date, end: date) -> dict:
             "share": (silent / len(people)) if people else None}
 
 
-def simple_check(rows: list, tag: str, start: date, end: date) -> dict:
+def simple_check(rows: list, tag: str, start: date, end: date, places=None) -> dict:
     """The simplest valid reading of the same question, written apart from the functions above on
     purpose: of the people who received at least one email, what share opened at least one, ad
     sign-ups against tool sign-ups without an ad, same sign-up days. The weekly report prints it
-    beside the main ratio; if the two ever point in opposite directions, distrust both."""
+    beside the main ratio; if the two ever point in opposite directions, distrust both.
+    `places` (a set of place ids) narrows the ad side to the tags that name one of them."""
     counts = {"ad": [0, 0], "organic": [0, 0]}
     for r in rows:
         ts = r.get("created")
@@ -298,7 +301,10 @@ def simple_check(rows: list, tag: str, start: date, end: date) -> dict:
         first = listed[0] if listed else (r.get("utm_campaign") or "").strip().lower()
         media = [m.strip().lower() for m in str(cf.get("UTM Media (Comma-Separated)") or "").split(",") if m.strip()]
         tools = [t.strip().lower() for t in str(cf.get("Tools Tried (Pipe-Separated)") or "").split("|") if t.strip()]
-        if first.split("__")[0] == tag:   # the tag's own name, without the per-click parts
+        pieces = first.split("__")
+        if pieces[0] == tag:   # the tag's own name, without the per-click parts
+            if places is not None and not (len(pieces) > 1 and pieces[1].isdigit() and int(pieces[1]) in places):
+                continue
             key = "ad"
         elif (tools and tools[0] != "who attracts you" and (r.get("utm_channel") or "").lower() != "import"
               and (not media or media[0] not in ("cpc", "paid_social"))

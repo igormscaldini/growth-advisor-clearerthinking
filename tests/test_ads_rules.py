@@ -116,8 +116,8 @@ def test_locations_plan_copies_the_config_and_only_then():
 
 def reading(verdict=ads_cohorts.FAILING, ratio=0.17, cost_per_reader=14.0, name_spend=846.0):
     return {"verdict": verdict, "quality_ratio": ratio, "cost_per_reader": cost_per_reader, "spend": name_spend,
-            "start": "2026-11-30", "end": "2026-12-14",
-            "ad": {"subscribers": 1322, "open_rate": 0.045}}
+            "start": "2026-11-30", "end": "2026-12-14", "simple_check": {"ratio": ratio},
+            "ad": {"subscribers": 1322, "open_rate": 0.045, "invalid_share": 0.04}}
 
 
 def test_regime_start_is_the_config_date_or_the_day_after_the_agent_reset_the_countries():
@@ -160,6 +160,25 @@ def test_a_failing_campaign_that_reaches_too_far_is_cut_back_to_its_list():
 def test_nothing_is_cut_back_without_a_failing_reading_and_a_reach_beyond_the_list(live, read):
     assert R.restrict_plan(CID, CFG, live, read, NAMES, []) is None
     assert R.restrict_plan(CID, {"countries": None}, [], reading(), NAMES, []) is None   # no list to go back to
+
+
+def test_a_failing_verdict_moves_countries_only_when_the_simple_count_agrees():
+    """The main reading says 17% of the organic rate. The independent count (who opened anything)
+    says 18% of the organic share: both agree. If it said 105%, or could not be computed, neither is
+    acted on. A cohort failing on invalid addresses needs no second opinion."""
+    agrees = {**reading(), "simple_check": {"ratio": 0.18}}
+    assert R.confirmed_failing(agrees)
+    for check in ({"ratio": 1.05}, {"ratio": 1.0}, {"ratio": None}, {}, None):
+        doubtful = {**reading(), "simple_check": check}
+        assert not R.confirmed_failing(doubtful)
+        assert R.restrict_plan(CID, CFG, [], doubtful, NAMES, []) is None
+        found = {"coverage": 1.0, "countries": {USA: reading(ads_cohorts.OK, 0.9), INDIA: doubtful}}
+        assert R.country_plan(CID, {**CFG, "candidate_countries": []}, [target(USA), target(INDIA)],
+                              reading(ads_cohorts.UNCERTAIN, 0.6), found, {}, [], TODAY, NAMES) == []
+    fake = {**reading(), "simple_check": {"ratio": 1.2}}
+    fake["ad"] = {**fake["ad"], "invalid_share": 0.12}
+    assert R.confirmed_failing(fake)
+    assert not R.confirmed_failing(reading(ads_cohorts.OK, 0.9)) and not R.confirmed_failing(None)
 
 
 def by_country(coverage=1.0, **verdicts):
