@@ -49,6 +49,21 @@ PLACEMENT_MIN_IMPRESSIONS = 2000
 SEARCH_TERM_MIN_COST = 3.0
 SEARCH_TERM_MAX = 60
 
+# Countries. A campaign is read country by country once at least this share of its subscribers carry
+# a tag that names the place of the click (so for about five weeks after the tag change, nothing here
+# moves). A country on test is dropped early when it takes more than a third of the week's spend
+# before there are enough subscribers to judge it: that is how a worldwide campaign became an India
+# campaign in spring 2026. A test that is still too small to judge after eight weeks is left running
+# and no longer holds up the next test.
+COUNTRY_MIN_COVERAGE = 0.8
+COUNTRY_TEST_MAX_SPEND_SHARE = 0.35
+COUNTRY_TEST_SETTLE_DAYS = 56
+
+# After a tag change the sign-up path is watched for these days: if Google keeps counting sign-ups
+# while none reaches the list under the campaign's tag, the change is taken back.
+TAG_WATCH_FROM, TAG_WATCH_TO = 2, 10
+TAG_WATCH_MIN_SIGNUPS = 20
+
 # New subscribers nobody has emailed: looked at among sign-ups 10 to 21 days old (regular sends skip
 # the first 7 days on the list), reported when at least half of them received nothing.
 UNREACHED_FROM, UNREACHED_TO, UNREACHED_SHARE = 10, 21, 0.5
@@ -90,42 +105,181 @@ def pacing_notes(daily: dict, budget: float, today: date) -> list:
     return notes
 
 
-def locations_plan(campaign_id: int, wanted: list | None, live_targets: list, country_names: dict) -> dict | None:
-    """The change that makes a campaign's country targets match the `countries` list Igor wrote in
-    ads_config.py, or None when he wrote none or they already match. ads_actions.validate lets it
-    through once per campaign: after that a difference is treated as someone's own decision."""
-    if not wanted:
+def _named(ids, names: dict) -> str:
+    return ", ".join(sorted(names.get(g, str(g)) for g in ids))
+
+
+def locations_plan(campaign_id: int, wanted: list | None, live_targets: list, country_names: dict,
+                   ledger: list = ()) -> dict | None:
+    """The change that makes a campaign's country targets match the `countries` list in ads_config.py,
+    the first time the agent meets the campaign. None when there is no list, when they match, or when
+    the agent has set this campaign's countries before: from then on they move on evidence only
+    (restrict_plan, country_plan), and a difference someone made by hand is left alone."""
+    if not wanted or A.location_changes(list(ledger), campaign_id):
         return None
     add, remove = A.location_change(live_targets, wanted)
     if not add and not remove:
         return None
-    was = ", ".join(sorted(country_names.get(x["geo"], str(x["geo"])) for x in live_targets)) or "every country"
+    was = _named((x["geo"] for x in live_targets), country_names) or "every country"
     return {"type": A.LOCATIONS,
-            "params": {"campaign_id": campaign_id, "add": add, "remove": remove,
+            "params": {"campaign_id": campaign_id, "add": add, "remove": remove, "rule": A.LOC_CONFIG,
                        "names": {str(g): country_names.get(g, str(g)) for g in set(add) | {x["geo"] for x in remove}}},
             "reason": "ads_config.py lists these countries for the campaign.",
             "evidence": f"Before the change it was targeting {was}."}
 
 
-def geography_decision(name: str, cfg: dict, live: list, reading: dict | None, week_cost: float,
-                       country_names: dict) -> str | None:
-    """The one question the agent puts to Igor instead of acting: a campaign with no country targets
-    whose subscribers fail the quality floor. Where a campaign runs is his decision; the agent only
-    copies it from ads_config.py."""
-    if cfg.get("countries") or live or not reading or reading["verdict"] != ads_cohorts.FAILING:
+def regime_start(cfg: dict, ledger: list, campaign_id: int) -> date | None:
+    """First day of the campaign's current set-up: the later of the date in ads_config.py and the day
+    after the agent last reset its countries (applied the list, or cut back to it). Subscribers from
+    before that day are left out of the reading. Single countries dropped or put on test do not
+    restart it: those are judged country by country."""
+    days = [date.fromisoformat(cfg["regime_start"])] if cfg.get("regime_start") else []
+    days += [A._when(e) + timedelta(days=1) for e in A.location_changes(ledger, campaign_id)
+             if A.location_rule(e) in (A.LOC_CONFIG, A.LOC_RESTRICT)]
+    return max(days) if days else None
+
+
+def dropped_countries(ledger: list, campaign_id: int) -> set:
+    """Countries the agent took off this campaign for cause. It does not put them back by itself."""
+    return {x["geo"] for e in A.location_changes(ledger, campaign_id)
+            if A.location_rule(e) in (A.LOC_DROP, A.LOC_CROWDED) for x in e["params"].get("remove") or []}
+
+
+def tested_countries(ledger: list, campaign_id: int) -> dict:
+    """{country id: day its test began} for every candidate the agent ever added."""
+    return {g: A._when(e) for e in A.location_changes(ledger, campaign_id)
+            if A.location_rule(e) == A.LOC_TEST for g in e["params"].get("add") or []}
+
+
+def restrict_plan(campaign_id: int, cfg: dict, live_targets: list, reading: dict | None, country_names: dict,
+                  ledger: list) -> dict | None:
+    """Back to the proven countries when the campaign's subscribers fail the quality floor while it
+    reaches further than its list in ads_config.py: no country target at all (Google reads that as
+    every country) or countries outside the list. Excluding placements or search terms cannot fix
+    who a campaign reaches; its countries can."""
+    core = list(cfg.get("countries") or [])
+    live = {x["geo"] for x in live_targets}
+    if not core or not reading or reading["verdict"] != ads_cohorts.FAILING or (live and live <= set(core)):
         return None
-    text = (f"{name} has no country targets, so it runs worldwide, and the subscribers it brings open at "
-            f"{reading['quality_ratio']:.0%} of the organic rate, under the floor of "
-            f"{ads_cohorts.QUALITY_FLOOR:.0%}. It spent ${week_cost:.0f} in the last 7 days. Excluding "
-            "placements or search terms cannot fix who a worldwide campaign reaches.")
-    proven = cfg.get("proven_countries")
-    if proven:
-        named = ", ".join(country_names.get(g, str(g)) for g in proven)
-        text += (f" My recommendation: restrict it to the countries where its subscribers did open ({named}). "
-                 "Say \"restore the countries\" in Claude Code, or copy `proven_countries` into `countries` in "
-                 "ads_config.py, and I apply it on the next run. To test other countries, use a separate "
-                 "campaign with its own utm_campaign tag, so its subscribers can be told apart.")
-    return text
+    keep = (live & set(core)) or (set(core) - dropped_countries(ledger, campaign_id)) or set(core)
+    add, remove = A.location_change(live_targets, sorted(keep))
+    was = _named(live, country_names) or "every country (it had no country target)"
+    return {"type": A.LOCATIONS,
+            "params": {"campaign_id": campaign_id, "add": add, "remove": remove, "rule": A.LOC_RESTRICT,
+                       "names": {str(g): country_names.get(g, str(g)) for g in set(add) | {x["geo"] for x in remove}}},
+            "reason": (f"Its subscribers open at {reading['quality_ratio']:.0%} of the organic rate, under the floor "
+                       f"of {ads_cohorts.QUALITY_FLOOR:.0%}, and it was reaching beyond the countries where its "
+                       "subscribers are known to open. The reading starts again from tomorrow."),
+            "evidence": f"Before the change it was targeting {was}. " + _eval_line(reading)}
+
+
+def country_plan(campaign_id: int, cfg: dict, live_targets: list, reading: dict | None, by_country: dict | None,
+                 week_spend: dict, ledger: list, today: date, country_names: dict, tests_on: bool = True) -> list:
+    """The agent's own country decisions, each on that country's own subscribers:
+
+    1. a country on test that takes over a third of the week's spend before it can be judged is dropped;
+    2. a country whose subscribers fail the quality floor is dropped (never the last one);
+    3. when the campaign passes the floor and nothing is waiting to be judged, the next candidate
+       countries from ads_config.py go on test.
+
+    by_country = ads_cohorts.country_readings(...) or None; week_spend {country id: dollars, last 7
+    days}. Steps 2 and 3 need the tag to name the place for most subscribers (COUNTRY_MIN_COVERAGE)."""
+    live = {x["geo"]: x for x in live_targets}
+    countries = (by_country or {}).get("countries") or {}
+    verdict = lambda g: (countries.get(g) or {}).get("verdict")  # noqa: E731
+    tested = tested_countries(ledger, campaign_id)
+    waiting = {g for g, began in tested.items() if g in live
+               and verdict(g) not in (ads_cohorts.OK, ads_cohorts.UNCERTAIN, ads_cohorts.FAILING)
+               and (today - began).days < COUNTRY_TEST_SETTLE_DAYS}
+
+    def change(rule, add, remove, reason, evidence):
+        return {"type": A.LOCATIONS,
+                "params": {"campaign_id": campaign_id, "add": sorted(add), "rule": rule,
+                           "remove": sorted((live[g] for g in remove), key=lambda x: x["geo"]),
+                           "names": {str(g): country_names.get(g, str(g)) for g in set(add) | set(remove)}},
+                "reason": reason, "evidence": evidence}
+
+    out = []
+    total = sum(week_spend.values())
+    crowding = sorted((g for g in waiting if total > 0 and week_spend.get(g, 0) / total > COUNTRY_TEST_MAX_SPEND_SHARE),
+                      key=lambda g: -week_spend.get(g, 0))
+    for g in crowding[:1]:
+        out.append(change(A.LOC_CROWDED, [], [g],
+                          "A country on test took too much of the budget before there were enough subscribers to "
+                          "judge it, which starves the countries that are known to work.",
+                          f"{country_names.get(g, g)} took {week_spend[g] / total:.0%} of the last 7 days' spend "
+                          f"(limit {COUNTRY_TEST_MAX_SPEND_SHARE:.0%} for a country still on test)."))
+    if not by_country or by_country.get("coverage", 0) < COUNTRY_MIN_COVERAGE:
+        return out
+    gone = {g for a in out for g in (x["geo"] for x in a["params"]["remove"])}
+    failing = sorted((g for g in live if g not in gone and verdict(g) == ads_cohorts.FAILING),
+                     key=lambda g: countries[g]["quality_ratio"] or 0)
+    for g in failing:
+        if len(live) - len(gone) <= 1:
+            break
+        gone.add(g)
+        out.append(change(A.LOC_DROP, [], [g],
+                          f"Subscribers from {country_names.get(g, g)} open at {countries[g]['quality_ratio']:.0%} of "
+                          f"the organic rate, under the floor of {ads_cohorts.QUALITY_FLOOR:.0%}.",
+                          _eval_line(countries[g])))
+    if out or not tests_on or waiting or not reading or reading["verdict"] != ads_cohorts.OK:
+        return out
+    barred = set(live) | set(tested) | dropped_countries(ledger, campaign_id)
+    fresh = [g for g in cfg.get("candidate_countries") or [] if g not in barred][:A.LIMITS["country_tests_at_once"]]
+    if fresh:
+        out.append(change(A.LOC_TEST, fresh, [],
+                          "A test: the campaign's subscribers pass the quality floor, every tag now names the "
+                          "country of the click, and nothing else is waiting to be judged. Each new country is kept "
+                          "only if its own subscribers open; it is dropped if they fail the floor, or if it takes over "
+                          f"{COUNTRY_TEST_MAX_SPEND_SHARE:.0%} of the spend before I can tell.",
+                          _eval_line(reading)))
+    return out
+
+
+# ---------- the tracking tag ----------
+
+def tracking_plan(campaign_id: int, cfg: dict, asset_groups: list, ledger: list, today: date) -> list:
+    """Complete the tag of every enabled asset group whose landing URL still carries the bare campaign
+    tag, so each sign-up records the place, the device and the asset group of its click. Skipped for
+    an asset group whose tag the agent changed in the last 90 days (including one it took back)."""
+    out = []
+    since = today - timedelta(days=A.LIMITS["tracking_days_between_changes"] - 1)
+    for g in asset_groups:
+        urls = list(g.get("final_urls") or [])
+        new = A.tagged_url(urls[0], cfg["tag"]) if len(urls) == 1 else None
+        if not new or new == urls[0] or any(A._when(e) >= since for e in A.tracking_changes(ledger, g["id"])):
+            continue
+        out.append({"type": A.TRACKING,
+                    "params": {"campaign_id": campaign_id, "asset_group_id": g["id"], "old_url": urls[0], "new_url": new},
+                    "reason": ("beehiiv stores no country, so a campaign could only be judged as a whole. With the "
+                               "place, the device and the asset group of each click written into the tag, I can "
+                               "read who opens country by country, and drop or test countries on that."),
+                    "evidence": (f"Same landing page, same tag name ({cfg['tag']}): Google now adds three parts "
+                                 "after it for each click. I watch the sign-ups for ten days and put the old "
+                                 "URL back if they stop reaching the list.")})
+    return out
+
+
+def tag_broken(entry: dict, emails_by_day: dict, tagged_by_day: dict, today: date) -> dict | None:
+    """Take a tag change back when sign-ups stopped reaching the list under the campaign's tag: from
+    the day after the change, Google counted at least TAG_WATCH_MIN_SIGNUPS and beehiiv holds none.
+    entry = the tag change in the ledger; tagged_by_day {sign-up day: new subscribers with the tag}."""
+    age = (today - A._when(entry)).days
+    if entry["params"].get("rule") == A.TAG_REVERT or not (TAG_WATCH_FROM <= age <= TAG_WATCH_TO):
+        return None
+    days = [A._when(entry) + timedelta(days=i) for i in range(1, age)]
+    counted = sum(emails_by_day.get(d, 0) for d in days)
+    arrived = sum(tagged_by_day.get(d, 0) for d in days)
+    if counted < TAG_WATCH_MIN_SIGNUPS or arrived > 0:
+        return None
+    p = entry["params"]
+    return {"type": A.TRACKING,
+            "params": {"campaign_id": p["campaign_id"], "asset_group_id": p["asset_group_id"],
+                       "old_url": p["new_url"], "new_url": p["old_url"], "rule": A.TAG_REVERT},
+            "reason": ("Since the tag change, sign-ups counted by Google no longer arrive in beehiiv under the "
+                       "campaign's tag, so I cannot tell what the campaign buys. The old URL is back."),
+            "evidence": (f"{days[0]} to {days[-1]}: {counted:.0f} sign-ups counted by Google, 0 new subscribers "
+                         "with the tag in beehiiv.")}
 
 
 # ---------- the weekly quality reading ----------
@@ -142,33 +296,77 @@ def eval_window(today: date, regime_start: date | None) -> tuple | None:
     return start, end
 
 
-def budget_plan(evals: dict, campaigns: dict, cap: float, already_asked=()) -> tuple:
-    """(actions, notes). Budget moves from a campaign whose subscribers fail the quality floor, or
-    whose readers cost at least 25% more than the best campaign's, to the campaign with the cheapest
-    readers that passes the floor. The total never grows: what one campaign gains another gave up.
+def cap_guard(all_campaigns: list, managed: set, cap: float) -> tuple:
+    """(actions, notes). Igor's hard rule: the account is never budgeted above `cap` a day. When the
+    enabled campaigns add up to more (someone raised a budget or switched a campaign on), the managed
+    ones are cut at once, in proportion to what they can give, down to the minimum budget if need be.
+    A campaign that is not listed in ads_config.py is not touched: the note says what is left over."""
+    enabled = [c for c in all_campaigns if c["status"] == "ENABLED"]
+    total = sum(c["budget"] for c in enabled)
+    over = total - cap
+    if over <= 0.005:
+        return [], []
+    floor = A.LIMITS["budget_min"]
+    mine = [c for c in enabled if c["id"] in managed and c.get("budget_id") and not c.get("budget_shared")]
+    room = {c["id"]: max(c["budget"] - floor, 0.0) for c in mine}
+    share = min(over / sum(room.values()), 1.0) if sum(room.values()) > 0 else 0.0
+    actions, cut = [], 0.0
+    for c in mine:
+        give = round(room[c["id"]] * share + 0.004, 2)   # rounded up, so the total lands inside the cap
+        give = min(give, room[c["id"]])
+        if give < 0.01:
+            continue
+        cut += give
+        actions.append({"type": A.BUDGET,
+                        "params": {"campaign_id": c["id"], "budget_id": c["budget_id"], "old": c["budget"],
+                                   "new": round(c["budget"] - give, 2), "rule": A.BUDGET_CAP_RULE},
+                        "reason": f"The account was budgeted above the hard limit of ${cap:.2f} a day.",
+                        "evidence": f"Enabled campaigns added up to ${total:.2f} a day."})
+    notes = []
+    if total - cut > cap + 0.005:
+        others = ", ".join(f"{c['name']} (${c['budget']:.2f})" for c in enabled if c["id"] not in managed)
+        notes.append(f"The account is still budgeted at ${total - cut:.2f} a day, above the ${cap:.2f} limit, "
+                     f"after I cut the campaigns I manage as far as they go. The rest is: {others or 'shared budgets'}. "
+                     "I do not touch a campaign that is not listed in ads_config.py: pause it, lower it, or list it.")
+    return actions, notes
+
+
+def budget_plan(evals: dict, campaigns: dict, cap: float, handled=(), account_total: float | None = None) -> tuple:
+    """(actions, notes). Budget follows who opens, inside the cap.
+
+    Between campaigns: money moves from a campaign whose subscribers fail the quality floor, or whose
+    readers cost at least 25% more than the best campaign's, to the campaign with the cheapest readers
+    that passes the floor. When no campaign passes, a failing one is cut by a step instead (there is
+    nowhere better to send its money), and it climbs back by a step once it passes again, Google
+    reports it limited by budget and the account is under the cap.
 
     evals {campaign_id: ads_cohorts.evaluate(...)}; campaigns {id: {name, status, budget, budget_id,
-    budget_shared}} for the managed campaigns; already_asked = campaigns whose failing reading was
-    already put to Igor as a question in this report (no second note for those)."""
+    budget_shared, constrained}} for the managed campaigns; handled = campaigns whose failing reading
+    this run already answered with a country change (no second move on top); account_total = daily
+    budgets of every enabled campaign of the account (default: the managed ones)."""
     notes, actions = [], []
     live = {cid: c for cid, c in campaigns.items()
             if c["status"] == "ENABLED" and not c.get("budget_shared") and cid in evals}
     passing = {cid: evals[cid] for cid in live
                if evals[cid]["verdict"] == ads_cohorts.OK and evals[cid]["cost_per_reader"]}
     failing = [cid for cid in live if evals[cid]["verdict"] == ads_cohorts.FAILING]
+    step = A.LIMITS["budget_max_step"]
     if not passing:
         for cid in failing:
-            if cid in already_asked:
+            old = live[cid]["budget"]
+            new = round(max(old * (1 - step), A.LIMITS["budget_min"]), 2)
+            if cid in handled or old - new < 0.5:
                 continue
-            notes.append(
-                f"{live[cid]['name']}: its subscribers open at under half the rate of people who sign up "
-                "without an ad, and no other campaign passes the quality floor, so there is nowhere better "
-                "to move its budget. I kept the budget and did not shrink the only campaign on my own: "
-                "the fix is who the campaign reaches.")
+            actions.append({"type": A.BUDGET,
+                            "params": {"campaign_id": cid, "budget_id": live[cid]["budget_id"], "old": old, "new": new},
+                            "reason": ("Its subscribers fail the quality floor in the countries it is meant for, and "
+                                       "no other campaign passes it, so there is nowhere better to send this money. "
+                                       "I spend less on people who do not open; the budget climbs back the same way "
+                                       "once the reading passes."),
+                            "evidence": _eval_line(evals[cid])})
         return actions, notes
     best = min(passing, key=lambda cid: passing[cid]["cost_per_reader"])
     best_cost = passing[best]["cost_per_reader"]
-    step = A.LIMITS["budget_max_step"]
     donors = []
     for cid in live:
         if cid == best:
@@ -202,10 +400,18 @@ def budget_plan(evals: dict, campaigns: dict, cap: float, already_asked=()) -> t
                         "reason": f"Received ${moved:.2f} a day: it has the cheapest readers of the campaigns "
                                   "that pass the quality floor.",
                         "evidence": _eval_line(evals[best])})
-    total = sum(c["budget"] for c in live.values())
-    if total > cap + 0.005:
-        notes.append(f"Managed campaigns are budgeted at ${total:.2f} a day, above the ${cap:.2f} cap in "
-                     "ads_config.py. I will not add budget anywhere until one of the two changes.")
+    total = sum(c["budget"] for c in live.values()) if account_total is None else account_total
+    growers = [cid for cid in passing if live[cid].get("constrained")]
+    if not actions and growers and cap - total >= 0.5:
+        cid = min(growers, key=lambda c: passing[c]["cost_per_reader"])
+        old = live[cid]["budget"]
+        new = round(min(old * (1 + step), old + cap - total), 2)
+        if new - old >= 0.5:
+            actions.append({"type": A.BUDGET,
+                            "params": {"campaign_id": cid, "budget_id": live[cid]["budget_id"], "old": old, "new": new},
+                            "reason": (f"Its subscribers pass the quality floor, Google reports it limited by its "
+                                       f"budget, and the account is under the ${cap:.2f} a day limit."),
+                            "evidence": _eval_line(evals[cid])})
     return actions, notes
 
 
@@ -303,7 +509,7 @@ def placement_action(p: dict, reason: str) -> dict | None:
 
 # ---------- assets ----------
 
-def weakest_assets(campaign_id: int, assets: list) -> list:
+def weakest_assets(campaign_id: int, assets: list, window: str = "in 30 days") -> list:
     """At most one pause per kind of asset: the one whose sign-ups per impression are under 40% of
     its peers' median, among assets shown at least 5,000 times in the window and often enough that
     the median rate would have given them 10 sign-ups. A wide margin on purpose: Performance Max
@@ -330,7 +536,7 @@ def weakest_assets(campaign_id: int, assets: list) -> list:
                                "asset_id": worst["asset_id"], "field_type": field_type, "label": label[:80]},
                     "reason": "The weakest of its kind by a wide margin.",
                     "evidence": (f"{worst['conversions']:.0f} sign-ups on {worst['impressions']:,} impressions "
-                                 f"in 30 days ({1000 * rate(worst):.2f} per 1,000) where the median rate would "
+                                 f"{window} ({1000 * rate(worst):.2f} per 1,000) where the median rate would "
                                  f"have given about {mid * worst['impressions']:.0f}: a median of "
                                  f"{1000 * mid:.2f} per 1,000 for the {len(peers)} {field_type.replace('_', ' ').lower()} "
                                  "assets shown at least 5,000 times.")})

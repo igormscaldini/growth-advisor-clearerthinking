@@ -13,17 +13,23 @@ The goal it works toward (Igor, 2026-12-22): newsletter subscribers who open the
 is judged on the people it added to the beehiiv list and whether they open (ads_cohorts.py), never on
 Google's own conversion count.
 
+Its mandate (Igor, 2026-12-24): "apply all the suggestions necessary, without my approval", under two
+hard rules: never more than $50 a day, and every change emailed to him with its reason. So nothing
+here waits for a yes. The report keeps one list for what only he can do (a campaign nobody listed,
+a beehiiv setting), and a change stays marked unreported until an email that names it went out.
+
 Rhythm, and why:
-- DAILY, a watch, not an optimisation: pause a campaign that keeps spending while sign-ups have
-  stopped; make a campaign's countries match the list in ads_config (once); note overspend and
-  enabled campaigns nobody listed.
-  Emails only when it acted or found something.
-- WEEKLY (Mondays), the optimisation cycle: quality reading per campaign, budget moves between
-  campaigns, brand and irrelevant search terms blocked, unsuitable placements excluded. Always emails.
-  Weekly because Google asks for two weeks before judging a change and search-term and conversion
-  data lag by days; a daily optimiser would be reacting to noise.
-- MONTHLY (first weekly cycle of the month): the weakest asset of each kind is paused and new
-  headlines or descriptions are written into free places.
+- DAILY, a watch, not an optimisation: keep the account inside the daily cap; pause a campaign that
+  keeps spending while sign-ups have stopped; complete a campaign's tracking tag and take the change
+  back if sign-ups stop arriving under it; apply the country list of a campaign it meets for the
+  first time. Emails only when it acted or found something.
+- WEEKLY (Mondays), the optimisation cycle: quality reading per campaign and per country, countries
+  cut back, dropped or put on test, budget moved toward who opens, brand and irrelevant search terms
+  blocked, unsuitable placements excluded. Always emails. Weekly because Google asks for two weeks
+  before judging a change and search-term and conversion data lag by days; a daily optimiser would
+  be reacting to noise.
+- MONTHLY (first weekly cycle in 28 days): the weakest asset of each kind is paused and new
+  headlines or descriptions are written into free places, on numbers from the current set-up only.
 
 Who decides what: arithmetic lives in ads_rules.py, the limits in ads_actions.py, and the model is asked
 only about language (is this search a mismatch, is this placement unsuitable, write a headline, sum the
@@ -114,8 +120,9 @@ def due_modes(book: dict, today: date) -> dict:
 
 # ---------- reading the account ----------
 
-def read_account(today: date, weekly: bool) -> dict:
-    """Everything the run needs from Google Ads, per managed campaign."""
+def read_account(today: date, weekly: bool, ledger: list = ()) -> dict:
+    """Everything the run needs from Google Ads, per managed campaign. The ledger says when each
+    campaign's current set-up began: asset numbers from before it describe another audience."""
     import ads_data
 
     ctx = {"today": today, "campaigns": {}, "all_campaigns": ads_data.campaigns(), "errors": []}
@@ -129,17 +136,20 @@ def read_account(today: date, weekly: bool) -> dict:
             continue
         c = dict(listed[cid])
         c["cfg"] = cfg
+        c["regime"] = R.regime_start(cfg, list(ledger), cid)
         c["daily"] = ads_data.daily(cid, since, yesterday)
         c["emails"] = ads_data.email_conversions_by_day(cid, since, yesterday)
         c["criteria"] = ads_data.criteria(cid)
+        c["asset_groups"] = ads_data.asset_groups(cid)
         if weekly:
             week_ago = today - timedelta(days=7)
             c["networks"] = ads_data.split(cid, week_ago, yesterday, "ad_network_type")
             c["countries"] = ads_data.by_country(cid, week_ago, yesterday)
             c["search_terms"] = ads_data.search_terms(cid, month_ago, yesterday)
             c["placements"] = ads_data.placements(cid, month_ago, yesterday)
-            c["assets"] = ads_data.assets(cid, month_ago, yesterday)
-            c["asset_groups"] = ads_data.asset_groups(cid)
+            c["assets_since"] = max(month_ago, c["regime"] or month_ago)
+            c["assets"] = ads_data.assets(cid, c["assets_since"], max(yesterday, c["assets_since"]))
+            c["tag_fill"] = ads_data.tag_fill(cid, week_ago, yesterday)
         ctx["campaigns"][cid] = c
     ctx["exclusions"] = ads_data.account_exclusions() if weekly else []
     ctx["changes"] = ads_data.change_events(today - timedelta(days=7 if weekly else 1), today)
@@ -147,7 +157,8 @@ def read_account(today: date, weekly: bool) -> dict:
     for c in ctx["campaigns"].values():
         names.update(c["criteria"]["locations"])
         names.update(c["cfg"].get("countries") or [])
-        names.update(c["cfg"].get("proven_countries") or [])
+        names.update(c["cfg"].get("candidate_countries") or [])
+        names.update(x["id"] for x in c.get("countries", []))
     ctx["country_names"] = ads_data.geo_names(names) if names else {}
     return ctx
 
@@ -163,14 +174,16 @@ def validation_state(ctx: dict) -> dict:
         "exclusions": list(ctx["exclusions"]),
         "assets": {cid: c.get("assets", []) for cid, c in ctx["campaigns"].items()},
         "locations": {cid: list(c["criteria"]["location_targets"]) for cid, c in ctx["campaigns"].items()},
+        "asset_groups": {cid: list(c.get("asset_groups") or []) for cid, c in ctx["campaigns"].items()},
     }
 
 
-def read_subscribers(today: date) -> list:
-    """Slimmed beehiiv records created since the earliest day any reading needs."""
+def read_subscribers(today: date, days: int | None = None) -> list:
+    """Slimmed beehiiv records created in the last `days` days (default: since the earliest day any
+    reading needs)."""
     import beehiiv_walk
 
-    first = today - timedelta(days=R.EVAL_DAYS + R.MATURITY_DAYS + 2)
+    first = today - timedelta(days=days or (R.EVAL_DAYS + R.MATURITY_DAYS + 2))
     start = int(datetime(first.year, first.month, first.day, tzinfo=timezone.utc).timestamp())
     started = time.time()
     rows = beehiiv_walk.walk_created_between(start, int(time.time()), segment_seconds=6 * 3600)
@@ -199,14 +212,50 @@ def week_numbers(c: dict, rows: list, today: date, back: int = 0) -> dict:
 
 
 def quality_reading(c: dict, rows: list, today: date) -> dict | None:
-    regime = c["cfg"].get("regime_start")
-    window = R.eval_window(today, date.fromisoformat(regime) if regime else None)
+    regime = c.get("regime") or R.regime_start(c["cfg"], [], c["id"])
+    window = R.eval_window(today, regime)
     if not window:
         return None
     spend = {d: m["cost"] for d, m in c["daily"].items()}
     reading = ads_cohorts.evaluate(rows, c["cfg"]["tag"], spend, *window)
     reading["simple_check"] = ads_cohorts.simple_check(rows, c["cfg"]["tag"], *window)
     return reading
+
+
+def read_countries(c: dict, rows: list, reading: dict | None) -> dict | None:
+    """The same reading country by country, from the place Google writes into each subscriber's tag,
+    with each country's spend over the same days. None while no tag of the window names a place."""
+    import ads_data
+
+    if not reading:
+        return None
+    start, end = date.fromisoformat(reading["start"]), date.fromisoformat(reading["end"])
+    tag = c["cfg"]["tag"]
+    places = {ads_cohorts.first_tag_parts(r)["geo"] for r in rows if ads_cohorts.first_campaign_tag(r) == tag}
+    places.discard(None)
+    if not places:
+        return None
+    spend = {x["id"]: x["cost"] for x in ads_data.by_country(c["id"], start, end)}
+    out = ads_cohorts.country_readings(rows, tag, start, end, ads_data.countries_of(places), spend)
+    out["names"] = ads_data.geo_names(out["countries"].keys())
+    return out
+
+
+def tag_watch(c: dict, ledger: list, today: date) -> dict | None:
+    """During the ten days after a tag change: the change that takes it back, when sign-ups stopped
+    reaching the list under the campaign's tag. Reads beehiiv only while such a change is that young."""
+    young = [e for g in c.get("asset_groups") or [] for e in A.tracking_changes(ledger, g["id"])[-1:]
+             if e["params"].get("rule") != A.TAG_REVERT
+             and R.TAG_WATCH_FROM <= (today - A._when(e)).days <= R.TAG_WATCH_TO]
+    if not young:
+        return None
+    tagged = {}
+    for r in read_subscribers(today, days=R.TAG_WATCH_TO + 2):
+        if (r.get("created") is not None and ads_cohorts.first_campaign_tag(r) == c["cfg"]["tag"]
+                and ads_cohorts.rules.is_subscriber(r)):
+            day = ads_cohorts.signup_day(r)
+            tagged[day] = tagged.get(day, 0) + 1
+    return next((fix for fix in (R.tag_broken(e, c["emails"], tagged, today) for e in young) if fix), None)
 
 
 # ---------- the model's part: language only ----------
@@ -421,6 +470,7 @@ def execute(actions: list, state: dict, book: dict, today: date, live: bool, run
             continue
         entry = A.new_entry(ledger, action, result, run)
         entry["dry_run"] = not live
+        entry["reported"] = False   # until an email that names it went out (cmd_run)
         ledger.append(entry)
         _reflect(state, action)
         out["done"].append(entry)
@@ -447,6 +497,10 @@ def _reflect(state: dict, action: dict) -> None:
         gone = {x["geo"] for x in p.get("remove") or []}
         kept = [x for x in state["locations"].get(p["campaign_id"], []) if x["geo"] not in gone]
         state["locations"][p["campaign_id"]] = kept + [{"geo": g, "resource_name": ""} for g in p.get("add") or []]
+    elif kind == A.TRACKING:
+        for g in state["asset_groups"].get(p["campaign_id"], []):
+            if g["id"] == p["asset_group_id"]:
+                g["final_urls"] = [p["new_url"]]
     elif kind == A.TEXT_ASSET:
         state["assets"].setdefault(p["campaign_id"], []).append({
             "asset_group_id": p["asset_group_id"], "asset_id": -1, "field_type": p["field_type"],
@@ -457,15 +511,18 @@ def _reflect(state: dict, action: dict) -> None:
 
 def run_cycle(today: date, weekly: bool, creative: bool, live: bool, book: dict) -> dict:
     """Read, decide, act. Returns everything the report needs."""
-    ctx = read_account(today, weekly)
+    ledger = book["changes"]
+    ctx = read_account(today, weekly, ledger)
     state = validation_state(ctx)
     report = {"today": today, "weekly": weekly, "creative": creative, "live": live, "campaigns": [],
               "notes": list(ctx["errors"]), "decisions": [], "model_errors": [], "held": [],
               "creative_done": False}
-    asked, creative_for = set(), set()
-    proposed = []
+    handled, creative_for = set(), set()
+    cap = ads_config.TOTAL_DAILY_BUDGET_CAP
 
-    # Daily watch, every run.
+    # Daily watch, every run. The cap first: it is a hard rule.
+    proposed, over = R.cap_guard(ctx["all_campaigns"], set(ctx["campaigns"]), cap)
+    report["decisions"] += over
     for cid, c in ctx["campaigns"].items():
         if c["status"] != "ENABLED":
             continue
@@ -473,9 +530,14 @@ def run_cycle(today: date, weekly: bool, creative: bool, live: bool, book: dict)
         if stop:
             proposed.append(stop)
         report["notes"] += [f"{c['name']}: {n}" for n in R.pacing_notes(c["daily"], c["budget"], today)]
-        move = R.locations_plan(cid, c["cfg"].get("countries"), c["criteria"]["location_targets"], ctx["country_names"])
+        move = R.locations_plan(cid, c["cfg"].get("countries"), c["criteria"]["location_targets"],
+                                ctx["country_names"], ledger)
         if move:
             proposed.append(move)
+        proposed += R.tracking_plan(cid, c["cfg"], c.get("asset_groups") or [], ledger, today)
+        back = tag_watch(c, ledger, today)
+        if back:
+            proposed.append(back)
     unlisted = [c for c in ctx["all_campaigns"] if c["status"] == "ENABLED" and c["id"] not in ads_config.CAMPAIGNS]
     for c in unlisted:
         report["decisions"].append(
@@ -494,15 +556,25 @@ def run_cycle(today: date, weekly: bool, creative: bool, live: bool, book: dict)
                     "countries": c["countries"][:6], "country_total": sum(x["cost"] for x in c["countries"]),
                     "targeted": [ctx["country_names"].get(i, str(i)) for i in c["criteria"]["locations"]],
                     "search_note": "", "observation": "", "concentration": None,
-                    "limited": R.disapproved(c["assets"]),
+                    "limited": R.disapproved(c["assets"]), "by_country": None, "tag_fill": c.get("tag_fill"),
                     "ad_strength": [g["ad_strength"] for g in c["asset_groups"]]}
             if card["reading"]:
                 evals[cid] = card["reading"]
-            question = R.geography_decision(c["name"], c["cfg"], c["criteria"]["locations"], card["reading"],
-                                            card["week"]["cost"], ctx["country_names"])
-            if question and c["status"] == "ENABLED":
-                report["decisions"].append(question)
-                asked.add(cid)
+            if c["status"] == "ENABLED":
+                try:
+                    card["by_country"] = read_countries(c, rows, card["reading"])
+                except Exception as e:  # noqa: BLE001 - without it the campaign is still read as a whole
+                    report["notes"].append(f"{c['name']}: the country-by-country reading failed ({type(e).__name__}).")
+                names = {**ctx["country_names"], **((card["by_country"] or {}).get("names") or {})}
+                targets = c["criteria"]["location_targets"]
+                back = R.restrict_plan(cid, c["cfg"], targets, card["reading"], names, ledger)
+                moves = [back] if back else R.country_plan(
+                    cid, c["cfg"], targets, card["reading"], card["by_country"],
+                    {x["id"]: x["cost"] for x in c["countries"]}, ledger, today, names,
+                    tests_on=bool(ads_config.LEVERS.get("country_tests")))
+                if any(m["params"]["rule"] != A.LOC_TEST for m in moves):
+                    handled.add(cid)   # the failing reading is answered: no budget cut on top
+                proposed += moves
             if c["status"] == "ENABLED":
                 proposed += R.brand_negatives(cid, c["search_terms"], c["criteria"]["negative_keywords"])
                 try:
@@ -524,12 +596,17 @@ def run_cycle(today: date, weekly: bool, creative: bool, live: bool, book: dict)
                         "the creative toward the wrong audience.")
                 elif creative:
                     creative_for.add(cid)
-                    proposed += R.weakest_assets(cid, c["assets"])
+                    since = c.get("assets_since")
+                    proposed += R.weakest_assets(cid, c["assets"], f"since {since}" if since else "in 30 days")
             report["campaigns"].append(card)
-        managed = {cid: {**state["campaigns"][cid], "name": c["name"]} for cid, c in ctx["campaigns"].items()}
-        moves, notes = R.budget_plan(evals, managed, ads_config.TOTAL_DAILY_BUDGET_CAP, already_asked=asked)
+        managed = {cid: {**state["campaigns"][cid], "name": c["name"],
+                         "constrained": "BUDGET_CONSTRAINED" in (c.get("primary_status_reasons") or [])}
+                   for cid, c in ctx["campaigns"].items()}
+        cut = {a["params"]["campaign_id"] for a in proposed if a["type"] == A.BUDGET}   # the cap guard's
+        moves, notes = R.budget_plan({k: v for k, v in evals.items() if k not in cut}, managed, cap, handled=handled,
+                                     account_total=sum(x["budget"] for x in ctx["all_campaigns"] if x["status"] == "ENABLED"))
         proposed += moves
-        report["decisions"] += notes
+        report["notes"] += notes
         silent = ads_cohorts.unreached(rows, today - timedelta(days=R.UNREACHED_TO), today - timedelta(days=R.UNREACHED_FROM))
         if silent["people"] >= ads_cohorts.MIN_COHORT and silent["share"] >= R.UNREACHED_SHARE:
             report["notes"].append(

@@ -389,8 +389,8 @@ def _validate_locations(p, state, ledger, today, campaign_id, managed, levers) -
     if rule in (LOC_CONFIG, LOC_RESTRICT):
         if not core:
             return False, "ads_config.py lists no countries for this campaign"
-        if after != set(core):
-            return False, "this change must leave exactly the countries listed in ads_config.py"
+        if after != set(core) and not (rule == LOC_RESTRICT and after < set(core)):
+            return False, "this change must leave the countries listed in ads_config.py"
         if rule == LOC_CONFIG and past:
             return False, ("the agent already set this campaign's countries; a difference since then is left "
                            "alone unless the subscribers fail the quality floor")
