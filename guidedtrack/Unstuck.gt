@@ -1027,6 +1027,19 @@ Your {owlWord} will be here when you come back. Close this tab whenever you like
 			*goto: askAction
 		Start a new task
 			*goto: newTask
+-- No saved step, but a task that is not finished: without this the only way on was "Start a new
+-- task", which starts the task's time and its goal again (path walk, 2026-12-24).
+>> canContinue = 0
+*if: taskFinished = 0 and nextNote = ""
+	*if: not (taskName = "")
+		>> canContinue = 1
+*if: canContinue = 1
+	*question: When you're back:
+		*tip: Task: {taskName}
+		Continue this task
+			*goto: askAction
+		Start a new task
+			*goto: newTask
 *button: Start a new task
 *goto: newTask
 
@@ -1285,8 +1298,8 @@ This round: {action}
 			>> planTaskUrl = "{planTaskUrl}{urlPart}"
 	*html
 		<style>
-			.program_container .ut-plan { background: #f9f1e3; border-radius: 16px; padding: 18px 18px 14px; margin: 6px 0 18px; }
-			.program_container .ut-plan p { margin: 0 0 10px !important; }
+			.program_container .ut-plan { background: #f9f1e3; border-radius: 16px; padding: 18px 18px 8px; margin: 6px 0 18px; }
+			.program_container .ut-plan p { margin: 0 0 16px !important; }
 			.program_container .ut-plan .btn { display: inline-block; margin: 2px 8px 8px 0; white-space: normal; max-width: 100%; }
 			.program_container .ut-plan-note { font-size: 14px !important; color: #737373 !important; }
 			@media (max-width: 480px) { .program_container .ut-plan .btn { display: block; width: 100%; margin: 0 0 8px; } }
@@ -1301,8 +1314,8 @@ This round: {action}
 *if: planKind = "cue"
 	*html
 		<style>
-			.program_container .ut-plan { background: #f9f1e3; border-radius: 16px; padding: 18px 18px 14px; margin: 6px 0 18px; }
-			.program_container .ut-plan p { margin: 0 0 10px !important; }
+			.program_container .ut-plan { background: #f9f1e3; border-radius: 16px; padding: 18px 18px 8px; margin: 6px 0 18px; }
+			.program_container .ut-plan p { margin: 0 0 16px !important; }
 			.program_container .ut-plan-cue { font-size: 18px !important; color: #233b47 !important; }
 		</style>
 	*html

@@ -481,6 +481,23 @@ def test_the_last_page_says_egg_until_it_hatches():
     assert "Your owl will be here" not in GT_MAIN
 
 
+def test_an_unfinished_task_can_be_continued_from_the_last_page():
+    """Path walk 2026-12-24: with no saved next step the last page offered only "Start a new task",
+    which starts the task's time and its goal again, so a time goal could not outlive a sitting."""
+    done = section(GT_MAIN, "*label: doneForToday", "*button: Start a new task")
+    assert '>> canContinue = 0\n*if: taskFinished = 0 and nextNote = ""\n\t*if: not (taskName = "")\n\t\t>> canContinue = 1' in done
+    offer = block_under(done, "*if: canContinue = 1")
+    assert offer == ["*question: When you're back:", "*tip: Task: {taskName}", "Continue this task", "*goto: askAction",
+                     "Start a new task", "*goto: newTask"]
+    # a saved step keeps its own question, so the two are never shown together
+    assert done.index('*if: not (nextNote = "")\n\t*question: When you\'re back:') < done.index("*if: canContinue = 1")
+
+
+def test_plan_boxes_follow_the_paragraph_gap():
+    assert GT_MAIN.count(".program_container .ut-plan p { margin: 0 0 16px !important; }") == 2
+    assert ".ut-plan p { margin: 0 0 10px" not in GT_MAIN
+
+
 def test_getting_unstuck_is_one_list():
     stuck = section(GT_MAIN, "*label: gotStuck", "*question: Where are you stuck?")
     assert stuck.count("<ul>") == 1 and stuck.count("<li>") == 3 and "<li>{askLine}</li>" in stuck
