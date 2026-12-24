@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clearer Thinking tip jar</title>
+<!--
+  Tip jar for a Wix blog post's "HTML code" embed: width 940, height 525 (the card is 501 tall in the 740 wide
+  article column; the rest is room for one more wrapped line). Same block as
+  https://www.clearerthinking.org/post/tipjar-mockup, with three changes: the copy is "Version 1 - Broad" of the
+  Google Doc "Tip Jar Copy" as reviewed by Travis on 2026-12-22; the Stripe link carries REF; and the description
+  hides while "Other amount" is open if the card would otherwise outgrow its frame (see fit() below).
+  For a new placement change only REF in the script. The email twin is newsletter_snippets/tip_jar_newsletter.html.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&family=Poppins:wght@700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: transparent; }
+  body { font-family: 'Open Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #222222; }
+  .tj { max-width: 600px; margin: 0 auto; padding: 1px; }
+  .tj-card { background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 16px; padding: 32px 24px 24px; }
+  .tj-brand { display: flex; align-items: center; font-size: 15px; line-height: 20px; font-weight: 600; }
+  .tj-brand img { display: block; width: 36px; height: 36px; margin-right: 10px; border-radius: 50%; background: #F2F2F2; }
+  .tj-title { margin: 16px 0 0; font-family: 'Poppins', 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 28px; line-height: 34px; font-weight: 700; }
+  .tj-desc { margin: 10px 0 0; font-size: 16px; line-height: 24px; color: #555555; }
+  .tj-card.is-tight .tj-desc { display: none; }
+  .tj-rule { margin: 24px 0 0; border: 0; border-top: 1px solid #E5E7EB; }
+  .tj-section { margin: 20px 0 0; font-size: 15px; line-height: 20px; font-weight: 600; }
+  .tj-label { display: block; margin: 12px 0 8px; font-size: 13px; line-height: 18px; color: #555555; }
+  .tj-amounts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .tj-amount { margin: 0; padding: 14px 4px; border: 1px solid #D1D5DB; border-radius: 8px; background: #FFFFFF; color: #222222; font-family: inherit; font-size: 16px; line-height: 20px; font-weight: 700; cursor: pointer; }
+  .tj-amount[aria-pressed="true"] { background: #0885F8; border-color: #0885F8; color: #FFFFFF; }
+  .tj-amount:focus-visible, .tj-pay:focus-visible { outline: 2px solid #0885F8; outline-offset: 2px; }
+  .tj-custom { display: none; }
+  .tj-custom.is-open { display: block; }
+  .tj-field { display: flex; align-items: center; padding: 0 12px; border: 1px solid #D1D5DB; border-radius: 8px; background: #FFFFFF; }
+  .tj-field:focus-within { border-color: #0885F8; }
+  .tj-field span { font-size: 16px; font-weight: 700; }
+  .tj-field input { width: 100%; padding: 12px 8px; border: 0; outline: 0; background: transparent; color: #222222; font-family: inherit; font-size: 16px; line-height: 20px; }
+  .tj-error { min-height: 18px; margin: 6px 0 0; font-size: 13px; line-height: 18px; color: #B42318; }
+  .tj-pay { display: block; margin: 16px 0 0; padding: 15px 12px; border-radius: 8px; background: #0885F8; color: #FFFFFF; font-size: 16px; line-height: 20px; font-weight: 700; text-align: center; text-decoration: none; }
+  .tj-pay[aria-disabled="true"] { opacity: 0.5; pointer-events: none; }
+  .tj-secure { margin: 14px 0 0; font-size: 12px; line-height: 16px; color: #5C5C5C; text-align: center; }
+  @media (max-width: 420px) {
+    .tj-card { padding: 24px 18px 20px; }
+    .tj-title { font-size: 24px; line-height: 30px; }
+    .tj-desc { font-size: 15px; line-height: 22px; }
+    .tj-rule { margin-top: 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="tj">
+  <div class="tj-card">
+    <div class="tj-brand">
+      <img src="https://media.beehiiv.com/uploads/publication/logo/d0ed5a5f-0bca-4054-ab2c-73fd51707f71/thumb_Logo-01.png" width="36" height="36" alt="">
+      Clearer Thinking
+    </div>
+    <h2 class="tj-title">Like what we're doing? Leave us a tip!</h2>
+    <p class="tj-desc">Creating thoughtful, research-based content takes time and a team of people working behind the scenes. If you've found this article valuable, we'd be honored if you'd consider leaving us a tip. Your contribution helps us create more free content like this.</p>
+    <hr class="tj-rule">
+    <p class="tj-section">Tip jar</p>
+    <span class="tj-label" id="tj-amount-label">Choose an amount</span>
+    <div class="tj-amounts" role="group" aria-labelledby="tj-amount-label">
+      <button type="button" class="tj-amount" data-cents="500" aria-pressed="false">$5</button>
+      <button type="button" class="tj-amount" data-cents="1000" aria-pressed="true">$10</button>
+      <button type="button" class="tj-amount" data-cents="2500" aria-pressed="false">$25</button>
+      <button type="button" class="tj-amount" data-cents="other" aria-pressed="false">Other amount</button>
+    </div>
+    <div class="tj-custom" id="tj-custom">
+      <label class="tj-label" for="tj-input">Your amount</label>
+      <div class="tj-field"><span>$</span><input id="tj-input" type="text" inputmode="decimal" autocomplete="off" aria-describedby="tj-error"></div>
+      <p class="tj-error" id="tj-error" role="alert"></p>
+    </div>
+    <a class="tj-pay" id="tj-pay" href="https://buy.stripe.com/cNibJ00w343p1jTgX1ak00E?__prefilled_amount=1000" target="_blank" rel="noopener">Tip $10</a>
+    <p class="tj-secure">Secure checkout by Stripe</p>
+  </div>
+</div>
+<script>
+(function () {
+  // The Stripe Payment Link that receives the tip. The amount is sent in cents.
+  var LINK = 'https://buy.stripe.com/cNibJ00w343p1jTgX1ak00E';
+  // Saved on the payment in Stripe (client_reference_id), so tips can be counted per placement and copy version.
+  // Letters, digits, dashes and underscores only. Change it for each new placement.
+  var REF = 'tipjar_web_how-set-in-stone-is-your-personality_v1';
+  var MIN_DOLLARS = 1;
+  var MAX_DOLLARS = 10000;
+
+  // "12", "$12", "12.5", "1,000" -> whole cents; anything else, or out of range -> null.
+  function toCents(text) {
+    var s = String(text).trim().replace(/^\$/, '').replace(/,/g, '');
+    if (!/^\d+(\.\d{1,2})?$/.test(s)) { return null; }
+    var cents = Math.round(parseFloat(s) * 100);
+    if (cents < MIN_DOLLARS * 100 || cents > MAX_DOLLARS * 100) { return null; }
+    return cents;
+  }
+  function label(cents) {
+    return '$' + (cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2));
+  }
+  function payUrl(cents) {
+    return LINK + '?__prefilled_amount=' + cents + '&client_reference_id=' + REF;
+  }
+  window.ctTipJar = { toCents: toCents, label: label, payUrl: payUrl };
+
+  var buttons = document.querySelectorAll('.tj-amount');
+  var custom = document.getElementById('tj-custom');
+  var input = document.getElementById('tj-input');
+  var error = document.getElementById('tj-error');
+  var pay = document.getElementById('tj-pay');
+  var card = document.querySelector('.tj-card');
+  var selected = '1000';
+
+  function render() {
+    var isOther = selected === 'other';
+    var cents = isOther ? toCents(input.value) : parseInt(selected, 10);
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].setAttribute('aria-pressed', String(buttons[i].getAttribute('data-cents') === selected));
+    }
+    custom.className = 'tj-custom' + (isOther ? ' is-open' : '');
+    error.textContent = isOther && input.value.trim() !== '' && cents === null
+      ? 'Enter an amount between $' + MIN_DOLLARS + ' and $' + MAX_DOLLARS.toLocaleString('en-US') + '.'
+      : '';
+    if (cents === null) {
+      pay.textContent = 'Enter an amount';
+      pay.setAttribute('aria-disabled', 'true');
+      pay.setAttribute('href', LINK + '?client_reference_id=' + REF);
+    } else {
+      pay.textContent = 'Tip ' + label(cents);
+      pay.setAttribute('aria-disabled', 'false');
+      pay.setAttribute('href', payUrl(cents));
+    }
+  }
+
+  // A Wix embed has a fixed height on desktop, and the "Your amount" field makes the card 108px taller, which
+  // pushed the Tip button out of the frame. While that field is open and the card does not fit, hide the description.
+  function fit() {
+    card.className = 'tj-card';
+    if (selected === 'other' && document.documentElement.scrollHeight > window.innerHeight + 1) {
+      card.className = 'tj-card is-tight';
+    }
+  }
+
+  for (var i = 0; i < buttons.length; i++) {
+    buttons[i].addEventListener('click', function () {
+      selected = this.getAttribute('data-cents');
+      render();
+      fit();
+      if (selected === 'other') { input.focus(); }
+    });
+  }
+  window.addEventListener('resize', fit);
+  input.addEventListener('input', render);
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && pay.getAttribute('aria-disabled') !== 'true') { pay.click(); }
+  });
+
+  // Open Stripe in a small window on top of the article, so the reader never leaves the page.
+  // If the browser refuses the window, the link opens in a new tab instead.
+  pay.addEventListener('click', function (e) {
+    if (pay.getAttribute('aria-disabled') === 'true') { e.preventDefault(); return; }
+    var w = 480, h = 780;
+    var left = Math.max(0, Math.round((screen.width - w) / 2));
+    var top = Math.max(0, Math.round((screen.height - h) / 2));
+    var win = window.open(pay.href, 'ct_tip_jar', 'popup=yes,width=' + w + ',height=' + h + ',left=' + left + ',top=' + top);
+    if (win) {
+      e.preventDefault();
+      if (win.focus) { win.focus(); }
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
