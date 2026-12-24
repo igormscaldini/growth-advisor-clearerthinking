@@ -54,6 +54,8 @@ text goes to OpenAI. A 500/502/503 is retried once (`OPENAI_RETRY_DELAY_MS`, def
 
 ## Scoreboard and email reminders (added 2026-12-01)
 
+**2026-12-24: the scoreboard was removed from the Unstuck page and from the GuidedTrack program (Igor's request).** Its server code, tests and stored data are still here, unused. Nobody can `join` anymore; the page calls `GET /api/board` once per page load only to read which features are on (the reminders flag), and GuidedTrack posts `progress` only for people who asked for reminder emails. What follows describes the server as it still is.
+
 The same Vercel project also serves Unstuck's community features. Storage is Upstash Redis (free plan,
 resource `unstuck-board` on Igor's personal Vercel account; env `KV_REST_API_URL` / `KV_REST_API_TOKEN`).
 

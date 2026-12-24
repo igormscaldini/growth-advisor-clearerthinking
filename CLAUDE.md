@@ -486,9 +486,10 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
 - `.claude/skills/ct-writer/` (skill, 2026-11-27): the single source of CT's copy voice (reasoned, scientific, plain, ONE lightly poetic beat; Igor picked the middle of three samples, kept in `references/voice.md`) and the gate against generic or AI-sounding copy, which is the failure Igor named. Scope he set that day: it DRAFTS pages, in-tool text, ads and social captions; it only line-edits emails, sponsor boxes and host reads (still written by the `popova-ferriss-writer` agent or the house sponsor format, then reviewed); articles get critique notes, never prose. `scripts/copy_lint.py` (tests: `tests/test_ct_copy_lint.py`) is the single source of the banned words and patterns: a RULE finding (em dash, "ClearerThinking", "modules", self-praise, "proven") fails the run, a TELL needs a rewrite or a stated reason; feed it plain text, not HTML or GuidedTrack markup. The ad, carousel, podcast-quote and landing-page skills point to it for voice. Test cases: `evals/`.
 - `landing_pages/astrology_prize/` (2026-11-06, DRAFT: prize, rules and URL not approved, nothing published): Randi-style publicity-stunt page in the CT brand (white, Avenir, main blue, orange and gold accents), "$10,000 for the first astrologer who can match 11 of 12 strangers to their birth charts" ($100,000 on Nov 6, cut to $10,000 by Igor on Nov 10, when he also had the scoreboard strip and the blind-guess game removed) (round two of the 2024 Astrology Challenge; the live 2024 test is programs.clearerthinking.org/astrology_challenge.html). `logic.js` is the single source for the prize, pass mark, 2024 study figures, odds, share links (`node --test landing_pages/astrology_prize/logic.test.js`); the copy in `index.html` is static and `tests/test_astrology_prize_lp.py` keeps it in step; `build_og.py` re-renders `og.png` from `og_card.html`. Hosted for review since 2026-11-10 at https://igormscaldini.github.io/astrology-prize/ (public repo igormscaldini/astrology-prize, local clone `../published-pages/astrology-prize`); edit here and run `landing_pages/astrology_prize/deploy.sh`, which copies the five hosted files and pushes (never edit the Pages clone by hand). The canonical/og tags point at that Pages URL. To launch for real: remove `class="is-draft"` and the noindex tag together, set the final URL in the canonical/og tags, connect the email form.
   IMPORTANT: CT has NOT debunked meditation. The 2022 Waking Up study was supportive (about 1 in 10 learned nondual mindfulness); the debunks are the two astrology studies (sun signs, Jan 2024; 152 astrologers, Aug 2024, best score 5 of 12, $1,000 prize unclaimed). The 2024 report's chance table has a typo (8 correct by luck is 0.05%, not 0.01%).
-- `unstuck/` (merged 2026-11-10 with history via `git subtree`): Unstuck procrastination-tool prototype, live at
-  https://igormscaldini.github.io/unstuck-prototype/. Edit here, then `unstuck/deploy.sh` rsyncs into the Pages clone
-  `../published-pages/unstuck-prototype` and pushes; never edit that clone by hand. AI proxy `unstuck/unstuck-suggest-api`
+- `unstuck/` (merged 2026-11-10 with history via `git subtree`): the Unstuck procrastination tool. THE LIVE TOOL IS
+  https://programs.clearerthinking.org/unstuck/ (GuidedTrack program in the team repo's page, still `noindex`); the old web
+  prototype at igormscaldini.github.io/unstuck-prototype/ is retired, never share that link (`unstuck/deploy.sh` only
+  republishes that retired copy into `../published-pages/unstuck-prototype`). AI proxy `unstuck/unstuck-suggest-api`
   (OpenAI since 2026-11-30, was Gemini; Vercel project unstuck-suggest-api; its README has the callers, limits and env vars; `bash rollout.sh` sets them
   and deploys); its `.env`, `.env.gt-key` (the secret GT key) and `.vercel` are local-only, gitignored. Never `git pull --rebase`
   over an UNPUSHED subtree merge: it flattens it onto the repo root.
@@ -512,10 +513,22 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   `*countdown` accepts (negative = moves on at once), so timers store `timerEnds` before the restart point and survive reloads;
   durations cannot be compared; anything reset at the top of a page is reset again by the back arrow (`planKind` lost the
   reminder), so reset per-round state in the once-only round credit; a checkbox list's `.size` misread as 0, count from flags.
-  Community (2026-12-01): scoreboard (opt-in nickname; Today resets at midnight New York, History never; names shown from 3
-  people), email reminders (Resend, OFF until Igor sets RESEND_API_KEY + REMIND_FROM) and a share button. Server = the same
-  proxy project (`api/board.js`, `api/remind.js`, `api/admin.js`, Upstash Redis free plan); page = `unstuck/assets/host/
-  community.js`; GuidedTrack = "Scoreboard"/"Reminders" navigation items that the page's icons click. A chat was built and
+  Community (2026-12-01, cut back 2026-12-24): the SCOREBOARD WAS REMOVED from the page and the program on 2026-12-24 (Igor);
+  what remains is the share button and email reminders (Resend, OFF until Igor sets RESEND_API_KEY + REMIND_FROM). The server
+  code and data of the scoreboard are still in the proxy project, unused (`api/board.js`, `api/remind.js`, `api/admin.js`,
+  Upstash Redis free plan): the page reads `GET /api/board` once per load only for `features.reminders`, and the program posts
+  a finished round only for reminder subscribers. Page script = `unstuck/assets/host/community.js` (name kept). The card's icons
+  (clock, bell, round arrow, share) click GuidedTrack `*navigation` items of the same purpose ("Track your progress",
+  "Reminders", "Reset") and show only while their item exists and the bar is not hidden by a countdown. Track your progress
+  (2026-12-24): time on the task = 10 minutes per finished round (`roundOfTask * 10`), steps finished, an optional time goal
+  (`goalMinutes`, 10 to 6000, cleared by a new task and by Reset), and one line with the time after every finished round.
+  DESIGN RULE (Igor, 2026-12-24): always a blank line between paragraphs; in GuidedTrack two text lines one under the other
+  are ONE paragraph, so `tests/test_unstuck.py` fails on adjacent prose lines, and the page's paragraph gap is 16px.
+  Tester survey for Positly (2026-12-24): `guidedtrack/Unstuck - tester survey.gt` (GT 39575, key `9rrbjpn`, run URL
+  https://www.guidedtrack.com/programs/9rrbjpn/run): 32 questions around a 10-minute wait page, ends with Positly's
+  `*program: EndOfActivityButton`; its `testerCode` reaches the tool as `?tester=` (column `tester` of the Unstuck export), which
+  joins the two exports; `?fast=1` = 5-second wait. A preview needs its URL in the program's allowed pages (`POST
+  /programs/39188/pages`, delete it after the merge; id 4887 is a stale one from an earlier branch). A chat was built and
   dropped (Igor: distracting). GT strips `data-` attributes from *html, so values reach the page as text in hidden spans.
   The Vercel CLI's default scope is sparkwave-team: pass `--scope igormscaldini-gmailcoms-projects` for this project's
   integrations (a stray free Upstash "unstuck-board" was created on the team by mistake; removal needs Igor).

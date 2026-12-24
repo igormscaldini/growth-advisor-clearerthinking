@@ -98,8 +98,8 @@ def html_blocks(text):
 def adjacent_prose_lines(text):
     """Pairs of text lines written one directly under the other, at the same indent with nothing between
     them. GuidedTrack shows such a pair as ONE paragraph (a <br> between the lines); a blank line between
-    them makes two. Keyword lines, code, comments, *html bodies, answer options and navigation labels are
-    not prose."""
+    them makes two. Keyword lines, code, comments, *html bodies, answer options, navigation labels and the
+    items of a *list (bullets) are not prose."""
     pairs = []
     html_indent = None
     parents = []  # (indent, content) of the lines this one is nested under
@@ -123,7 +123,7 @@ def adjacent_prose_lines(text):
         parents.append((indent, content))
         if content == "*html":
             html_indent = indent
-        prose = not content.startswith(("*", ">>")) and not parent.startswith(("*question", "*navigation"))
+        prose = not content.startswith(("*", ">>")) and not parent.startswith(("*question", "*navigation", "*list"))
         if prose and above and above[0] == indent:
             pairs.append((above[1], content))
         above = (indent, content) if prose else None
@@ -143,10 +143,11 @@ def test_helpers_on_a_tiny_program():
 
 def test_adjacent_prose_helper_on_a_tiny_program():
     """Worked out by hand: A and B touch, D and E touch (even with a comment between them); the blank line
-    frees C, and answer options, navigation labels and *html lines never count."""
+    frees C, and answer options, navigation labels, list items and *html lines never count."""
     tiny = ("A\nB\n\nC\n*question: Q\n\tOne\n\tTwo\n*html\n\t<p>x</p>\n\t<p>y</p>\n"
-            "*if: x\n\tD\n-- note\n\tE\n\n\tF\n*navigation\n\tFirst\n\tSecond\nG\n>> x = 1\nH")
-    assert adjacent_prose_lines(tiny) == [("A", "B"), ("D", "E")]
+            "*if: x\n\tD\n-- note\n\tE\n\n\tF\n*navigation\n\tFirst\n\tSecond\nG\n>> x = 1\nH\n"
+            "*list\n\tBullet one\n\tBullet two\nI\nJ")
+    assert adjacent_prose_lines(tiny) == [("A", "B"), ("D", "E"), ("I", "J")]
 
 
 # ---------- GuidedTrack source ----------

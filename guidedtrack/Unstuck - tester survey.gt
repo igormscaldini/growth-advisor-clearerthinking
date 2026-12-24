@@ -1,0 +1,342 @@
+--------------------------------------------------------------------------------
+-- NAME: Unstuck - tester survey
+-- For people recruited through Positly to test Unstuck (programs.clearerthinking.org/unstuck/).
+-- They pick a task of their own, use the tool for at least one 10-minute round in another tab, then
+-- give their opinion and brainstorm ways to make the tool more valuable and more unlike other tools.
+-- About 25 minutes: 15 with the tool, 10 of questions.
+--
+-- POSITLY: the activity link is this program's run URL. Positly adds participantID, assignmentID and
+-- the demographics to it, and GuidedTrack saves them with the run. The last line calls Positly's
+-- completion program, so a participant is marked complete only after every answer is saved.
+--
+-- JOIN WITH THE TOOL'S DATA: each run makes a random testerCode and puts it in the link to Unstuck as
+-- ?tester=..., next to src=positly. GuidedTrack turns query parameters into variables, so the same
+-- code is in the "Unstuck" run export (column tester) and in this one (column testerCode). The Positly
+-- participant id never leaves this survey.
+--
+-- THE WAIT: the button that leaves the "Now try Unstuck" page appears 10 minutes after the page opens,
+-- because one round alone takes 10 minutes. It keeps people from skipping the tool. To drop it,
+-- delete the *wait line and the sentence above it.
+--
+-- TEST RUNS: add ?fast=1 to the run URL for a 5-second wait and a link to the tool's own test mode.
+--
+-- SCALES: numbers are saved, 1 = lowest. partScale: 3 very useful, 2 somewhat, 1 not useful,
+-- 0 did not see or use it. recommend is 0 to 10. roundsFinished is 0, 0.5 (started, not finished),
+-- 1 or 2 (two or more).
+--
+-- DESIGN RULE (Igor, 2026-12-24): always a blank line between paragraphs.
+--------------------------------------------------------------------------------
+*if: not testerCode
+	>> codeChars = ["a", "b", "c", "d", "e", "f", "g", "h", "j", "k", "m", "n", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "2", "3", "4", "5", "6", "7", "8", "9"]
+	>> codeChars.shuffle
+	>> testerCode = "t{codeChars[1]}{codeChars[2]}{codeChars[3]}{codeChars[4]}{codeChars[5]}{codeChars[6]}{codeChars[7]}{codeChars[8]}{codeChars[9]}{codeChars[10]}"
+
+>> toolWait = 10.minutes
+>> toolLink = "https://programs.clearerthinking.org/unstuck/?src=positly&tester={testerCode}"
+*if: fast
+	*if: fast = 1
+		>> toolWait = 5.seconds
+		>> toolLink = "https://programs.clearerthinking.org/unstuck/?fast=1&src=qa&tester={testerCode}"
+
+>> oftenScale = [["Almost never", 1], ["Rarely", 2], ["Sometimes", 3], ["Often", 4], ["Almost always", 5]]
+>> motivationScale = [["Not at all motivated", 1], ["Slightly motivated", 2], ["Moderately motivated", 3], ["Very motivated", 4], ["Extremely motivated", 5]]
+>> helpfulScale = [["Not at all helpful", 1], ["Slightly helpful", 2], ["Moderately helpful", 3], ["Very helpful", 4], ["Extremely helpful", 5]]
+>> likelyScale = [["Very unlikely", 1], ["Unlikely", 2], ["Not sure", 3], ["Likely", 4], ["Very likely", 5]]
+>> progressScale = [["None", 1], ["A little", 2], ["A fair amount", 3], ["A lot", 4], ["I finished the task", 5]]
+>> differentScale = [["Not at all different", 1], ["Slightly different", 2], ["Moderately different", 3], ["Very different", 4], ["Extremely different", 5]]
+>> partScale = [["Very useful", 3], ["Somewhat useful", 2], ["Not useful", 1], ["I didn't see or use it", 0]]
+>> roundsScale = [["I didn't start a round", 0], ["I started a round but didn't finish it", 0.5], ["One", 1], ["Two or more", 2]]
+>> recommendScale = [["0", 0], ["1", 1], ["2", 2], ["3", 3], ["4", 4], ["5", 5], ["6", 6], ["7", 7], ["8", 8], ["9", 9], ["10", 10]]
+
+--------------------------------------------------------------------------------
+-- 1. WELCOME
+--------------------------------------------------------------------------------
+*header: Help us test a new tool for procrastination
+
+In this study you'll try Unstuck, a free tool from Clearer Thinking that helps you start a task you've been putting off. Then you'll tell us what you think of it.
+
+It takes about 25 minutes:
+
+*list
+	About 15 minutes using Unstuck, including 10 minutes of real work on a task of your own.
+	About 10 minutes answering questions.
+
+You need a real task that you've been putting off and can work on right now, where you are. Small is fine: an email you've been avoiding, a form, a chore, some studying or writing.
+
+We want your honest opinion. Critical answers help us as much as positive ones.
+
+We don't ask for your name or email. Your answers are used to improve the tool and may be quoted without identifying you.
+
+*button: Start
+
+--------------------------------------------------------------------------------
+-- 2. BEFORE THE TOOL
+--------------------------------------------------------------------------------
+*progress: 5%
+
+*question: How often do you put off things that matter to you?
+	*answers: oftenScale
+	*save: procrastinationFrequency
+
+*question: Which of these have you used to deal with procrastination?
+	*tip: Select all that apply. If none apply, leave them all unchecked.
+	*type: checkbox
+	A to-do list or task app
+	A Pomodoro timer or another timer
+	A website or app blocker
+	Working alongside other people, in person or online
+	An accountability partner or a coach
+	An AI chatbot, such as ChatGPT, Claude or Gemini
+	A book, a course or therapy
+	*other
+	*save: toolsUsedBefore
+
+*progress: 10%
+
+*question: Now choose the task you'll work on with Unstuck. What kind of task is it?
+	*tip: Pick something real that you've been putting off and can work on for 10 minutes right now.
+	Work or career
+	Studying
+	Chores or errands
+	Admin, paperwork or money
+	A message or conversation I've been avoiding
+	A creative or personal project
+	Health or exercise
+	Something else
+	*save: taskType
+
+*question: How long have you been putting this task off?
+	Since today
+	A few days
+	A few weeks
+	A month or more
+	*save: taskDelay
+
+*question: How motivated do you feel to work on this task right now?
+	*answers: motivationScale
+	*save: motivationBefore
+
+--------------------------------------------------------------------------------
+-- 3. THE TOOL. The page starts with an invisible element so GuidedTrack restarts it here on a reload.
+--------------------------------------------------------------------------------
+*progress: 20%
+
+*html
+	<div hidden></div>
+
+*header: Now try Unstuck
+
+Unstuck opens in a new tab. Keep this tab open: you'll come back here for the questions.
+
+What to do:
+
+*list
+	Follow the tool with the task you chose.
+	Do at least one full round. A round is 10 minutes of working on your task while the tool's timer runs.
+	After the round, look around. Try the icons at the top right of the tool, or do a second round if you like.
+	Then come back to this tab.
+
+*html
+	<p style="margin: 22px 0;"><a href="{toolLink}" target="_blank" rel="noopener" style="display: inline-block; padding: 13px 24px; border-radius: 8px; background: #0885f8; color: #ffffff; font-size: 17px; font-weight: 600; text-decoration: none;">Open Unstuck in a new tab</a></p>
+
+The button to continue appears below 10 minutes after this page opens, because one round alone takes 10 minutes. Take longer if you need it.
+
+*wait: toolWait
+
+*button: I've tried Unstuck. Continue
+
+--------------------------------------------------------------------------------
+-- 4. THE SESSION
+--------------------------------------------------------------------------------
+*progress: 40%
+
+*question: How many full 10-minute rounds did you finish?
+	*answers: roundsScale
+	*save: roundsFinished
+
+*if: roundsFinished < 1
+	*question: What kept you from finishing a round?
+		*type: paragraph
+		*save: whyNoRound
+
+*question: Right after you typed your task, what did Unstuck ask you?
+	When is your deadline?
+	How many hours do you have today?
+	What's keeping you stuck right now?
+	Who could help you with this?
+	I don't remember
+	*save: usageCheck
+
+*question: When Unstuck asked what was keeping you stuck, what did you pick?
+	*tip: If you did more than one round, answer for the first one.
+	Anxiety
+	Low motivation
+	Tiredness
+	Difficulty focusing
+	Don't know where to start
+	Not sure
+	I don't remember
+	*save: causePicked
+
+*question: Unstuck then gave you a short technique for that. How helpful was the technique?
+	*answers: helpfulScale
+	*save: techniqueHelpful
+
+*progress: 50%
+
+*question: How much progress did you make on your task while using Unstuck?
+	*answers: progressScale
+	*save: progressMade
+
+*if: progressMade < 5
+	*question: How motivated do you feel to work on this task right now?
+		*answers: motivationScale
+		*save: motivationAfter
+
+*question: If you hadn't used Unstuck just now, how likely is it that you would have worked on this task today?
+	*answers: likelyScale
+	*save: wouldHaveWorkedAnyway
+
+*question: Overall, how helpful was Unstuck for getting started on your task?
+	*answers: helpfulScale
+	*save: overallHelpful
+
+*progress: 60%
+
+*question: What did you like most about Unstuck?
+	*tip: One or two sentences is enough. Details help us more than praise.
+	*type: paragraph
+	*save: likedMost
+
+*question: What was confusing, annoying or broken?
+	*tip: Anything counts: unclear wording, a step that felt pointless, a bug. If nothing was, write "nothing".
+	*type: paragraph
+	*save: problems
+
+--------------------------------------------------------------------------------
+-- 5. THE PARTS OF THE TOOL
+--------------------------------------------------------------------------------
+*progress: 65%
+
+*question: How useful was choosing one tiny step for the next 10 minutes?
+	*answers: partScale
+	*save: partTinyStep
+
+*question: How useful was "Suggest with AI", which proposes a tiny step for you?
+	*answers: partScale
+	*save: partAiSuggest
+
+*question: How useful was the 10-minute timer?
+	*answers: partScale
+	*save: partTimer
+
+*question: How useful was the egg that grows into an owl as you finish rounds?
+	*answers: partScale
+	*save: partOwl
+
+*question: How useful was "Track your progress"?
+	*tip: It opens from the clock icon at the top right. It shows the time you've put into the task and lets you set a time goal.
+	*answers: partScale
+	*save: partTrackProgress
+
+*question: How useful was planning when you'll use Unstuck next?
+	*tip: After a finished round, the tool asks "When will you use Unstuck next?" and can add it to your calendar.
+	*answers: partScale
+	*save: partPlanNext
+
+*progress: 75%
+
+*question: Next time you notice you're procrastinating, how likely are you to use Unstuck?
+	*answers: likelyScale
+	*save: useAgain
+
+*question: How likely are you to recommend Unstuck to a friend who procrastinates?
+	*tip: 0 means not at all likely, 10 means extremely likely.
+	*answers: recommendScale
+	*save: recommend
+
+*question: How different is Unstuck from other tools or methods you know for procrastination?
+	*answers: differentScale
+	*save: howDifferent
+
+*question: Compared with what you've tried before, what does Unstuck do better, and what does it do worse?
+	*tip: If you haven't tried anything else, compare it with how you usually handle procrastination.
+	*type: paragraph
+	*save: comparedWithOthers
+
+--------------------------------------------------------------------------------
+-- 6. IDEAS. The same ten ideas appear in two questions: keep both lists identical
+-- (tests/test_unstuck_tester_survey.py compares them).
+--------------------------------------------------------------------------------
+*progress: 80%
+
+*header: Your ideas
+
+The last part is about ideas. We're looking for ways to make Unstuck more valuable, and less like other productivity tools.
+
+Rough, half-formed ideas are welcome.
+
+*question: If you could add or change one thing to make Unstuck much more valuable to you, what would it be?
+	*type: paragraph
+	*save: ideaMoreValuable
+
+*question: What would make you come back to Unstuck several times a week?
+	*type: paragraph
+	*save: ideaComeBack
+
+*question: What could Unstuck do that no other tool you know does?
+	*tip: Think of something you would mention to a friend.
+	*type: paragraph
+	*save: ideaUnique
+
+*progress: 90%
+
+*question: Here are some possible additions. Which would make Unstuck more valuable to you?
+	*tip: Select all that apply. If none apply, leave them all unchecked.
+	*type: checkbox
+	*shuffle
+	Reminders at a time I choose, by email or on my phone
+	A history of my tasks, rounds and time, week by week
+	Seeing that other people are doing a round at the same time as me
+	An accountability partner who is told when I finish a round
+	A choice of round length, such as 5, 25 or 50 minutes
+	An AI coach I can talk to when I get stuck in the middle of a round
+	Help breaking a big project into steps and following it over several days
+	A short quiz about why I procrastinate, with a plan made for me
+	Blocking distracting websites and apps while the timer runs
+	A phone app
+	*save: ideasWanted
+
+*question: Which one of them would matter most to you?
+	*shuffle
+	Reminders at a time I choose, by email or on my phone
+	A history of my tasks, rounds and time, week by week
+	Seeing that other people are doing a round at the same time as me
+	An accountability partner who is told when I finish a round
+	A choice of round length, such as 5, 25 or 50 minutes
+	An AI coach I can talk to when I get stuck in the middle of a round
+	Help breaking a big project into steps and following it over several days
+	A short quiz about why I procrastinate, with a plan made for me
+	Blocking distracting websites and apps while the timer runs
+	A phone app
+	None of them
+	*save: ideaTopPick
+
+*question: Is there anything else you'd like to tell us?
+	*tip: Optional. Leave it empty to skip.
+	*type: paragraph
+	*blank
+	*save: anythingElse
+
+--------------------------------------------------------------------------------
+-- 7. THE END. Positly's completion program must stay the last thing in the program.
+--------------------------------------------------------------------------------
+*progress: 100%
+
+*header: That was the last question
+
+Your answers help us decide what to build next.
+
+Press the button below to finish the study and get credit for it.
+
+*program: EndOfActivityButton
