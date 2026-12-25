@@ -32,7 +32,7 @@ EXTRA_CSS = IDEAS_CSS + """
 def build(now=None):
     md = with_badges(SRC.read_text())
     return render_page(md, "Unstuck: path walk, bugs and clarity", extra_css=EXTRA_CSS, extensions=IDEAS_EXTENSIONS,
-                       subtitle=f"Clearer Thinking, Unstuck tool. Report made {timestamp(now)}.")
+                       subtitle=f"Clearer Thinking, Unstuck tool. Report made 2026-12-24 08:20pm, updated {timestamp(now)}.")
 
 
 if __name__ == "__main__":

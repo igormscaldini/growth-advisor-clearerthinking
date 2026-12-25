@@ -4,16 +4,23 @@
 
 - Four testers walked every path of the live tool in a real browser, on desktop and at phone width: all six causes, every answer of every question, the timer, the owl through a full hatch, Track your progress, Reset, the icons, reloads, the back arrow and returning after a break. 34 sessions with shortened timers, plus runs with the real 10-minute timer.
 - **Two serious bugs.** The first is older than today's changes: reloading the page during a round, or leaving the tab and coming back, sent the person to the first screen when the timer ended. The round was lost. On a phone this is the normal way to use the tool, because a tab left alone for ten minutes is often reloaded on return.
-- **The second came in with the Track your progress screen I built today, and it is live:** open the tracker, press "Back to Unstuck", reload, open it again, press "Back to Unstuck", and the tab freezes (100% of a processor core, 1 to 2 GB of memory). Reopening the tab freezes it again; the ways out are the back arrow four times or Reset.
+- **The second came in with the Track your progress screen I built today, and it was live until the fix was published on December 25:** open the tracker, press "Back to Unstuck", reload, open it again, press "Back to Unstuck", and the tab freezes (100% of a processor core, 1 to 2 GB of memory). Reopening the tab freezes it again; the ways out are the back arrow four times or Reset.
 - Both come from GuidedTrack quirks around the navigation menu, each reproduced in a program of about 20 lines. Unstuck needs that menu (the page's icons click its items), so the program now works around both.
-- Fifteen program fixes are written, covered by tests and verified on a private copy of the program. Ten more findings are open: eight need a change to the page (the team's repository) and two a change to the suggestion server.
+- Fifteen program fixes are written, covered by tests, verified on a private copy of the program, and live since December 25. Ten more findings are open: eight need a change to the page (the team's repository) and two a change to the suggestion server.
 - 15 scored suggestions for clearer wording follow the bug tables. None of them has been applied.
 
 <div class="state" markdown="1">
 
-**State when this report was made:** the fixes are in the repository (commits `ea96e41`, `e664a21` and `af1d2ac`, 1,676 tests passing) and are **not live yet**. The live program (GuidedTrack 39188) still holds the version pushed earlier today, so both serious bugs are still there until the fixed program is pushed. Only the main program changes; the page and the two subprograms stay as they are.
+**State, updated 2026-12-25:** the fixed program is live. It was published to GuidedTrack 39188 on December 25 at about 8:10pm (São Paulo), on your approval, and the live source equals the repository line for line (commits `6902329`, `c25020d` and `dcb9ca6`, 1,676 tests passing). Only the main program changed; the page and the two subprograms stay as they were.
 
-**My recommendation:** push the fixed program before any Positly tester is sent to the tool.
+**Checked on the live page after publishing**, with shortened timers and the run tagged as a test:
+
+- The freeze sequence (clock, "Back to Unstuck", reload, clock, "Back to Unstuck", then the same with the round arrow and "No, keep everything"): no freeze, and the flow went on.
+- The clock and round-arrow icons are hidden while the tracker is open and during the countdown; they come back afterwards.
+- A reload in the middle of a round: the timer showed the time left and ended on "Time's up. How did it go?". The round counted once and the tracker showed 10 minutes with the finished step.
+- The AI line: after the third suggestion the button was gone and the page said "You've used today's AI suggestions. Describe the step yourself, it works just as well."
+
+**For the Positly test:** the two serious bugs no longer stand in the way. The ten open findings below are still open; the one a tester is most likely to meet is the AI suggestion that repeats itself.
 
 </div>
 
@@ -25,9 +32,9 @@ The freeze was found by the fourth tester, who walked Track your progress, Reset
 
 What the test browser cannot do: it has no sound (nobody heard the chime), it is not a real phone (screen lock and tab discarding were imitated by leaving the page and coming back), and no test crossed midnight (the once-a-day questions and a real next-day return were not seen).
 
-## Bugs fixed in the program, ready to go live
+## Bugs fixed in the program, live since December 25
 
-All verified on the private copy unless the last column says otherwise.
+All verified on the private copy unless the last column says otherwise. The freeze, the reloaded round, the AI line and the reset warning were seen again on the live tool after publishing.
 
 <div class="bugs" markdown="1">
 
@@ -42,11 +49,11 @@ All verified on the private copy unless the last column says otherwise.
 | <span class="sev-med">Medium</span> | Anxiety path only: a reload during the round restarted the full 10 minutes, and "Time's up" had a back arrow that started a whole new round with no way out. | The two "start" answers of the anxiety question now jump straight to the timer. | Reload showed the time left; "Time's up" has no back arrow. |
 | <span class="sev-med">Medium</span> | After "I've finished the whole task", the calendar event for tomorrow was still named after the finished task. | A finished task is left out: the event reads "Unstuck: ten minutes on the task". | Both calendar links, and the helper's answer for an empty task. |
 | <span class="sev-med">Medium</span> | With no saved next step, the last page offered only "Start a new task", which starts the task's time and goal again. A time goal could not outlive one sitting. | The last page offers "Continue this task" for an unfinished task. | Stopped with an empty note, reloaded, continued: the finished step and the time were still there. |
-| <span class="sev-med">Medium</span> | When the day's AI suggestions are used up the button disappears and nothing says why. (In normal use the limit is 100 a day per person; testers hit the test limit of 3.) | The step page says: "You've used today's AI suggestions. Describe the step yourself, it works just as well." | **Not checked yet**: the private copy has no AI service. To be checked on the live tool after the push. |
+| <span class="sev-med">Medium</span> | When the day's AI suggestions are used up the button disappears and nothing says why. (In normal use the limit is 100 a day per person; testers hit the test limit of 3.) | The step page says: "You've used today's AI suggestions. Describe the step yourself, it works just as well." | On the live tool after publishing (the private copy has no AI service): the line appeared after the third suggestion and the button was gone. |
 | <span class="sev-low">Low</span> | "Your owl will be here when you come back." was shown while it was still an egg, which also gives away what hatches. | "Your egg will be here..." until it has hatched. | Seen after one round. |
 | <span class="sev-low">Low</span> | Uneven gaps between the three bullets of "Getting unstuck" (they were two lists). | One list. | One list, three bullets. |
 | <span class="sev-low">Low</span> | The calendar box and the if-then box had 10px between paragraphs, against your 16px rule. | 16px. | Measured: 16px. |
-| <span class="sev-low">Low</span> | The reset warning mentioned "today's owl count", which nothing explains. | "This clears your task, your finished steps, your tracked time and time goal, any saved next step and your owl, along with the owls you grew today. You can't undo it." | Tests only. |
+| <span class="sev-low">Low</span> | The reset warning mentioned "today's owl count", which nothing explains. | "This clears your task, your finished steps, your tracked time and time goal, any saved next step and your owl, along with the owls you grew today. You can't undo it." | Tests, and seen on the live tool. |
 | <span class="sev-low">Low</span> | The goal line on Track your progress repeated itself ("60 minutes on this task. 50 to go."). | "Goal: 60 minutes. 50 to go." and "Goal: 60 minutes. Reached." | Tests only. |
 
 </div>

@@ -29,26 +29,33 @@ code{font-size:.88em;background:#f5f5f5;padding:1px 4px;border-radius:3px}
 .copy{background:#f4f7fb;border-radius:6px;padding:.1rem .9rem;margin:.6rem 0}
 .notes td:first-child{width:30%}
 </style></head><body><h1 id="unstuck-every-path-walked-what-broke-and-what-is-unclear">Unstuck: every path walked, what broke and what is unclear</h1>
-<p>Clearer Thinking, Unstuck tool. Report made 2026-12-24 08:20pm.</p>
+<p>Clearer Thinking, Unstuck tool. Report made 2026-12-24 08:20pm, updated 2026-12-25 08:15pm.</p>
 <h2 id="in-short">In short</h2>
 <ul>
 <li>Four testers walked every path of the live tool in a real browser, on desktop and at phone width: all six causes, every answer of every question, the timer, the owl through a full hatch, Track your progress, Reset, the icons, reloads, the back arrow and returning after a break. 34 sessions with shortened timers, plus runs with the real 10-minute timer.</li>
 <li><strong>Two serious bugs.</strong> The first is older than today's changes: reloading the page during a round, or leaving the tab and coming back, sent the person to the first screen when the timer ended. The round was lost. On a phone this is the normal way to use the tool, because a tab left alone for ten minutes is often reloaded on return.</li>
-<li><strong>The second came in with the Track your progress screen I built today, and it is live:</strong> open the tracker, press "Back to Unstuck", reload, open it again, press "Back to Unstuck", and the tab freezes (100% of a processor core, 1 to 2 GB of memory). Reopening the tab freezes it again; the ways out are the back arrow four times or Reset.</li>
+<li><strong>The second came in with the Track your progress screen I built today, and it was live until the fix was published on December 25:</strong> open the tracker, press "Back to Unstuck", reload, open it again, press "Back to Unstuck", and the tab freezes (100% of a processor core, 1 to 2 GB of memory). Reopening the tab freezes it again; the ways out are the back arrow four times or Reset.</li>
 <li>Both come from GuidedTrack quirks around the navigation menu, each reproduced in a program of about 20 lines. Unstuck needs that menu (the page's icons click its items), so the program now works around both.</li>
-<li>Fifteen program fixes are written, covered by tests and verified on a private copy of the program. Ten more findings are open: eight need a change to the page (the team's repository) and two a change to the suggestion server.</li>
+<li>Fifteen program fixes are written, covered by tests, verified on a private copy of the program, and live since December 25. Ten more findings are open: eight need a change to the page (the team's repository) and two a change to the suggestion server.</li>
 <li>15 scored suggestions for clearer wording follow the bug tables. None of them has been applied.</li>
 </ul>
 <div class="state">
-<p><strong>State when this report was made:</strong> the fixes are in the repository (commits <code>ea96e41</code>, <code>e664a21</code> and <code>af1d2ac</code>, 1,676 tests passing) and are <strong>not live yet</strong>. The live program (GuidedTrack 39188) still holds the version pushed earlier today, so both serious bugs are still there until the fixed program is pushed. Only the main program changes; the page and the two subprograms stay as they are.</p>
-<p><strong>My recommendation:</strong> push the fixed program before any Positly tester is sent to the tool.</p>
+<p><strong>State, updated 2026-12-25:</strong> the fixed program is live. It was published to GuidedTrack 39188 on December 25 at about 8:10pm (São Paulo), on your approval, and the live source equals the repository line for line (commits <code>6902329</code>, <code>c25020d</code> and <code>dcb9ca6</code>, 1,676 tests passing). Only the main program changed; the page and the two subprograms stay as they were.</p>
+<p><strong>Checked on the live page after publishing</strong>, with shortened timers and the run tagged as a test:</p>
+<ul>
+<li>The freeze sequence (clock, "Back to Unstuck", reload, clock, "Back to Unstuck", then the same with the round arrow and "No, keep everything"): no freeze, and the flow went on.</li>
+<li>The clock and round-arrow icons are hidden while the tracker is open and during the countdown; they come back afterwards.</li>
+<li>A reload in the middle of a round: the timer showed the time left and ended on "Time's up. How did it go?". The round counted once and the tracker showed 10 minutes with the finished step.</li>
+<li>The AI line: after the third suggestion the button was gone and the page said "You've used today's AI suggestions. Describe the step yourself, it works just as well."</li>
+</ul>
+<p><strong>For the Positly test:</strong> the two serious bugs no longer stand in the way. The ten open findings below are still open; the one a tester is most likely to meet is the AI suggestion that repeats itself.</p>
 </div>
 <h2 id="how-it-was-tested">How it was tested</h2>
 <p>Each tester drove Chrome through <code>https://programs.clearerthinking.org/unstuck/</code> with <code>?fast=1&amp;src=qa</code> (20-second rounds, runs tagged as tests in the export), reading every page and trying reloads, the back arrow and leaving in the middle. Three of the four re-ran the main bug with the real 10-minute timer to rule out the test flag. I then reproduced it myself on the live tool, on a private copy of the program, and on a private copy of the program as it was before today's work, which is how we know today's changes did not cause it.</p>
 <p>The freeze was found by the fourth tester, who walked Track your progress, Reset, the icons and a returning visit. I reproduced it on the private copy and then cut it down in small test programs until one line made the difference (the rule is in the table below).</p>
 <p>What the test browser cannot do: it has no sound (nobody heard the chime), it is not a real phone (screen lock and tab discarding were imitated by leaving the page and coming back), and no test crossed midnight (the once-a-day questions and a real next-day return were not seen).</p>
-<h2 id="bugs-fixed-in-the-program-ready-to-go-live">Bugs fixed in the program, ready to go live</h2>
-<p>All verified on the private copy unless the last column says otherwise.</p>
+<h2 id="bugs-fixed-in-the-program-live-since-december-25">Bugs fixed in the program, live since December 25</h2>
+<p>All verified on the private copy unless the last column says otherwise. The freeze, the reloaded round, the AI line and the reset warning were seen again on the live tool after publishing.</p>
 <div class="bugs">
 <table>
 <thead>
@@ -118,7 +125,7 @@ code{font-size:.88em;background:#f5f5f5;padding:1px 4px;border-radius:3px}
 <td><span class="sev-med">Medium</span></td>
 <td>When the day's AI suggestions are used up the button disappears and nothing says why. (In normal use the limit is 100 a day per person; testers hit the test limit of 3.)</td>
 <td>The step page says: "You've used today's AI suggestions. Describe the step yourself, it works just as well."</td>
-<td><strong>Not checked yet</strong>: the private copy has no AI service. To be checked on the live tool after the push.</td>
+<td>On the live tool after publishing (the private copy has no AI service): the line appeared after the third suggestion and the button was gone.</td>
 </tr>
 <tr>
 <td><span class="sev-low">Low</span></td>
@@ -142,7 +149,7 @@ code{font-size:.88em;background:#f5f5f5;padding:1px 4px;border-radius:3px}
 <td><span class="sev-low">Low</span></td>
 <td>The reset warning mentioned "today's owl count", which nothing explains.</td>
 <td>"This clears your task, your finished steps, your tracked time and time goal, any saved next step and your owl, along with the owls you grew today. You can't undo it."</td>
-<td>Tests only.</td>
+<td>Tests, and seen on the live tool.</td>
 </tr>
 <tr>
 <td><span class="sev-low">Low</span></td>
