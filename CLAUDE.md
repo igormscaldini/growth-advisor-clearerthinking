@@ -530,10 +530,10 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   which have none. A menu screen = bar hidden by NAV_HIDE and no `#countdown` in the page. Preview page changes without a push:
   Playwright serving the local `style.css` and `community.js` for the live page and swapping the card's menu block in the DOM (a
   redirected load is not routed, and the tool comes back from GuidedTrack's sign-in redirect).
-  STATE 2026-12-26: built and tested on the live page that way (desktop and 390px), committed here (`9c2d8ee`) and on the team repo's
-  LOCAL branch `feature/2026-12-26/unstuck-more-menu`; NOT pushed, NOT live. Also waiting for Igor's yes: the push of `Unstuck.gt` (one
-  shown line that said "the clock icon", plus comments) and of the tester survey (two such lines), so until then these two sources
-  are AHEAD of the live programs. Order: page first, programs after. Track your progress
+  LIVE since 2026-12-26 on Igor's "push it" (his yes to the sequence named to him: branch, preview check, merge, program pushes; the
+  rule never to push `main` from an agent stands): team repo PR #25, squash-merged as `ba8f0f74` once its preview passed, then
+  `Unstuck.gt` (the line after a finished round now points at More) and the tester survey (two such lines) pushed. Live sources
+  equal the repo; checked on the live page at desktop and 390px. Order used: page first, programs after. Track your progress
   (2026-12-24): time on the task = 10 minutes per finished round (`roundOfTask * 10`), steps finished, an optional time goal
   (`goalMinutes`, 10 to 6000, cleared by a new task and by Reset), and one line with the time after every finished round.
   DESIGN RULE (Igor, 2026-12-24): always a blank line between paragraphs; in GuidedTrack two text lines one under the other
