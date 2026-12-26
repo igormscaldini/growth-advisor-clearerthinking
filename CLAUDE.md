@@ -568,9 +568,15 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   The Vercel CLI's default scope is sparkwave-team: pass `--scope igormscaldini-gmailcoms-projects` for this project's
   integrations (a stray free Upstash "unstuck-board" was created on the team by mistake; removal needs Igor).
   Design (2026-11-30, CT Visual Design Guidelines: Avenir/Inter, blue #0885f8, gold, orange, dark accent #233b47, cream #f9f1e3):
-  `unstuck/assets/` is the single source: the Recraft sheets in `src/` (owl growth sequence, six cause icons; 4 credits per vector
-  generation, 52 left on the free plan) are cut by `assets/split_sheets.py` into `owl-1..7.svg` + `cause-<key>.svg` (metadata and the
-  white canvas stripped, paths outside each box dropped); `assets/host/template.liquid` + `style.css` are the /unstuck/ page in the
+  `unstuck/assets/` is the single source: `owl-1..7.svg` and `cause-<key>.svg` are the original prototype's hand-coded drawings
+  (Igor, 2026-11-30; the Recraft sheets in `src/` and `assets/split_sheets.py` are retired history: never run that script, it
+  would overwrite the owls). Owl stages 3 and 7 (2026-12-26, Igor: eggshells around the hatchling, the logo's magnifying glass in
+  the full owl's wing, the other five untouched): CANDIDATES only, in `reports/unstuck_owl_redesign_2026-12-26_src/` (`build.py`
+  lays the shapes Recraft added over the tool's own owl code; preview page beside it), not copied to `unstuck/assets/` and not
+  live until he says so (then: copy the two files, `sync_host.sh`, team repo branch and PR; no program push, the file names stay).
+  Recraft facts from that day (connector, his personal account, Free plan): image edit with `nano_banana_3` costs 7 credits and
+  the plan refused a third call of that model; vectorize costs 1; it keeps the drawing in place, so tracing only the additions and
+  keeping the original code works; 44 credits left. `assets/host/template.liquid` + `style.css` are the /unstuck/ page in the
   team repo (a standalone template like the UPT's, restyling GuidedTrack's DOM; main.css there uses `!important` and id-heavy
   selectors, so overrides carry `.ut-body` + `!important` and one more id). `unstuck/sync_host.sh` copies template, CSS and images
   into the team repo's `src/data/programs/unstuck/`; commit and push there on the feature branch, never edit the copies. The GT
