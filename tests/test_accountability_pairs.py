@@ -118,3 +118,119 @@ def test_plan_rows_safety_checks():
         ap.plan_rows([head, [1, "Women", "a@x.com", "", "", "", "", "", "", "", "", "TRUE", ""]])
     with pytest.raises(ValueError, match="columns"):
         ap.plan_rows([["Pair", "Person A"], [1, "a@x.com"]])
+
+
+# --- later rounds: nobody meets the same partner twice, Gmail drafts, the send window ----------------------------------
+
+def sent_row(a, b, c="", sent="2026-12-01 17:54 UTC"):
+    return {"Person A": a, "Person B": b, "Person C": c, "Sent at": sent}
+
+
+def test_met_pairs_counts_only_sent_rows_and_every_pair_of_a_trio():
+    met = ap.met_pairs([sent_row("A@x.com", "b@x.com"), sent_row("c", "d", "e"), sent_row("f", "g", sent="")])
+    assert met == {frozenset(p) for p in (("a@x.com", "b@x.com"), ("c", "d"), ("c", "e"), ("d", "e"))}
+
+
+def test_keep_pairs_frees_a_provisional_pair_that_already_met():
+    # December: a+b and c+d. The provisional January tab has a+b again (stale) and c+e, d+f (new to each other).
+    people = ppl(a="W", b="W", c="W", d="W", e="W", f="W")
+    previous = ap.met_pairs([sent_row("a", "b"), sent_row("c", "d")])
+    kept, left = ap.keep_pairs([{"emails": ["a", "b"]}, {"emails": ["c", "e"]}, {"emails": ["d", "f"]}], people,
+                               previous)
+    assert [p["emails"] for p in kept] == [["c", "e"], ["d", "f"]] and sorted(left) == ["a", "b"]
+
+
+def test_fallback_gives_a_new_partner_even_when_the_old_one_fits_best():
+    # By hand: a and c share the most words but met in December, so a goes with the next best (b), and c with d.
+    people = ppl(a="M:finish my phd thesis", b="M:phd applications", c="M:phd thesis draft", d="M:tax return")
+    new = ap.fallback_pairs(["a", "b", "c", "d"], people, [], {frozenset(("a", "c"))})
+    assert sorted(sorted(p["emails"]) for p in new) == [["a", "b"], ["c", "d"]]
+    ap.validate_plan(new, people, {frozenset(("a", "c"))})
+
+
+def test_fallback_refuses_when_only_the_old_partner_is_left():
+    people = ppl(a="W:", b="W:")
+    with pytest.raises(RuntimeError, match="new to this person"):
+        ap.fallback_pairs(["a", "b"], people, [], {frozenset(("a", "b"))})
+
+
+def test_odd_one_out_does_not_join_a_pair_that_holds_an_earlier_partner():
+    people = ppl(a="W:garden", k1="W:garden", k2="W:garden", k3="W:taxes", k4="W:taxes")
+    pairs = [{"emails": ["k1", "k2"], "why": ""}, {"emails": ["k3", "k4"], "why": ""}]
+    ap.attach_single("a", people, pairs, {frozenset(("a", "k2"))})  # k1+k2 fits best, but a already met k2
+    assert pairs[1]["emails"] == ["k3", "k4", "a"] and pairs[0]["emails"] == ["k1", "k2"]
+    with pytest.raises(RuntimeError, match="no pair to join"):
+        ap.attach_single("a", people, [{"emails": ["k1", "k2"], "why": ""}], {frozenset(("a", "k2"))})
+
+
+def test_claude_is_told_who_met_and_its_pairs_are_used(monkeypatch):
+    import advisor_memory
+    people = ppl(a="W:thesis", b="W:thesis", c="W:novel", d="W:novel")
+    asked = {}
+
+    def fake(system, user):
+        asked["user"] = user
+        return '{"pairs": [{"a": "1", "b": "3", "match": "Loose", "why": "both write"}, {"a": "2", "b": "4"}], ' \
+               '"join": null, "possible_minors": []}'
+
+    monkeypatch.setattr(advisor_memory, "claude_text", fake)
+    previous = {frozenset(("a", "b")), frozenset(("c", "d"))}
+    new = ap.claude_pairs(["a", "b", "c", "d"], people, [], previous)
+    assert "must NOT be paired again: 1 and 2; 3 and 4" in asked["user"]
+    assert "@" not in asked["user"]  # people go to the model as numbers, never as addresses
+    assert sorted(sorted(p["emails"]) for p in new) == [["a", "c"], ["b", "d"]]
+    ap.validate_plan(new, people, previous)
+
+
+def test_a_round_is_open_from_9am_et_on_its_day_for_three_days():
+    utc = timezone.utc
+    assert not ap.send_due("Jan 4", datetime(2027, 1, 4, 13, 59, tzinfo=utc))
+    assert ap.send_due("Jan 4", datetime(2027, 1, 4, 14, 0, tzinfo=utc))
+    assert ap.send_due("Jan 4", datetime(2027, 1, 7, 13, 59, tzinfo=utc))
+    assert not ap.send_due("Jan 4", datetime(2027, 1, 7, 14, 0, tzinfo=utc))
+    assert not ap.send_due("Jan 4", datetime(2028, 1, 4, 14, 0, tzinfo=utc))  # the yearly cron firing again
+    assert not ap.send_due("Dec 1", datetime(2026, 12, 26, tzinfo=utc))
+
+
+def test_send_decision_covers_the_four_cases():
+    pair = ["a@x.com", "b@x.com"]
+    assert ap.send_decision(pair, None, False, set()) == "send"                      # no draft: built from the text
+    assert ap.send_decision(pair, ["B@x.com", "a@x.com"], True, set()) == "send"     # its draft, same two people
+    assert ap.send_decision(pair, None, True, set()) == "gone"                       # draft deleted = held
+    assert ap.send_decision(pair, ["a@x.com", "c@x.com"], True, set()) == "changed"
+    assert ap.send_decision(pair, ["a@x.com", "b@x.com", "c@x.com"], True, set()) == "changed"
+    assert ap.send_decision(pair, ["a@x.com", "b@x.com"], True, {"b@x.com"}) == "blocked"
+    assert ap.send_decision(pair, None, False, {"a@x.com"}) == "blocked"
+
+
+def test_to_send_skips_held_and_sent_rows():
+    rows = [(2, {"Send": "TRUE", "Sent at": ""}), (3, {"Send": "FALSE", "Sent at": ""}),
+            (4, {"Send": "TRUE", "Sent at": "2027-01-04 14:02 UTC"})]
+    assert [n for n, _ in ap.to_send(rows)] == [2]
+
+
+def test_plan_rows_reads_the_draft_id_column_and_the_old_tab_without_it():
+    head = ap.SEND_HEADERS + [ap.DRAFT_HEADER]
+    with_draft = [head, [1, "Men", "a@x.com", "b@x.com", "", "", "", "", "", "", "", "TRUE", "", "r123"]]
+    assert ap.draft_id_of(ap.plan_rows(with_draft)[0][1]) == "r123"
+    old = [ap.SEND_HEADERS, [1, "Men", "a@x.com", "b@x.com", "", "", "", "", "", "", "", "TRUE", ""]]
+    assert ap.draft_id_of(ap.plan_rows(old)[0][1]) == ""
+
+
+def test_every_round_has_a_usable_intro_text():
+    for name, cfg in ap.ROUNDS.items():
+        path = cfg["template"] or ap.FALLBACK_TEMPLATE
+        subject, body = ap.parse_template(path.read_text())
+        assert subject and "\u2014" not in subject + body, name
+        three = ap.body_for(body, 3)
+        assert "three of you" in three and "both" not in three.lower(), name
+        assert all(set(ap.ROUNDS[earlier]) for earlier in cfg["after"]), name
+
+
+def test_the_january_text_differs_from_december_only_in_subject_and_one_sentence():
+    dec_subject, dec = ap.parse_template(ap.FALLBACK_TEMPLATE.read_text())
+    jan_subject, jan = ap.parse_template(ap.ROUNDS["Jan 4"]["template"].read_text())
+    assert jan_subject == "Meet your accountability partner for January" != dec_subject
+    added = [ln for ln in jan.splitlines() if ln and ln not in dec.splitlines()]
+    assert added == ["If we introduced you to someone in December, this is a new introduction for January, as promised."]
+    assert [ln for ln in dec.splitlines() if ln and ln not in jan.splitlines()] == []

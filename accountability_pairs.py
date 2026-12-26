@@ -305,6 +305,7 @@ def body_for(body: str, n: int) -> str:
                 .replace("introduces the two of you", "introduces the three of you")
                 .replace("You're both on it", "You're all on it")
                 .replace("you both can decide", "you can all decide")
+                .replace("unless you both want them", "unless you all want them")
                 .replace("someone new", "new people"))
 
 
