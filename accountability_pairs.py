@@ -10,7 +10,8 @@ round, run by hand or by .github/workflows/accountability-pairs.yml:
   draft  (rounds from Jan 4 on) leaves one Gmail DRAFT per ticked row, under the label "Accountability intros
          (<round>)", and writes its id in the row's "Draft id". Igor can read and edit the drafts; a deleted draft is a
          held pair.
-  send   (from 9am ET on the round's day, and for three days after) sends each ticked row that has no "Sent at": its
+  send   (from the round's send time, Jan 4 at 12pm ET, and for three days after) sends each ticked row that has no
+         "Sent at": its
          draft when the row has one, else an email built from the round's text. One email per pair, To the two (or
          three) people only, From igor@clearerthinking.org (a verified Gmail send-as alias). A row is not sent when
          someone in it is on the "Not paired" tab by then, when its draft is gone, or when the draft's recipients are
@@ -32,6 +33,7 @@ This repo's Actions logs are PUBLIC: print counts only, never an address or a pr
     python accountability_pairs.py match --round "Jan 4" [--force]   # writes the to-send tab (replaces it with --force)
     python accountability_pairs.py draft --round "Jan 4" [--force]   # Gmail drafts (--force rebuilds the unsent ones)
     python accountability_pairs.py send --round "Jan 4" [--dry-run]  # waits for the round's day unless --now
+    python accountability_pairs.py send --round due                  # what the schedule runs: the round that is due
     python accountability_pairs.py test --round "Jan 4" --to you@example.com  # preview tab + ONE sample email
 """
 from __future__ import annotations
@@ -56,16 +58,18 @@ INTRO_DOC = "1vXSeEnBRequ8nATxQIGQe0Lf7tfyU3PQQBDeTGpjipE"
 FALLBACK_TEMPLATE = ROOT / "bots" / "accountability_intro_email.txt"
 FROM_HEADER = "Igor Scaldini <igor@clearerthinking.org>"
 IGOR = "igormscaldini@gmail.com"
-# One entry per round. send_at: when its intros go out (14:00 UTC = 9am US Eastern in winter). reviewed: the
+# One entry per round. send_at: when its intros go out (US Eastern is UTC-5 in winter: Dec 1 went at 9am ET, Jan 4
+# goes at 12pm ET, Igor's choice of 2026-12-26). reviewed: the
 # provisional tab the matching starts from. after: the rounds whose partners must not meet again. template: the repo
 # file with the intro text (None = the Google Doc INTRO_DOC). drafts: whether the round goes through Gmail drafts.
 ROUNDS = {
     "Dec 1": {"send_at": datetime(2026, 12, 1, 14, 0, tzinfo=timezone.utc), "reviewed": "Dec 1", "after": (),
               "template": None, "drafts": False},
-    "Jan 4": {"send_at": datetime(2027, 1, 4, 14, 0, tzinfo=timezone.utc), "reviewed": "Jan 1", "after": ("Dec 1",),
+    "Jan 4": {"send_at": datetime(2027, 1, 4, 17, 0, tzinfo=timezone.utc), "reviewed": "Jan 1", "after": ("Dec 1",),
               "template": ROOT / "bots" / "accountability_intro_email_jan.txt", "drafts": True},
 }
 SEND_WINDOW = timedelta(days=3)  # a schedule that fires again a year later finds the round closed
+EARLY = timedelta(minutes=10)    # a run that starts this close to the send time waits for it, so it sends on the dot
 TEST_MARKERS = ("igormscaldini", "+qa", "+healthcheck")
 MAX_EMAILS = 150  # far above one round (~91); a bug that multiplies rows stops here instead of mailing people
 SEND_HEADERS = ["Pair", "Group", "Person A", "Person B", "Person C", "Project A", "Project B", "Project C",
@@ -318,10 +322,22 @@ def build_message(subject: str, body: str, to: list[str], round_name: str) -> MI
     return msg
 
 
-def send_due(round_name: str, now: datetime) -> bool:
-    """From the round's send time and for SEND_WINDOW after it."""
+def seconds_to_wait(round_name: str, now: datetime) -> float | None:
+    """0 while the round's send window is open (from its send time, for SEND_WINDOW); the seconds left when the
+    send time is at most EARLY away; None otherwise (too early, or the round is closed)."""
     at = ROUNDS[round_name]["send_at"]
-    return at <= now < at + SEND_WINDOW
+    if at <= now < at + SEND_WINDOW:
+        return 0.0
+    return (at - now).total_seconds() if at - EARLY <= now < at else None
+
+
+def send_due(round_name: str, now: datetime) -> bool:
+    return seconds_to_wait(round_name, now) == 0
+
+
+def due_round(now: datetime) -> str | None:
+    """The round that a run starting now would send, if any (what the scheduled runs ask for with --round due)."""
+    return next((name for name in ROUNDS if seconds_to_wait(name, now) is not None), None)
 
 
 def draft_label(round_name: str) -> str:
@@ -645,9 +661,14 @@ def draft(round_name: str, tab: str, force: bool = False) -> dict:
 
 
 def send(round_name: str, tab: str, now_ok: bool, dry_run: bool = False) -> dict:
-    if not now_ok and not send_due(round_name, datetime.now(timezone.utc)):
-        print("not time to send")
-        return {"skipped": True}
+    if not now_ok:
+        wait = seconds_to_wait(round_name, datetime.now(timezone.utc))
+        if wait is None:
+            print("not time to send")
+            return {"skipped": True}
+        if wait and not dry_run:
+            print(f"waiting {int(wait)} s for the send time")
+            time.sleep(wait)
     svc, sid = sheets(), sheet_id()
     if not tab_exists(svc, sid, tab):
         print(f"'{tab}' is missing: matching first")
@@ -693,16 +714,25 @@ def send(round_name: str, tab: str, now_ok: bool, dry_run: bool = False) -> dict
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("step", choices=["match", "draft", "send", "test"])
-    ap.add_argument("--round", required=True, choices=list(ROUNDS))
+    ap.add_argument("--round", required=True, choices=[*ROUNDS, "due"],
+                    help='a round of ROUNDS; "due" (send only) = the round whose send window is open now')
     ap.add_argument("--force", action="store_true",
                     help="match: rebuild the to-send tab even if it exists; draft: replace the unsent rows' drafts")
     ap.add_argument("--now", action="store_true", help="send: do not wait for the scheduled time")
     ap.add_argument("--dry-run", action="store_true", help="send: decide every row and send nothing")
     ap.add_argument("--to", help="test: the one address that gets the sample email")
     a = ap.parse_args()
+    if a.round == "due":
+        if a.step != "send":
+            raise SystemExit('--round due only goes with "send"')
+        a.round = due_round(datetime.now(timezone.utc))
+        if not a.round:
+            print("no round is due: nothing to send")
+            return 0
     link = f"https://docs.google.com/spreadsheets/d/{sheet_id()}/edit"
     tab = f"{a.round} (to send)"
-    day = f"{ROUNDS[a.round]['send_at']:%b} {ROUNDS[a.round]['send_at'].day}"
+    at = ROUNDS[a.round]["send_at"]
+    day = f"{at:%b} {at.day}"
     if a.step == "test":
         if not a.to or not is_test(a.to):
             raise SystemExit("test needs --to with one of your own test addresses")
@@ -721,8 +751,8 @@ def main() -> int:
                    f"{res['people']} people opted in: {res['kept']} reviewed pairs kept, {res['new']} new pairs "
                    f"(matched by {res['method']}), {res['trios']} group(s) of three, {res['invalid']} invalid "
                    f"address(es) left out.\n\n{res['held']} pair(s) are on hold (Send unticked) because someone may "
-                   f"be under 18: tick Send to include them.\n\nThe intros go out automatically on {day} from "
-                   f"9am ET. To hold a pair, untick Send on its row in the tab '{tab}':\n{link}\n")
+                   f"be under 18: tick Send to include them.\n\nThe intros go out automatically on {day} at "
+                   f"{at:%H:%M} UTC. To hold a pair, untick Send on its row in the tab '{tab}':\n{link}\n")
         return 0
     if a.step == "draft":
         if not ROUNDS[a.round]["drafts"]:

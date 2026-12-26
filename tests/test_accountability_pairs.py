@@ -182,14 +182,24 @@ def test_claude_is_told_who_met_and_its_pairs_are_used(monkeypatch):
     ap.validate_plan(new, people, previous)
 
 
-def test_a_round_is_open_from_9am_et_on_its_day_for_three_days():
+def test_january_goes_at_noon_us_eastern_and_stays_open_three_days():
+    from zoneinfo import ZoneInfo
     utc = timezone.utc
-    assert not ap.send_due("Jan 4", datetime(2027, 1, 4, 13, 59, tzinfo=utc))
-    assert ap.send_due("Jan 4", datetime(2027, 1, 4, 14, 0, tzinfo=utc))
-    assert ap.send_due("Jan 4", datetime(2027, 1, 7, 13, 59, tzinfo=utc))
-    assert not ap.send_due("Jan 4", datetime(2027, 1, 7, 14, 0, tzinfo=utc))
-    assert not ap.send_due("Jan 4", datetime(2028, 1, 4, 14, 0, tzinfo=utc))  # the yearly cron firing again
+    assert ap.ROUNDS["Jan 4"]["send_at"] == datetime(2027, 1, 4, 12, 0, tzinfo=ZoneInfo("America/New_York"))
+    assert not ap.send_due("Jan 4", datetime(2027, 1, 4, 16, 59, tzinfo=utc))
+    assert ap.send_due("Jan 4", datetime(2027, 1, 4, 17, 0, tzinfo=utc))
+    assert ap.send_due("Jan 4", datetime(2027, 1, 7, 16, 59, tzinfo=utc))
+    assert not ap.send_due("Jan 4", datetime(2027, 1, 7, 17, 0, tzinfo=utc))
+    assert not ap.send_due("Jan 4", datetime(2028, 1, 4, 17, 0, tzinfo=utc))  # the yearly cron firing again
     assert not ap.send_due("Dec 1", datetime(2026, 12, 26, tzinfo=utc))
+
+
+def test_a_run_that_starts_five_minutes_early_waits_for_noon():
+    utc = timezone.utc
+    assert ap.seconds_to_wait("Jan 4", datetime(2027, 1, 4, 16, 55, tzinfo=utc)) == 300   # the 11:55am ET start
+    assert ap.seconds_to_wait("Jan 4", datetime(2027, 1, 4, 16, 49, tzinfo=utc)) is None  # too early: does nothing
+    assert ap.seconds_to_wait("Jan 4", datetime(2027, 1, 4, 17, 55, tzinfo=utc)) == 0     # the second start: no wait
+    assert ap.seconds_to_wait("Jan 4", datetime(2027, 1, 7, 17, 0, tzinfo=utc)) is None   # closed
 
 
 def test_send_decision_covers_the_four_cases():
@@ -234,3 +244,13 @@ def test_the_january_text_differs_from_december_only_in_subject_and_one_sentence
     added = [ln for ln in jan.splitlines() if ln and ln not in dec.splitlines()]
     assert added == ["If we introduced you to someone in December, this is a new introduction for January, as promised."]
     assert [ln for ln in dec.splitlines() if ln and ln not in jan.splitlines()] == []
+
+
+def test_due_round_names_the_round_whose_window_is_open():
+    utc = timezone.utc
+    assert ap.due_round(datetime(2026, 12, 26, tzinfo=utc)) is None
+    assert ap.due_round(datetime(2027, 1, 4, 14, 0, tzinfo=utc)) is None
+    assert ap.due_round(datetime(2027, 1, 4, 16, 55, tzinfo=utc)) == "Jan 4"  # five minutes early: it will wait
+    assert ap.due_round(datetime(2027, 1, 4, 17, 0, tzinfo=utc)) == "Jan 4"
+    assert ap.due_round(datetime(2027, 1, 5, 3, 0, tzinfo=utc)) == "Jan 4"  # the evening fallback runs
+    assert ap.due_round(datetime(2027, 1, 8, tzinfo=utc)) is None

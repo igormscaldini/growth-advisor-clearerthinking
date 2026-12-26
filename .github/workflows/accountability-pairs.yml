@@ -1,24 +1,34 @@
 name: Accountability partner intros
 
-# Overcoming Procrastination workshop: match on the evening of Nov 30 (US Eastern), send the intros on Dec 1 from
-# 9am ET. All logic, rules and safety checks: accountability_pairs.py. GitHub throttles schedule events on this repo
-# (a few runs a day whatever the cron says), so each step is scheduled hourly over a window; both steps are
-# idempotent (matching skips once the to-send tab exists, sending skips rows with "Sent at"), and the send step
-# matches first if the matching runs never fired.
-# To stop everything: gh workflow disable accountability-pairs.yml. Delete this file after the Dec 1 round.
+# Overcoming Procrastination workshop: one intro a month, a new partner each time. All logic, rules and safety
+# checks: accountability_pairs.py (its ROUNDS holds each round's send time).
+# Round "Jan 4": the pairs (sheet tab "Jan 4 (to send)") and one Gmail draft per pair were made on 2026-12-26. This
+# workflow sends those drafts on Jan 4 at 12pm US Eastern. It is started at 11:55am ET by the Vercel Cron route
+# frontend/app/api/accountability-ping (GitHub fires this repo's schedules hours late); the script waits for noon.
+# The schedule below is only the fallback. Sending is idempotent (rows with "Sent at" are skipped) and the script
+# sends nothing outside a round's three-day window, so extra runs, and these crons firing again next year, do nothing.
+# To stop everything: gh workflow disable accountability-pairs.yml. Delete this file after the last round.
 on:
   schedule:
-    - cron: "0 0-5 1 12 *"    # match: Nov 30, 7pm to midnight ET
-    - cron: "0 14-23 1 12 *"  # send: Dec 1, 9am to 6pm ET
+    - cron: "0 17-23 4 1 *"  # Jan 4, 12pm to 6pm ET
+    - cron: "0 0-4 5 1 *"    # Jan 4, 7pm to 11pm ET
   workflow_dispatch:
     inputs:
       step:
-        description: "match, send, or test (preview tab + one sample email to your +qa address)"
+        description: "send, draft, match, or test (preview tab + one sample email to your +qa address)"
         type: choice
-        options: [test, match, send]
+        options: [test, match, draft, send]
         default: test
+      round:
+        description: 'A round of ROUNDS, such as "Jan 4"; "due" (send only) = the round whose send time has come'
+        type: string
+        default: due
       force:
-        description: "match: rebuild the to-send tab even if it exists"
+        description: "match: rebuild the to-send tab even if it exists; draft: replace the unsent rows' drafts"
+        type: boolean
+        default: false
+      dry_run:
+        description: "send: decide every row now and send nothing"
         type: boolean
         default: false
 
@@ -45,7 +55,9 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Install Claude Code CLI
-        # Pairs new sign-ups by reading their projects; headless Claude Code on Igor's subscription.
+        # Pairs new sign-ups by reading their projects; headless Claude Code on Igor's subscription. Sending and
+        # drafting do not need it.
+        if: github.event_name == 'workflow_dispatch' && (inputs.step == 'match' || inputs.step == 'test')
         run: |
           curl -fsSL https://claude.ai/install.sh | bash
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
@@ -62,11 +74,16 @@ jobs:
           OAUTH_CLIENT_JSON: ${{ secrets.OAUTH_CLIENT_JSON }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ADVISOR_MODEL: ${{ secrets.ADVISOR_MODEL }}
-          STEP: ${{ github.event_name == 'workflow_dispatch' && inputs.step || (github.event.schedule == '0 0-5 1 12 *' && 'match' || 'send') }}
+          STEP: ${{ github.event_name == 'workflow_dispatch' && inputs.step || 'send' }}
+          ROUND: ${{ github.event_name == 'workflow_dispatch' && inputs.round || 'due' }}
           FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force && '--force' || '' }}
+          # A dry run sends nothing, so it may look at the rows before the send time (--now).
+          DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '--dry-run --now' || '' }}
         run: |
           if [ "$STEP" = "test" ]; then
-            python accountability_pairs.py test --to igormscaldini+qa@gmail.com
+            python accountability_pairs.py test --round "$ROUND" --to igormscaldini+qa@gmail.com
+          elif [ "$STEP" = "send" ]; then
+            python accountability_pairs.py send --round "$ROUND" $DRY
           else
-            python accountability_pairs.py "$STEP" $FORCE
+            python accountability_pairs.py "$STEP" --round "$ROUND" $FORCE
           fi

@@ -2,6 +2,7 @@
   "framework": "nextjs",
   "crons": [
     { "path": "/api/task-bot-ping", "schedule": "* * * * *" },
-    { "path": "/api/inbox-drafts-ping", "schedule": "0 9 * * *" }
+    { "path": "/api/inbox-drafts-ping", "schedule": "0 9 * * *" },
+    { "path": "/api/accountability-ping", "schedule": "55 16,17 4 1 *" }
   ]
 }
