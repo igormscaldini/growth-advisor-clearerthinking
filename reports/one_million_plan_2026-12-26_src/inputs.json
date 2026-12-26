@@ -1,0 +1,66 @@
+{
+  "as_of": "2026-12-26",
+  "target": 1000000,
+  "baseline": {
+    "start_list": 658939,
+    "tools_per_month": 7413,
+    "other_per_month": 127,
+    "ads_per_month": 583,
+    "study_tail_first_month": 2200,
+    "study_tail_monthly_factor": 0.88,
+    "base_rate_start": 0.0187,
+    "base_rate_settled": 0.013,
+    "base_rate_settle_month": 7
+  },
+  "retention": {"start_month": 3, "ramp_months": 2, "low": 1500, "mid": 2500, "high": 4000},
+  "levers": {
+    "launches": {"name": "Launches built to be shared", "shape": "events", "leaves_like": "study",
+      "low": {"2": 4000, "5": 5000, "8": 5000, "11": 5000},
+      "mid": {"2": 5000, "5": 12000, "8": 21000, "11": 12000},
+      "high": {"2": 8000, "5": 35000, "8": 70000, "11": 40000}},
+    "search": {"name": "\"Personality test\" on Google", "shape": "ramp", "start_month": 4, "ramp_months": 6, "low": 0, "mid": 15000, "high": 45000},
+    "owned_pages": {"name": "Email asks on pages that never ask", "shape": "ramp", "start_month": 3, "ramp_months": 2, "low": 5000, "mid": 12000, "high": 30000},
+    "partner_batches": {"name": "Partner batches with real opt-in", "shape": "ramp", "start_month": 1, "ramp_months": 1, "leaves_like": "batches", "low": 5000, "mid": 14000, "high": 30000},
+    "swaps": {"name": "Swaps paid with unsold sponsor slots", "shape": "ramp", "start_month": 3, "ramp_months": 2, "low": 2000, "mid": 6000, "high": 15000},
+    "languages": {"name": "Portuguese and Spanish", "shape": "ramp", "start_month": 8, "ramp_months": 3, "low": 0, "mid": 10000, "high": 40000},
+    "creator_tools": {"name": "Co-branded tools with creators", "shape": "ramp", "start_month": 5, "ramp_months": 3, "low": 0, "mid": 8000, "high": 30000},
+    "sharing": {"name": "Sharing built into the tools", "shape": "ramp", "start_month": 4, "ramp_months": 2, "low": 0, "mid": 4000, "high": 12000},
+    "challenge": {"name": "The astrology challenge", "shape": "events", "low": {"6": 1000}, "mid": {"6": 6000}, "high": {"6": 30000}}
+  },
+  "paid": {
+    "start_month": 2, "ramp_months": 4, "leaves_like": "ads",
+    "anchor_subs": 7000, "anchor_cost": 2.8,
+    "exponent": {"low": 0.05, "mid": 0.2, "high": 0.3},
+    "tiers": [60000, 150000, 300000, 600000, 1200000],
+    "shown_tier": 300000,
+    "test_budget": 15000,
+    "open_rate": 0.28
+  },
+  "filler": {"start_month": 4, "ramp_months": 2, "leave_scale": 0.5, "cost": 0.57, "open_rate": 0.126},
+  "facts": {
+    "list_2026_01_01": 431783,
+    "study_signups_2026": 265202,
+    "workspace_limit": 800000,
+    "workspace_used_2026_12_17": 776243,
+    "dating_app_list": 114676,
+    "cleanup_groups_c_to_f": 110273,
+    "revenue_goal": 120000,
+    "ads_spend_2026": 25021,
+    "avg_unique_opens": 91501
+  },
+  "notes": {
+    "start_list": "beehiiv active subscribers of the Clearer Thinking publication, read 2026-12-26.",
+    "tools_other_ads": "Sign-ups of Nov 27 to Dec 26 by source (record-by-record walk, 2026-12-26); ads at the eight-country level of Nov 1 to 28 (19.4 a day at $50 a day).",
+    "study_tail": "The Who Attracts You study still brought 2,563 sign-ups in the last 30 days (5,905 in November). Assumed to keep fading by 12% a month.",
+    "base_rate_start": "Set so that January's exits equal the Nov 1 to Dec 26 average of 13,245 per 30 days.",
+    "base_rate_settled": "Set so that mid-2027 exits match the settled middle of the Nov 27 diagnosis (about 9,900 per 30 days with routine sign-ups).",
+    "retention": "Exits avoided per month. Anchor: November (18 sends) lost 15,649 subscribers, Dec 1 to 26 (9 sends) 9,075.",
+    "leaves_like": "How fast a lever's sign-ups leave, as a multiple of organic sign-ups, from the share still active among sign-ups 90+ days old in the Nov 27 diagnosis (model.leave_scales).",
+    "launches": "Anchors: the Unique Traits Test launch (4,604 sign-ups in four days) and the three Who Attracts You waves (12.6k, about 25k, 32k).",
+    "swaps": "Anchor: sponsor placements in the newsletter drew 285 to 822 unique clicks each on about 100k opens; a tool page turns a click into about 0.4 new subscribers.",
+    "search": "Anchor: about 7,100 Google clicks a month to the personality test in November 2026, 0.4 new subscribers per click.",
+    "paid": "Anchor: one Google campaign at $50 a day bought about 7,000 subscribers a year at $2.63 to $2.95; the same campaign at $150 a day paid $5.96. The exponent says how fast the price climbs with volume across several campaigns and channels: 0.05 keeps it near $3 (what the largest newsletters report paying), 0.3 takes it past $8 (the top of the one $5 to $10 report). To be measured in the first quarter.",
+    "paid_open_rate": "The eight-country cohort opened at 94% of the organic rate (Dec 22 reading); organic tool sign-ups open about 30% of their emails.",
+    "filler": "Worldwide Google Ads sign-ups: $0.57 each (Nov 29 to Dec 24, 2026; $0.21 in spring 2026); 86% still subscribed after seven months against 72% of organic sign-ups, so they leave half as often; 12.6% open rate against 30.1%."
+  }
+}

@@ -417,7 +417,7 @@ def build(dp: dict, checks: list) -> str:
 </ul>
 </section>
 """]
-    return PAGE.replace("{{BODY}}", "".join(html_parts))
+    return charts.fill_page(PAGE).replace("{{BODY}}", "".join(html_parts))
 
 
 PAGE = """<!doctype html>
@@ -472,29 +472,7 @@ small { color: var(--text-secondary); font-size: 12.5px; }
 figure { margin: 18px 0 14px; }
 figcaption { font-weight: 600; font-size: 14.5px; margin-bottom: 6px; }
 .fig-note { font-size: 13px; color: var(--text-secondary); margin: 6px 0 0; }
-.chart { width: 100%; height: auto; display: block; overflow: visible; }
-.chart text { font-family: inherit; fill: var(--text-secondary); font-size: 11.5px; }
-.chart .tick, .chart .cap { font-variant-numeric: tabular-nums; }
-.chart .cap, .chart .endval { fill: var(--text-primary); font-size: 12px; font-weight: 600; }
-.chart .endname { font-size: 11.5px; }
-.chart .xsub { font-size: 10.5px; }
-.chart .axis { stroke: var(--axis); stroke-width: 1; }
-.chart .leader { stroke: var(--axis); stroke-width: 1; }
-.chart .ring { stroke: var(--surface-1); stroke-width: 2; }
-.chart .hit { fill: transparent; }
-.chart .hit:hover, .chart .hit:focus { fill: var(--text-primary); fill-opacity: .05; outline: none; }
-.mark { cursor: default; outline: none; }
-.mark:hover, .mark:focus { filter: brightness(1.12); }
-.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--text-secondary); margin: 2px 0 8px; }
-.legend span { display: inline-flex; align-items: center; gap: 6px; }
-.key { width: 11px; height: 11px; border-radius: 2px; display: inline-block; }
-.key.line { width: 16px; height: 2px; border-radius: 1px; }
-.seg-row { display: grid; grid-template-columns: 170px 1fr; align-items: center; gap: 12px; margin: 8px 0; }
-.seg-label { font-size: 14px; line-height: 1.25; }
-.seg-label small { display: block; }
-.seg-bar { display: flex; gap: 2px; height: 28px; }
-.seg-bar span { border-radius: 4px; font-size: 12.5px; font-weight: 600; display: flex; align-items: center;
-  padding-left: 7px; min-width: 0; white-space: nowrap; overflow: visible; }
+{{CHART_CSS}}
 .table-wrap { overflow-x: auto; margin: 10px 0 14px; }
 table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
 caption { text-align: left; font-size: 13px; color: var(--text-secondary); padding-bottom: 6px; }
@@ -513,14 +491,12 @@ td { border-bottom: 1px solid var(--hairline); padding: 6px 8px; vertical-align:
 .lay { color: var(--text-secondary); }
 .method { padding-left: 20px; margin: 0; font-size: 14.5px; }
 .method li { margin-bottom: 8px; }
-.tip { position: fixed; z-index: 10; pointer-events: none; background: var(--text-primary); color: var(--surface-1);
-  border-radius: 6px; padding: 6px 9px; font-size: 12.5px; line-height: 1.4; max-width: 260px; display: none; }
-.tip b { display: block; font-size: 13.5px; }
+{{TIP_CSS}}
 @media (max-width: 640px) {
   section { padding: 20px 16px; }
   h1 { font-size: 24px; }
   .tiles { grid-template-columns: repeat(2, 1fr); }
-  .seg-row { grid-template-columns: 1fr; gap: 4px; }
+  {{CHART_MOBILE_CSS}}
 }
 </style>
 </head>
@@ -528,29 +504,7 @@ td { border-bottom: 1px solid var(--hairline); padding: 6px 8px; vertical-align:
 <main>
 {{BODY}}
 </main>
-<div class="tip" id="tip" role="tooltip"></div>
-<script>
-(function () {
-  var tip = document.getElementById('tip');
-  function show(el, x, y) {
-    var parts = el.getAttribute('data-tip').split('|');
-    tip.textContent = '';
-    var head = document.createElement('span'); head.textContent = parts[0]; tip.appendChild(head);
-    parts.slice(1).forEach(function (p) { var b = document.createElement('b'); b.textContent = p; tip.appendChild(b); });
-    tip.style.display = 'block';
-    var w = tip.offsetWidth, h = tip.offsetHeight;
-    tip.style.left = Math.max(8, Math.min(x + 14, window.innerWidth - w - 8)) + 'px';
-    tip.style.top = Math.max(8, y - h - 12) + 'px';
-  }
-  function hide() { tip.style.display = 'none'; }
-  document.querySelectorAll('[data-tip]').forEach(function (el) {
-    el.addEventListener('pointermove', function (e) { show(el, e.clientX, e.clientY); });
-    el.addEventListener('pointerleave', hide);
-    el.addEventListener('focus', function () { var r = el.getBoundingClientRect(); show(el, r.left + r.width / 2, r.top); });
-    el.addEventListener('blur', hide);
-  });
-})();
-</script>
+{{TIP_HTML}}
 </body>
 </html>
 """

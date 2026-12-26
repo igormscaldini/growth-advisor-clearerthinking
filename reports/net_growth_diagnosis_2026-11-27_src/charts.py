@@ -174,3 +174,68 @@ def segmented_rows(rows: list, parts: list, *, unit: str = "") -> str:
         out.append("</div></div>")
     out.append("</div>")
     return "".join(out)
+
+
+# ---- what a page needs around these marks (shared by every report that draws them) ----
+# The rules read the page's own colour variables: --surface-1, --text-primary, --text-secondary, --axis.
+
+CSS = """.chart { width: 100%; height: auto; display: block; overflow: visible; }
+.chart text { font-family: inherit; fill: var(--text-secondary); font-size: 11.5px; }
+.chart .tick, .chart .cap { font-variant-numeric: tabular-nums; }
+.chart .cap, .chart .endval { fill: var(--text-primary); font-size: 12px; font-weight: 600; }
+.chart .endname { font-size: 11.5px; }
+.chart .xsub { font-size: 10.5px; }
+.chart .axis { stroke: var(--axis); stroke-width: 1; }
+.chart .leader { stroke: var(--axis); stroke-width: 1; }
+.chart .ring { stroke: var(--surface-1); stroke-width: 2; }
+.chart .hit { fill: transparent; }
+.chart .hit:hover, .chart .hit:focus { fill: var(--text-primary); fill-opacity: .05; outline: none; }
+.mark { cursor: default; outline: none; }
+.mark:hover, .mark:focus { filter: brightness(1.12); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--text-secondary); margin: 2px 0 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.key { width: 11px; height: 11px; border-radius: 2px; display: inline-block; }
+.key.line { width: 16px; height: 2px; border-radius: 1px; }
+.seg-row { display: grid; grid-template-columns: 170px 1fr; align-items: center; gap: 12px; margin: 8px 0; }
+.seg-label { font-size: 14px; line-height: 1.25; }
+.seg-label small { display: block; }
+.seg-bar { display: flex; gap: 2px; height: 28px; }
+.seg-bar span { border-radius: 4px; font-size: 12.5px; font-weight: 600; display: flex; align-items: center;
+  padding-left: 7px; min-width: 0; white-space: nowrap; overflow: visible; }"""
+
+MOBILE_CSS = ".seg-row { grid-template-columns: 1fr; gap: 4px; }"  # goes inside the page's narrow-screen media block
+
+TIP_CSS = """.tip { position: fixed; z-index: 10; pointer-events: none; background: var(--text-primary); color: var(--surface-1);
+  border-radius: 6px; padding: 6px 9px; font-size: 12.5px; line-height: 1.4; max-width: 260px; display: none; }
+.tip b { display: block; font-size: 13.5px; }"""
+
+TIP_HTML = """<div class="tip" id="tip" role="tooltip"></div>
+<script>
+(function () {
+  var tip = document.getElementById('tip');
+  function show(el, x, y) {
+    var parts = el.getAttribute('data-tip').split('|');
+    tip.textContent = '';
+    var head = document.createElement('span'); head.textContent = parts[0]; tip.appendChild(head);
+    parts.slice(1).forEach(function (p) { var b = document.createElement('b'); b.textContent = p; tip.appendChild(b); });
+    tip.style.display = 'block';
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(x + 14, window.innerWidth - w - 8)) + 'px';
+    tip.style.top = Math.max(8, y - h - 12) + 'px';
+  }
+  function hide() { tip.style.display = 'none'; }
+  document.querySelectorAll('[data-tip]').forEach(function (el) {
+    el.addEventListener('pointermove', function (e) { show(el, e.clientX, e.clientY); });
+    el.addEventListener('pointerleave', hide);
+    el.addEventListener('focus', function () { var r = el.getBoundingClientRect(); show(el, r.left + r.width / 2, r.top); });
+    el.addEventListener('blur', hide);
+  });
+})();
+</script>"""
+
+
+def fill_page(page: str) -> str:
+    """Put the chart rules and the tooltip (element and script) into a page template that names them as
+    {{CHART_CSS}}, {{CHART_MOBILE_CSS}}, {{TIP_CSS}} and {{TIP_HTML}}."""
+    return (page.replace("{{CHART_CSS}}", CSS).replace("{{CHART_MOBILE_CSS}}", MOBILE_CSS)
+            .replace("{{TIP_CSS}}", TIP_CSS).replace("{{TIP_HTML}}", TIP_HTML))
