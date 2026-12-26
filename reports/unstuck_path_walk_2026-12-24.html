@@ -29,22 +29,22 @@ code{font-size:.88em;background:#f5f5f5;padding:1px 4px;border-radius:3px}
 .copy{background:#f4f7fb;border-radius:6px;padding:.1rem .9rem;margin:.6rem 0}
 .notes td:first-child{width:30%}
 </style></head><body><h1 id="unstuck-every-path-walked-what-broke-and-what-is-unclear">Unstuck: every path walked, what broke and what is unclear</h1>
-<p>Clearer Thinking, Unstuck tool. Report made 2026-12-24 08:20pm, updated 2026-12-25 09:10pm.</p>
+<p>Clearer Thinking, Unstuck tool. Report made 2026-12-24 08:20pm, updated 2026-12-25 10:18pm.</p>
 <h2 id="in-short">In short</h2>
 <ul>
 <li>Four testers walked every path of the live tool in a real browser, on desktop and at phone width: all six causes, every answer of every question, the timer, the owl through a full hatch, Track your progress, Reset, the icons, reloads, the back arrow and returning after a break. 34 sessions with shortened timers, plus runs with the real 10-minute timer.</li>
 <li><strong>Two serious bugs.</strong> The first is older than today's changes: reloading the page during a round, or leaving the tab and coming back, sent the person to the first screen when the timer ended. The round was lost. On a phone this is the normal way to use the tool, because a tab left alone for ten minutes is often reloaded on return.</li>
 <li><strong>The second came in with the Track your progress screen I built today, and it was live until the fix was published on December 25:</strong> open the tracker, press "Back to Unstuck", reload, open it again, press "Back to Unstuck", and the tab freezes (100% of a processor core, 1 to 2 GB of memory). Reopening the tab freezes it again; the ways out are the back arrow four times or Reset.</li>
 <li>Both come from GuidedTrack quirks around the navigation menu, each reproduced in a program of about 20 lines. Unstuck needs that menu (the page's icons click its items), so the program now works around both.</li>
-<li>Fifteen program fixes are written, covered by tests, verified on a private copy of the program, and live since December 25. Ten more findings were left open on December 24. On your yes of December 25: the eight page fixes are made and wait in a pull request for the merge, the repeating AI suggestion is fixed and live, and the oversized AI step was dropped as agreed. The Reminders menu item was rebuilt and is live too.</li>
+<li>Fifteen program fixes are written, covered by tests, verified on a private copy of the program, and live since December 25. Ten more findings were left open on December 24. On your yes of December 25: the eight page fixes are live (pull request 24, merged that evening on your word), the repeating AI suggestion is fixed and live, and the oversized AI step was dropped as agreed. The Reminders menu item was rebuilt and is live too.</li>
 <li>15 scored suggestions for clearer wording follow the bug tables. None of them has been applied.</li>
 </ul>
 <div class="state">
-<p><strong>State, updated 2026-12-25, 9:10pm (São Paulo):</strong> two things are live and one waits for you.</p>
+<p><strong>State, updated 2026-12-25, 10:15pm (São Paulo):</strong> everything is live. Nothing from the walk waits for you except the 15 wording suggestions, which you set aside.</p>
 <ol>
 <li><strong>Live: the program.</strong> Published to GuidedTrack 39188 twice on December 25, on your approval each time: at about 8:10pm the fifteen fixes of the walk, at about 8:50pm the AI change and the rebuilt Reminders item. The live source equals the repository line for line (1,526 lines, 1,687 tests passing).</li>
 <li><strong>Live: the suggestion server.</strong> Deployed to production at 8:49pm.</li>
-<li><strong>Waiting for the merge: the eight page fixes.</strong> Pull request 24 of the team's repository, three commits, checked on its preview page. Nothing in it is live until it is merged: <a href="https://github.com/willfind/clearer-thinking-programs-static/pull/24">https://github.com/willfind/clearer-thinking-programs-static/pull/24</a></li>
+<li><strong>Live: the eight page fixes.</strong> Pull request 24 of the team's repository, merged at 10:12pm on your word, live about a minute later: <a href="https://github.com/willfind/clearer-thinking-programs-static/pull/24">https://github.com/willfind/clearer-thinking-programs-static/pull/24</a>. Only Unstuck's five files changed; the two leftover preview addresses were removed from the program's allowed pages afterwards.</li>
 </ol>
 <p><strong>Checked on the live page after the first publish</strong>, with shortened timers and the run tagged as a test:</p>
 <ul>
@@ -60,7 +60,16 @@ code{font-size:.88em;background:#f5f5f5;padding:1px 4px;border-radius:3px}
 <li>The tracker, Reset and a reload in the middle of a round again: same results as after the first publish.</li>
 </ul>
 <p><strong>Not checked on the live page, because the reminder server answers "not available yet" to everyone:</strong> the Reminders screens for a sign-up that went through, a pending confirmation, reminders that are on, and stopping them. They were walked on a private copy of the program with stand-ins for the server's answers (four sequences, a reload on every screen): no freeze, a reload after the form does not send the confirmation email again, and a corrected address sends it to the new one. The first real sign-up after reminder emails are switched on is still worth watching.</p>
-<p><strong>For the Positly test:</strong> nothing known stands in the way. Until the pull request is merged, the page keeps the eight cosmetic problems below; the one a tester may notice is the sideways scroll on a phone when the task is a pasted link.</p>
+<p><strong>Checked on the live page after the merge</strong>, at desktop width and at 390px:</p>
+<ul>
+<li>A 150-character link as the task: page width 390 of 390 on the first question, the checkbox page, during the countdown and on "Time's up".</li>
+<li>Hover on the first question: gray outline, white background. Checkbox page: boxes inside their rows, a ticked row turns blue.</li>
+<li>The "Other" box: same width, outline and corners as the answers above it. The tip: 16px under its question.</li>
+<li>Share box: shows <code>programs.clearerthinking.org/unstuck/</code>, "Copy link" copies the tracked link alone, and the box closes when an answer is picked and when a timer ends.</li>
+<li>Calendar file: longest line 75 bytes, same content as before once unfolded; the Google Calendar link still redirects correctly.</li>
+<li>Three other programs' pages still answer normally.</li>
+</ul>
+<p><strong>For the Positly test:</strong> nothing known stands in the way.</p>
 </div>
 <h2 id="how-it-was-tested">How it was tested</h2>
 <p>Each tester drove Chrome through <code>https://programs.clearerthinking.org/unstuck/</code> with <code>?fast=1&amp;src=qa</code> (20-second rounds, runs tagged as tests in the export), reading every page and trying reloads, the back arrow and leaving in the middle. Three of the four re-ran the main bug with the real 10-minute timer to rule out the test flag. I then reproduced it myself on the live tool, on a private copy of the program, and on a private copy of the program as it was before today's work, which is how we know today's changes did not cause it.</p>
@@ -178,14 +187,14 @@ code{font-size:.88em;background:#f5f5f5;padding:1px 4px;border-radius:3px}
 <li>After a visit to the tracker or to Reset, the page the person returns to has no back arrow, and the arrow on later pages stops at that page. While a tracker or Reset screen is open, the clock, bell and round-arrow icons are hidden (the share icon stays).</li>
 </ul>
 <h2 id="the-ten-findings-left-open-on-december-24-and-where-each-stands">The ten findings left open on December 24, and where each stands</h2>
-<h3 id="fixed-in-pull-request-24-waiting-for-the-merge-the-page-in-the-teams-repository">Fixed in pull request 24, waiting for the merge (the page, in the team's repository)</h3>
+<h3 id="fixed-in-pull-request-24-live-since-december-25-the-page-in-the-teams-repository">Fixed in pull request 24, live since December 25 (the page, in the team's repository)</h3>
 <div class="bugs">
 <table>
 <thead>
 <tr>
 <th>Severity</th>
 <th>What happened</th>
-<th>Fix made, as seen on the preview</th>
+<th>Fix made, as seen on the preview and on the live page</th>
 </tr>
 </thead>
 <tbody>

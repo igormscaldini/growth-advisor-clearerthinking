@@ -6,16 +6,16 @@
 - **Two serious bugs.** The first is older than today's changes: reloading the page during a round, or leaving the tab and coming back, sent the person to the first screen when the timer ended. The round was lost. On a phone this is the normal way to use the tool, because a tab left alone for ten minutes is often reloaded on return.
 - **The second came in with the Track your progress screen I built today, and it was live until the fix was published on December 25:** open the tracker, press "Back to Unstuck", reload, open it again, press "Back to Unstuck", and the tab freezes (100% of a processor core, 1 to 2 GB of memory). Reopening the tab freezes it again; the ways out are the back arrow four times or Reset.
 - Both come from GuidedTrack quirks around the navigation menu, each reproduced in a program of about 20 lines. Unstuck needs that menu (the page's icons click its items), so the program now works around both.
-- Fifteen program fixes are written, covered by tests, verified on a private copy of the program, and live since December 25. Ten more findings were left open on December 24. On your yes of December 25: the eight page fixes are made and wait in a pull request for the merge, the repeating AI suggestion is fixed and live, and the oversized AI step was dropped as agreed. The Reminders menu item was rebuilt and is live too.
+- Fifteen program fixes are written, covered by tests, verified on a private copy of the program, and live since December 25. Ten more findings were left open on December 24. On your yes of December 25: the eight page fixes are live (pull request 24, merged that evening on your word), the repeating AI suggestion is fixed and live, and the oversized AI step was dropped as agreed. The Reminders menu item was rebuilt and is live too.
 - 15 scored suggestions for clearer wording follow the bug tables. None of them has been applied.
 
 <div class="state" markdown="1">
 
-**State, updated 2026-12-25, 9:10pm (São Paulo):** two things are live and one waits for you.
+**State, updated 2026-12-25, 10:15pm (São Paulo):** everything is live. Nothing from the walk waits for you except the 15 wording suggestions, which you set aside.
 
 1. **Live: the program.** Published to GuidedTrack 39188 twice on December 25, on your approval each time: at about 8:10pm the fifteen fixes of the walk, at about 8:50pm the AI change and the rebuilt Reminders item. The live source equals the repository line for line (1,526 lines, 1,687 tests passing).
 2. **Live: the suggestion server.** Deployed to production at 8:49pm.
-3. **Waiting for the merge: the eight page fixes.** Pull request 24 of the team's repository, three commits, checked on its preview page. Nothing in it is live until it is merged: <https://github.com/willfind/clearer-thinking-programs-static/pull/24>
+3. **Live: the eight page fixes.** Pull request 24 of the team's repository, merged at 10:12pm on your word, live about a minute later: <https://github.com/willfind/clearer-thinking-programs-static/pull/24>. Only Unstuck's five files changed; the two leftover preview addresses were removed from the program's allowed pages afterwards.
 
 **Checked on the live page after the first publish**, with shortened timers and the run tagged as a test:
 
@@ -32,7 +32,16 @@
 
 **Not checked on the live page, because the reminder server answers "not available yet" to everyone:** the Reminders screens for a sign-up that went through, a pending confirmation, reminders that are on, and stopping them. They were walked on a private copy of the program with stand-ins for the server's answers (four sequences, a reload on every screen): no freeze, a reload after the form does not send the confirmation email again, and a corrected address sends it to the new one. The first real sign-up after reminder emails are switched on is still worth watching.
 
-**For the Positly test:** nothing known stands in the way. Until the pull request is merged, the page keeps the eight cosmetic problems below; the one a tester may notice is the sideways scroll on a phone when the task is a pasted link.
+**Checked on the live page after the merge**, at desktop width and at 390px:
+
+- A 150-character link as the task: page width 390 of 390 on the first question, the checkbox page, during the countdown and on "Time's up".
+- Hover on the first question: gray outline, white background. Checkbox page: boxes inside their rows, a ticked row turns blue.
+- The "Other" box: same width, outline and corners as the answers above it. The tip: 16px under its question.
+- Share box: shows `programs.clearerthinking.org/unstuck/`, "Copy link" copies the tracked link alone, and the box closes when an answer is picked and when a timer ends.
+- Calendar file: longest line 75 bytes, same content as before once unfolded; the Google Calendar link still redirects correctly.
+- Three other programs' pages still answer normally.
+
+**For the Positly test:** nothing known stands in the way.
 
 </div>
 
@@ -77,11 +86,11 @@ Two things to know about these fixes:
 
 ## The ten findings left open on December 24, and where each stands
 
-### Fixed in pull request 24, waiting for the merge (the page, in the team's repository)
+### Fixed in pull request 24, live since December 25 (the page, in the team's repository)
 
 <div class="bugs" markdown="1">
 
-| Severity | What happened | Fix made, as seen on the preview |
+| Severity | What happened | Fix made, as seen on the preview and on the live page |
 |---|---|---|
 | <span class="sev-med">Medium</span> | A long unbroken text, such as a pasted link as the task, ran out of the card, and on a phone the whole page scrolled sideways. | Long words wrap. A 150-character link: page width 390 of 390 on every page. |
 | <span class="sev-low">Low</span> | The share box stayed open when the page changed. On a phone it covered the "Time's up" heading and the first two answers. | It closes when an answer is picked and when a timer ends, and stays open while the timer runs. |
