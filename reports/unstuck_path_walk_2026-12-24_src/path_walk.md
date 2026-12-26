@@ -6,21 +6,33 @@
 - **Two serious bugs.** The first is older than today's changes: reloading the page during a round, or leaving the tab and coming back, sent the person to the first screen when the timer ended. The round was lost. On a phone this is the normal way to use the tool, because a tab left alone for ten minutes is often reloaded on return.
 - **The second came in with the Track your progress screen I built today, and it was live until the fix was published on December 25:** open the tracker, press "Back to Unstuck", reload, open it again, press "Back to Unstuck", and the tab freezes (100% of a processor core, 1 to 2 GB of memory). Reopening the tab freezes it again; the ways out are the back arrow four times or Reset.
 - Both come from GuidedTrack quirks around the navigation menu, each reproduced in a program of about 20 lines. Unstuck needs that menu (the page's icons click its items), so the program now works around both.
-- Fifteen program fixes are written, covered by tests, verified on a private copy of the program, and live since December 25. Ten more findings are open: eight need a change to the page (the team's repository) and two a change to the suggestion server.
+- Fifteen program fixes are written, covered by tests, verified on a private copy of the program, and live since December 25. Ten more findings were left open on December 24. On your yes of December 25: the eight page fixes are made and wait in a pull request for the merge, the repeating AI suggestion is fixed and live, and the oversized AI step was dropped as agreed. The Reminders menu item was rebuilt and is live too.
 - 15 scored suggestions for clearer wording follow the bug tables. None of them has been applied.
 
 <div class="state" markdown="1">
 
-**State, updated 2026-12-25:** the fixed program is live. It was published to GuidedTrack 39188 on December 25 at about 8:10pm (São Paulo), on your approval, and the live source equals the repository line for line (commits `6902329`, `c25020d` and `dcb9ca6`, 1,676 tests passing). Only the main program changed; the page and the two subprograms stay as they were.
+**State, updated 2026-12-25, 9:10pm (São Paulo):** two things are live and one waits for you.
 
-**Checked on the live page after publishing**, with shortened timers and the run tagged as a test:
+1. **Live: the program.** Published to GuidedTrack 39188 twice on December 25, on your approval each time: at about 8:10pm the fifteen fixes of the walk, at about 8:50pm the AI change and the rebuilt Reminders item. The live source equals the repository line for line (1,526 lines, 1,687 tests passing).
+2. **Live: the suggestion server.** Deployed to production at 8:49pm.
+3. **Waiting for the merge: the eight page fixes.** Pull request 24 of the team's repository, three commits, checked on its preview page. Nothing in it is live until it is merged: <https://github.com/willfind/clearer-thinking-programs-static/pull/24>
+
+**Checked on the live page after the first publish**, with shortened timers and the run tagged as a test:
 
 - The freeze sequence (clock, "Back to Unstuck", reload, clock, "Back to Unstuck", then the same with the round arrow and "No, keep everything"): no freeze, and the flow went on.
 - The clock and round-arrow icons are hidden while the tracker is open and during the countdown; they come back afterwards.
 - A reload in the middle of a round: the timer showed the time left and ended on "Time's up. How did it go?". The round counted once and the tracker showed 10 minutes with the finished step.
 - The AI line: after the third suggestion the button was gone and the page said "You've used today's AI suggestions. Describe the step yourself, it works just as well."
 
-**For the Positly test:** the two serious bugs no longer stand in the way. The ten open findings below are still open; the one a tester is most likely to meet is the AI suggestion that repeats itself.
+**Checked on the live page after the second publish:**
+
+- Three AI suggestions in a row for the task "writing the quarterly report for my team" were three different actions: "Write a rough outline with four main sections you want to include in the report.", then "Write a short paragraph summarizing the team's main achievements this quarter.", then "List five key projects or tasks your team worked on this quarter with one bullet point each." Before the change the second and third were rewordings of the first.
+- Reminders, opened the way the bell icon would open it: the offer, the email form, the server's answer ("Email reminders aren't available yet."), "Try again", "Never mind" and "No thanks", with a reload on every screen. No freeze, and every way out returned to the page the person came from.
+- The tracker, Reset and a reload in the middle of a round again: same results as after the first publish.
+
+**Not checked on the live page, because the reminder server answers "not available yet" to everyone:** the Reminders screens for a sign-up that went through, a pending confirmation, reminders that are on, and stopping them. They were walked on a private copy of the program with stand-ins for the server's answers (four sequences, a reload on every screen): no freeze, a reload after the form does not send the confirmation email again, and a corrected address sends it to the new one. The first real sign-up after reminder emails are switched on is still worth watching.
+
+**For the Positly test:** nothing known stands in the way. Until the pull request is merged, the page keeps the eight cosmetic problems below; the one a tester may notice is the sideways scroll on a phone when the task is a pasted link.
 
 </div>
 
@@ -63,35 +75,46 @@ Two things to know about these fixes:
 - After a recovered round the result page shows a back arrow where it normally has none. Pressing it stays on the result page, and nothing is counted twice.
 - After a visit to the tracker or to Reset, the page the person returns to has no back arrow, and the arrow on later pages stops at that page. While a tracker or Reset screen is open, the clock, bell and round-arrow icons are hidden (the share icon stays).
 
-## Bugs still open
+## The ten findings left open on December 24, and where each stands
 
-### They need a change to the page (team repository, so a pull request and a production deploy)
-
-<div class="bugs" markdown="1">
-
-| Severity | What happens | Likely fix |
-|---|---|---|
-| <span class="sev-med">Medium</span> | A long unbroken text, such as a pasted link as the task, runs out of the card, and on a phone the whole page scrolls sideways. | One CSS line (let long words wrap). |
-| <span class="sev-low">Low</span> | The share box stays open when the page changes. On a phone it covers the "Time's up" heading and the first two answers. | Close it on every page change. |
-| <span class="sev-low">Low</span> | The share box's sentence ends in a colon with no link visible after it, and "Copy link" copies the whole sentence instead of the link. | Show the link under the sentence; copy the link alone. |
-| <span class="sev-low">Low</span> | Checkboxes sit on the left border of their row with about 50px of empty space before the label, so at phone width the options wrap to four or five lines. | Padding of the checkbox rows. |
-| <span class="sev-low">Low</span> | On a freshly loaded page the answer under the pointer gets a blue outline, and checkbox rows a gray tick, although nothing is selected. It reads as a preselected answer. | Lighter hover style, no tick on hover. |
-| <span class="sev-low">Low</span> | The "Other (please specify)" box on the feeling page has a double border, square corners and a check mark over the text. | Style that one field. |
-| <span class="sev-low">Low</span> | A question's bold text and the gray tip under it sit 4 to 6px apart. On pages where the question is itself a message (the three anxiety replies) it looks like two paragraphs stacked, against the blank-line rule. | More space above tips, or move those messages out of the question. |
-| <span class="sev-low">Low</span> | The calendar file has lines up to 184 bytes; the standard asks for a break at 75. Content is otherwise correct, and it was not tried in Apple Calendar or Outlook. | Fold long lines in the helper. |
-
-</div>
-
-### They need the suggestion server (a redeploy of the proxy)
+### Fixed in pull request 24, waiting for the merge (the page, in the team's repository)
 
 <div class="bugs" markdown="1">
 
-| Severity | What happens | Likely fix |
+| Severity | What happened | Fix made, as seen on the preview |
 |---|---|---|
-| <span class="sev-med">Medium</span> | Asking for another AI suggestion often returns a rewording of an earlier one. Four examples, such as "Write a short email describing the faucet leak and your request, then attach the two photos to it." and then "Draft a brief email describing the leak and attach the two photos you took." | The program sends the suggestions already shown, and the prompt tells the model to give a different step. |
-| <span class="sev-low">Low</span> | For a specific task the "tiny step" was the whole task (the faucet email above), next to the line "Keep it small." | Prompt: ask for a step of two minutes or less. |
+| <span class="sev-med">Medium</span> | A long unbroken text, such as a pasted link as the task, ran out of the card, and on a phone the whole page scrolled sideways. | Long words wrap. A 150-character link: page width 390 of 390 on every page. |
+| <span class="sev-low">Low</span> | The share box stayed open when the page changed. On a phone it covered the "Time's up" heading and the first two answers. | It closes when an answer is picked and when a timer ends, and stays open while the timer runs. |
+| <span class="sev-low">Low</span> | The share box's sentence ended in a colon with no link visible after it, and "Copy link" copied the whole sentence instead of the link. | The link is shown under the sentence, and "Copy link" copies the link alone. |
+| <span class="sev-low">Low</span> | Checkboxes sat on the left border of their row with about 50px of empty space before the label, so at phone width the options wrapped to four or five lines. | The box sits inside the row and the label uses the row's width. |
+| <span class="sev-low">Low</span> | On a freshly loaded page the answer under the pointer got a blue outline, and checkbox rows a gray tick, although nothing was selected. | Hover is a gray outline with no tick; blue means chosen. |
+| <span class="sev-low">Low</span> | The "Other (please specify)" box on the feeling page had a double border, square corners and a check mark over the text. | It looks like the answers above it, with the check mark at the right, clear of the text. |
+| <span class="sev-low">Low</span> | A question's bold text and the gray tip under it sat 4 to 6px apart, against the blank-line rule. | 16px, measured. |
+| <span class="sev-low">Low</span> | The calendar file had lines up to 184 bytes; the standard asks for a break at 75. | Lines are folded at 75 bytes without cutting a character. Longest line 75, same content once unfolded. Not tried in Apple Calendar or Outlook. |
 
 </div>
+
+Testing on the preview caught two things my first version of the fixes got wrong, both corrected in the same pull request:
+
+- The hover fix did nothing on the first question ("What's keeping you stuck right now?"), the page where the pointer most often rests on an answer. That page carries a style of its own inside the program, with a blue hover that outranked the page's. The page's stylesheet now outranks it. The program's rule is harmless and can come out at the next program publish.
+- The tip sat 10px under its question, not 16. I had added the question's 6px to the tip's 10px, but two margins that touch do not add up: the larger one wins. The 16px now sits on the tip alone, and the test models it that way.
+
+One thing noticed and left alone, because it was not among the eight: on questions with checkboxes or an "Other" box, GuidedTrack's "Next" is a full-width rectangle with square corners, unlike the rounded buttons elsewhere.
+
+### Fixed and live since December 25 (suggestion server and program)
+
+<div class="bugs" markdown="1">
+
+| Severity | What happened | Fix made |
+|---|---|---|
+| <span class="sev-med">Medium</span> | Asking for another AI suggestion often returned a rewording of an earlier one. | The program sends the suggestions already shown for the step (the five most recent), and the model is told to suggest a clearly different action. The list starts again with a new step, a new task and Reset. Seen live: three different actions in a row. |
+| <span class="sev-med">Medium</span> | The Reminders menu item (the bell, hidden while reminder emails are off) was built the way the tracker was, so it would have frozen the tab the same way after a reload. | Rebuilt like the tracker. One wording change came with it: on the two "couldn't do it right now" screens the button "OK" became "Back to Unstuck". |
+
+</div>
+
+### Dropped, as you decided
+
+- For a specific task the AI's "tiny step" was sometimes the whole task. The prompt was left as it is.
 
 ### GuidedTrack behaviour, no clean fix found
 
@@ -110,7 +133,7 @@ Two things to know about these fixes:
 
 ### Before reminder emails are switched on
 
-The Reminders menu item (the bell, hidden while reminder emails are off) is built the way the tracker was, so it would freeze the same way after a reload. Nobody can open it today. It has to be rebuilt like the tracker before reminders go on; a test now names it as known.
+The menu item is ready. What is left is yours: the two settings that switch the emails on (`RESEND_API_KEY` and `REMIND_FROM` on the suggestion server). After that, one real sign-up should be walked through on the live page, because those screens could only be tested with stand-ins.
 
 ### Seen once
 
