@@ -11,9 +11,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "reports" / "unstuck_review_sheet_2026-12-26_src"
 sys.path.insert(0, str(SRC))
-import build_sheet as B  # noqa: E402
-import content as C  # noqa: E402
-import render_owls as R  # noqa: E402
+import review_sheet as B  # noqa: E402
+import review_content as C  # noqa: E402
+import review_owls as R  # noqa: E402
 
 SOURCES = ["guidedtrack/Unstuck.gt", "guidedtrack/Unstuck - owl.gt", "guidedtrack/Unstuck - setup.gt",
            "unstuck/assets/host/community.js", "unstuck/assets/host/template.liquid"]
@@ -239,9 +239,11 @@ def test_flow_tab_heights_fit_the_text(tabs):
 def test_owl_tab_shows_the_seven_committed_pictures(tabs):
     formulas = [B.text_of(row[1]) for row in tabs[3]["rows"][1:8]]
     for n, formula in enumerate(formulas, 1):
-        assert formula == f'=IMAGE("{B.OWL_IMAGE_URL.format(n=n)}")'
-        picture = SRC / "owl" / f"owl-{n}.png"
-        assert formula.endswith(f'/owl/owl-{n}.png")') and picture.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+        assert formula == B.owl_formula(n)
+        # the picture from this repo, and until Google is allowed to load it, a link to the tool's own drawing
+        assert f'IMAGE("https://raw.githubusercontent.com/igormscaldini/growth-advisor-clearerthinking/main/reports/{SRC.name}/owl/owl-{n}.png")' in formula
+        assert f'HYPERLINK("https://programs.clearerthinking.org/unstuck/img/owl-{n}.svg", "See the drawing")' in formula
+        assert (SRC / "owl" / f"owl-{n}.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
 
 
 def test_plain_is_what_a_read_back_returns(tabs):

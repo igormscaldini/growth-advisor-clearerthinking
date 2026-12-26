@@ -1,9 +1,9 @@
-"""Builds the Google Sheet "Unstuck: review map" from content.py: the flow map of every path, one row
+"""Builds the Google Sheet "Unstuck: review map" from review_content.py: the flow map of every path, one row
 per screen with feedback columns for Spencer and Travis, the owl stages, and what is new.
 
-    .venv/bin/python reports/unstuck_review_sheet_2026-12-26_src/build_sheet.py             # create it
-    .venv/bin/python reports/unstuck_review_sheet_2026-12-26_src/build_sheet.py --rebuild   # write it again
-    .venv/bin/python reports/unstuck_review_sheet_2026-12-26_src/build_sheet.py --check     # compare with content.py
+    .venv/bin/python reports/unstuck_review_sheet_2026-12-26_src/review_sheet.py             # create it
+    .venv/bin/python reports/unstuck_review_sheet_2026-12-26_src/review_sheet.py --rebuild   # write it again
+    .venv/bin/python reports/unstuck_review_sheet_2026-12-26_src/review_sheet.py --check     # compare with review_content.py
 
 The sheet's id is kept in data/sheet.json beside this file (ignored by git: this repo is public).
 --rebuild rewrites all four tabs, so it refuses once anyone has written in a feedback column.
@@ -20,12 +20,15 @@ from zoneinfo import ZoneInfo
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
-import content as C  # noqa: E402
+import review_content as C  # noqa: E402
 
 TITLE = "Unstuck: review map"
 SHEET_FILE = HERE / "data" / "sheet.json"
-# Google Sheets cannot show the tool's SVG files (IMAGE() answers #REF!), so the sheet loads PNG copies
-# from this public repo (render_owls.py makes them).
+# The sheet shows PNG copies of the owl drawings, loaded from this public repo (review_owls.py makes them).
+# Google shows a picture from another site only after an editor clicks "Allow access" on the sheet's
+# banner, once per spreadsheet; until then IMAGE() answers #REF!, so each cell falls back to a link to
+# the drawing the tool itself serves.
+OWL_LIVE_URL = "https://programs.clearerthinking.org/unstuck/img/owl-{n}.svg"
 OWL_IMAGE_URL = ("https://raw.githubusercontent.com/igormscaldini/growth-advisor-clearerthinking/main/"
                  "reports/unstuck_review_sheet_2026-12-26_src/owl/owl-{n}.png")
 
@@ -186,13 +189,17 @@ OWL_HEAD = ["Stage", "Drawing", "Name (not shown in the tool)", "Line under the 
 OWL_WIDTHS = [56, 150, 160, 300, 190, 280, 300, 300, 240]
 
 
-def owl_tab(image_url=OWL_IMAGE_URL):
+def owl_formula(n):
+    return '=IFERROR(IMAGE("{}"), HYPERLINK("{}", "See the drawing"))'.format(OWL_IMAGE_URL.format(n=n), OWL_LIVE_URL.format(n=n))
+
+
+def owl_tab():
     rows = [head(OWL_HEAD, 6)]
     heights = {0: 34}
     for n, name, caption, when, changed in C.OWL_STAGES:
         heights[len(rows)] = 140
         rows.append([cell(str(n), bold=True, v="MIDDLE", h="CENTER"),
-                     cell(formula='=IMAGE("{}")'.format(image_url.format(n=n)), bg=CREAM, h="CENTER", v="MIDDLE"),
+                     cell(formula=owl_formula(n), bg=CREAM, fg="#0885f8", h="CENTER", v="MIDDLE"),
                      cell(name, bold=True, v="MIDDLE"), cell(caption, v="MIDDLE"), cell(when, v="MIDDLE"), cell(changed, v="MIDDLE")])
     rows.append([])
     merges = [(len(rows), len(rows) + 1, 0, 6)]
@@ -312,7 +319,7 @@ def publish(rebuild=False):
 
 
 def check():
-    """Read the sheet back and compare every cell the builder writes with content.py. Returns the differences."""
+    """Read the sheet back and compare every cell the builder writes with review_content.py. Returns the differences."""
     svc = service()
     spreadsheet_id = stored_id()
     wanted = plain(tabs("x"))
@@ -339,6 +346,6 @@ if __name__ == "__main__":
     if "--check" in sys.argv:
         problems, sizes = check()
         print("rows per tab:", sizes)
-        print("\n".join(problems) if problems else "The sheet matches content.py.")
+        print("\n".join(problems) if problems else "The sheet matches review_content.py.")
         sys.exit(1 if problems else 0)
     print(url(publish(rebuild="--rebuild" in sys.argv)))

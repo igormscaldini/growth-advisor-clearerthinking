@@ -1,6 +1,6 @@
 """What the Unstuck review spreadsheet says: every screen of the tool with its wording and where each
 choice leads, the flow map, the owl stages and what is new. Pure data and small pure helpers;
-build_sheet.py turns it into the Google Sheet.
+review_sheet.py turns it into the Google Sheet.
 
 The wording is copied from the program (guidedtrack/Unstuck.gt, guidedtrack/Unstuck - owl.gt) and
 the page (unstuck/assets/host/). tests/test_unstuck_review_sheet.py fails when a quoted line here

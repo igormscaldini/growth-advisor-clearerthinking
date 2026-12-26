@@ -1,7 +1,7 @@
 """Renders the seven owl stages of Unstuck to PNG: one file per stage for the review sheet (Google
 Sheets cannot show an SVG) and one strip of all seven for the email to the reviewers.
 
-    .venv/bin/python reports/unstuck_review_sheet_2026-12-26_src/render_owls.py [path of the strip]
+    .venv/bin/python reports/unstuck_review_sheet_2026-12-26_src/review_owls.py [path of the strip]
 
 owl/owl-N.png are committed, because the sheet loads them from this public repo. The strip goes to
 data/ beside this file (ignored by git) unless a path is given. The drawings come from
@@ -12,7 +12,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
-import content as C  # noqa: E402
+import review_content as C  # noqa: E402
 
 ASSETS = HERE.parents[1] / "unstuck" / "assets"
 OWL_DIR = HERE / "owl"
