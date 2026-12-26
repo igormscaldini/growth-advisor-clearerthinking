@@ -12,8 +12,10 @@ follows, and why there. This script works from that list.
     python tip_jar_placements.py --remove [--only <slug>]  # take it out again and publish the post
 
 Safety, all of it checked live right before a post is touched:
-- a post whose draft holds unpublished changes is never published from here (that would push a teammate's
-  pending edit live), and neither is one whose draft differs from the live post;
+- a post whose draft differs from the live post is never published from here (that would push a teammate's
+  pending edit live). Title, summary, cover, categories, tags, related posts, SEO and content are compared.
+  One difference does not count: the frame height of an embed, which the Wix editor measures again and saves
+  whenever somebody opens a post (how "Should you steelman" got its "unpublished changes" on 2026-11-19);
 - a post that already carries a tip jar is left alone;
 - the article itself is never edited: after the write, the post minus the added blocks must equal the post
   before, block for block, or the old content is put back and the run stops;
@@ -103,6 +105,12 @@ def text_of(node) -> str:
     return "".join(out)
 
 
+def label_of(node: dict) -> str:
+    """What identifies a block to a person: its text, or for a button what the button says."""
+    text = re.sub(r"\s+", " ", text_of(node)).strip()
+    return text or ((node.get("buttonData") or {}).get("text") or "").strip()
+
+
 def is_spacer(node: dict) -> bool:
     return node.get("type") == "PARAGRAPH" and not text_of(node).strip()
 
@@ -122,12 +130,13 @@ def _ids(rich: dict) -> set[str]:
     return found
 
 
-def place(rich: dict, after_id: str, after_text: str, html: str) -> tuple[dict, list[str]]:
-    """A copy of the document with the tip jar right after the top-level block `after_id`, with an empty
-    paragraph on each side of it (the way these posts space their embeds). Returns it and the ids it added.
+def place(rich: dict, after: dict, html: str) -> tuple[dict, list[str]]:
+    """A copy of the document with the tip jar right after one top-level block, with an empty paragraph on
+    each side of it (the way these posts space their embeds). Returns it and the ids it added.
 
-    `after_text` is how that block's text begins: a guard against a placement written for another version of
-    the article. Blocks inside a list or a table cannot be anchors, so a list is never split.
+    `after` names the block: {"id", "type", "text"}, where text is how its label begins ("" for a block that
+    has none, such as an image without a caption). Type and text guard against a placement written for
+    another version of the article. A block inside a list or a table cannot be named, so neither is ever split.
     """
     ref = REF_LINE.search(html)
     if not ref or MARK not in html:
@@ -135,13 +144,14 @@ def place(rich: dict, after_id: str, after_text: str, html: str) -> tuple[dict, 
     if tip_jars(rich):
         raise PlacementError("the post already carries a tip jar")
     nodes = rich.get("nodes", [])
-    at = [i for i, n in enumerate(nodes) if n.get("id") == after_id]
+    at = [i for i, n in enumerate(nodes) if n.get("id") == after["id"]]
     if len(at) != 1:
-        raise PlacementError(f"block {after_id!r} is not a top-level block of the post")
+        raise PlacementError(f"block {after['id']!r} is not a top-level block of the post")
     i = at[0]
-    if not after_text or not text_of(nodes[i]).strip().startswith(after_text.strip()):
-        raise PlacementError(f"block {after_id!r} no longer begins with {after_text!r}")
-    while i + 1 < len(nodes) and is_spacer(nodes[i + 1]):  # keep the article's own spacing above the tip jar
+    label, expected = label_of(nodes[i]), after["text"].strip()
+    if nodes[i].get("type") != after["type"] or not label.startswith(expected) or (label and not expected):
+        raise PlacementError(f"block {after['id']!r} is no longer the {after['type']} that begins {expected!r}")
+    if i + 1 < len(nodes) and is_spacer(nodes[i + 1]):  # the article's own blank line stays above the tip jar
         i += 1
     taken = _ids(rich)
     stem = "tj" + hashlib.sha1(ref.group(1).encode()).hexdigest()[:8]
@@ -231,25 +241,44 @@ def _wix():
 def fetch(slug: str) -> tuple[dict, dict]:
     """The live post and its draft, both with their content."""
     wix = _wix()
-    post = wix._call("GET", f"/posts/slugs/{slug}?fieldsets=RICH_CONTENT&fieldsets=URL")["post"]
+    post = wix._call("GET", f"/posts/slugs/{slug}?fieldsets=RICH_CONTENT&fieldsets=URL&fieldsets=SEO")["post"]
     draft = wix._call("GET", f"/draft-posts/{post['id']}?fieldsets=RICH_CONTENT")["draftPost"]
     return post, draft
 
 
-def safe_to_publish(post: dict, draft: dict) -> str | None:
-    """None when publishing the draft would publish our change and nothing else; otherwise the reason not to."""
-    if draft.get("hasUnpublishedChanges"):
-        return "its draft holds unpublished changes"
-    return first_difference(post.get("richContent") or {}, draft.get("richContent") or {}) and \
-        "its draft differs from the live post"
+# What a person can change in the post editor besides the content. Wix's own hasUnpublishedChanges flag is not
+# used: it is also set by the editor's re-measured embed heights, which are nobody's edit.
+COMPARED = ("title", "excerpt", "media", "categoryIds", "tagIds", "hashtags", "relatedPostIds", "featured",
+            "commentingEnabled", "memberId", "language", "pricingPlanIds", "seoData")
 
 
-def _write(slug: str, new: dict, before: dict, added_or_removed: list[str], removing: bool) -> None:
+def without_embed_heights(rich: dict) -> dict:
+    out = copy.deepcopy(rich)
+    for node in out.get("nodes", []):
+        if node.get("type") == "HTML":
+            ((node.get("htmlData") or {}).get("containerData") or {}).pop("height", None)
+    return out
+
+
+def pending_edit(post: dict, draft: dict) -> str | None:
+    """None when publishing the draft would put nothing live that a person changed; otherwise what differs.
+
+    A field one side leaves out equals an empty one. A live post always shows an excerpt, but unless it is a
+    custom one (customExcerpt) Wix made it from the text and the draft has none: that is not a difference.
+    """
+    live = {**post, "excerpt": post.get("excerpt") if post.get("customExcerpt") else None}
+    for field in COMPARED:
+        if (live.get(field) or None) != (draft.get(field) or None):
+            return f"its draft has a different {field} than the live post"
+    differs = first_difference(without_embed_heights(post.get("richContent") or {}),
+                               without_embed_heights(draft.get("richContent") or {}))
+    return differs and f"its draft has content the live post lacks ({differs})"
+
+
+def _write(slug: str, pid: str, new: dict, before: dict, added_or_removed: list[str], removing: bool) -> None:
     """PATCH the draft, check that nothing but our blocks changed (else put the old content back), publish,
     and check the live post the same way."""
     wix = _wix()
-    post, draft = fetch(slug)
-    pid = post["id"]
     BACKUPS.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
     (BACKUPS / f"{slug[:80]}_{stamp}.json").write_text(json.dumps(before), encoding="utf-8")
@@ -257,6 +286,8 @@ def _write(slug: str, new: dict, before: dict, added_or_removed: list[str], remo
     def problem(document: dict) -> str | None:
         if removing:
             return first_difference(without(before, added_or_removed), document)
+        if len(tip_jars(document)) != 1:
+            return "the tip jar is not in the saved post"
         return first_difference(before, without(document, added_or_removed))
 
     wix._call("PATCH", f"/draft-posts/{pid}", {"draftPost": {"id": pid, "richContent": new}})
@@ -267,10 +298,13 @@ def _write(slug: str, new: dict, before: dict, added_or_removed: list[str], remo
         raise PlacementError(f"{slug}: Wix saved something else than was sent ({wrong}); the old content was put "
                              "back in the draft, which was not published. Look at the post before going on.")
     wix._call("POST", f"/draft-posts/{pid}/publish")
-    live = wix._call("GET", f"/posts/{pid}?fieldsets=RICH_CONTENT")["post"]["richContent"]
-    wrong = problem(live)
-    if wrong:
-        raise PlacementError(f"{slug}: the published post is not what was sent ({wrong}). Look at it now.")
+    for attempt in range(5):  # the published copy can take a moment to show the new content
+        live = wix._call("GET", f"/posts/{pid}?fieldsets=RICH_CONTENT")["post"]["richContent"]
+        wrong = problem(live)
+        if not wrong:
+            return
+        time.sleep(2)
+    raise PlacementError(f"{slug}: the published post is not what was sent ({wrong}). Look at it now.")
 
 
 def check(data: dict, only: str | None = None) -> list[dict]:
@@ -287,12 +321,12 @@ def check(data: dict, only: str | None = None) -> list[dict]:
                 row["ok"] = tip_jars(rich) == [ref_for(p["slug"], data["copy_version"])]
                 row["note"] = "live with its tip jar" if row["ok"] else "marked live, but the post has no such tip jar"
             else:
-                new, added = place(rich, p["after_id"], p["after_text"], embed_html(source, ref_for(p["slug"], data["copy_version"])))
+                new, added = place(draft["richContent"], p["after"], embed_html(source, ref_for(p["slug"], data["copy_version"])))
                 at = [n["id"] for n in new["nodes"]].index(added[0])
                 shown = [n for n in new["nodes"][at + len(added):] if not is_spacer(n)]
-                row.update(ok=True, blocked=safe_to_publish(post, draft),
-                           after=re.sub(r"\s+", " ", text_of(next(n for n in nodes if n["id"] == p["after_id"])))[:70],
-                           before=(shown[0].get("type", "") + ": " + re.sub(r"\s+", " ", text_of(shown[0]))[:60]) if shown else "(end of the article)",
+                row.update(ok=True, blocked=pending_edit(post, draft), adds=len(added),
+                           follows=f"{p['after']['type']}: {label_of(next(n for n in nodes if n['id'] == p['after']['id']))[:60]}",
+                           then=f"{shown[0].get('type', '')}: {label_of(shown[0])[:60]}" if shown else "(end of the article)",
                            words_before=round(100 * sum(len(text_of(n).split()) for n in new["nodes"][:at]) /
                                               max(1, sum(len(text_of(n).split()) for n in nodes))))
         except (PlacementError, RuntimeError, KeyError) as e:
@@ -305,16 +339,16 @@ def check(data: dict, only: str | None = None) -> list[dict]:
 def apply(data: dict, only: str | None = None, pause: float = 1.0) -> None:
     source = SOURCE.read_text(encoding="utf-8")
     for p in data["placements"]:
-        if (only and p["slug"] != only) or p.get("state") == "live" or p.get("hold"):
+        if (only and p["slug"] != only) or p.get("state") == "live":
             continue
         post, draft = fetch(p["slug"])
-        blocked = safe_to_publish(post, draft)
+        blocked = pending_edit(post, draft)
         if blocked:
             print(f"  skipped {p['slug']}: {blocked}")
             continue
         before = draft["richContent"]
-        new, added = place(before, p["after_id"], p["after_text"], embed_html(source, ref_for(p["slug"], data["copy_version"])))
-        _write(p["slug"], new, before, added, removing=False)
+        new, added = place(before, p["after"], embed_html(source, ref_for(p["slug"], data["copy_version"])))
+        _write(p["slug"], post["id"], new, before, added, removing=False)
         p.update(state="live", published=date.today().isoformat(), added_ids=added)
         save_placements(data)
         print(f"  live: {SITE}/post/{p['slug']}", flush=True)
@@ -326,7 +360,7 @@ def remove(data: dict, only: str | None = None, pause: float = 1.0) -> None:
         if (only and p["slug"] != only) or p.get("state") != "live":
             continue
         post, draft = fetch(p["slug"])
-        blocked = safe_to_publish(post, draft)
+        blocked = pending_edit(post, draft)
         if blocked:
             print(f"  left alone {p['slug']}: {blocked}")
             continue
@@ -335,7 +369,7 @@ def remove(data: dict, only: str | None = None, pause: float = 1.0) -> None:
         new = without(before, gone)
         if tip_jars(new):
             raise PlacementError(f"{p['slug']}: a tip jar would remain after removing the blocks this script added")
-        _write(p["slug"], new, before, gone, removing=True)
+        _write(p["slug"], post["id"], new, before, gone, removing=True)
         p.update(state="removed", removed=date.today().isoformat())
         save_placements(data)
         print(f"  removed from {p['slug']}", flush=True)
