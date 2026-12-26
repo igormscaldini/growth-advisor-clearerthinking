@@ -1,11 +1,14 @@
 """Folder backup (folder_backup.py): what is packed and what is left out, the archive round trip
-(plain and encrypted, checked with openssl itself), the retention rule worked out by hand, and
-the run's safety checks against a fake Drive."""
+(plain and encrypted, checked with openssl itself), the retention rule worked out by hand, the
+run's safety checks against a fake Drive, and what happens when the connection fails (the Mac
+slept in the middle of an upload): the real upload library against a fake upload server."""
 import hashlib
 import io
+import json
 import os
 import shutil
 import subprocess
+import sys
 import tarfile
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -357,6 +360,273 @@ def test_run_refuses_a_nearly_full_disk(source, monkeypatch):
     with pytest.raises(RuntimeError, match="free"):
         fb.run(encrypt=False, with_claude_home=False, now=NOW)
     assert drive.uploaded == []
+
+
+# --- when the connection fails -----------------------------------------------------------------
+@pytest.fixture
+def waits(monkeypatch):
+    """Every wait that is asked for, in seconds, without waiting."""
+    seen = []
+    monkeypatch.setattr(fb.time, "sleep", seen.append)
+    return seen
+
+
+def http_error(status: int, reason: str = "backendError"):
+    import httplib2
+    from googleapiclient.errors import HttpError
+
+    body = json.dumps({"error": {"code": status, "message": reason, "errors": [{"reason": reason}]}}).encode()
+    return HttpError(httplib2.Response({"status": str(status)}), body)
+
+
+def test_connection_trouble_tells_the_connection_from_a_real_error():
+    import http.client
+    import socket
+    import ssl
+
+    import httplib2
+    from google.auth.exceptions import RefreshError, TransportError
+
+    for e in (BrokenPipeError(32, "Broken pipe"),                       # 2026-12-26: the Mac slept mid-upload
+              TransportError("Failed to resolve 'oauth2.googleapis.com'"),   # 2026-12-23: no network yet
+              ConnectionResetError(54, "reset"), socket.timeout("timed out"), socket.gaierror(8, "nodename"),
+              OSError(51, "Network is unreachable"), ssl.SSLError("EOF occurred"),
+              httplib2.ServerNotFoundError("Unable to find the server"), http.client.CannotSendRequest(),
+              http.client.RemoteDisconnected("closed"), http_error(500), http_error(503), http_error(429),
+              http_error(408)):
+        assert fb.connection_trouble(e), repr(e)
+    for e in (http_error(403, "storageQuotaExceeded"), http_error(404, "notFound"), http_error(400),
+              RefreshError("invalid_grant"), RuntimeError("no login"), ValueError("bad"), KeyError("id")):
+        assert not fb.connection_trouble(e), repr(e)
+
+
+def test_patiently_returns_at_once_when_nothing_fails(waits):
+    assert fb.patiently(lambda: "done") == "done" and waits == []
+
+
+def test_patiently_waits_out_three_failures(waits):
+    """Three failures, then success: waits of 2, 4 and 8 seconds, and a recover() before each."""
+    outcomes = [BrokenPipeError(32, "Broken pipe"), OSError(51, "unreachable"), http_error(503), "done"]
+    recovered = []
+
+    def step():
+        outcome = outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    assert fb.patiently(step, recover=lambda: recovered.append(1)) == "done"
+    assert waits == [2, 4, 8] and len(recovered) == 3
+
+
+def test_patiently_gives_up_after_ten_failures_in_a_row(waits):
+    """RETRY_TRIES is 10: nine waits (2 + 4 + 8 + 16 + 32 + 4 x 60 = 302 seconds), and the tenth
+    failure is raised as it is."""
+    calls = []
+
+    def step():
+        calls.append(1)
+        raise BrokenPipeError(32, "Broken pipe")
+
+    with pytest.raises(BrokenPipeError):
+        fb.patiently(step)
+    assert fb.RETRY_TRIES == 10 and len(calls) == 10
+    assert waits == [2, 4, 8, 16, 32, 60, 60, 60, 60] and sum(waits) == 302
+
+
+def test_patiently_raises_a_real_error_at_once(waits):
+    calls = []
+
+    def step():
+        calls.append(1)
+        raise http_error(403, "storageQuotaExceeded")
+
+    with pytest.raises(Exception, match="storageQuotaExceeded"):
+        fb.patiently(step)
+    assert len(calls) == 1 and waits == []
+
+
+def test_patiently_starts_counting_again_after_headway(waits):
+    """25 failures, more than RETRY_TRIES, but each one after new headway: every wait is the
+    first wait (2 seconds) and the step gets through."""
+    done = [0]
+
+    def step():
+        done[0] += 1
+        if done[0] <= 25:
+            raise BrokenPipeError(32, "Broken pipe")
+        return "done"
+
+    assert fb.patiently(step, headway=lambda: done[0]) == "done"
+    assert waits == [2] * 25
+
+
+SESSION = "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=TEST"
+
+
+class FakeUploadServer:
+    """Drive's resumable-upload protocol, for the real googleapiclient to talk to: the start
+    request answers with a session address, a PUT with "Content-Range: bytes a-b/n" appends those
+    bytes, a PUT with "bytes */n" reports how much has arrived. What goes wrong is scripted per
+    chunk PUT (`puts`) and per "how much do you have" question (`asks`), in order:
+    None = fine; ("drop", k) = k bytes arrive, then the connection dies; ("lose", k) = it dies and
+    the k bytes are lost too; "down" = the server cannot be reached; ("status", code) = Drive
+    answers that error. `then` is what happens once a script has run out."""
+
+    def __init__(self, puts=(), asks=(), then=None):
+        self.puts, self.asks, self.then = list(puts), list(asks), then
+        self.stored, self.calls, self.closed = b"", [], 0
+
+    def close(self):
+        self.closed += 1
+
+    def request(self, uri, method="GET", body=None, headers=None, **kwargs):
+        import httplib2
+
+        headers = {k.lower(): v for k, v in (headers or {}).items()}
+        if "upload_id=" not in uri:
+            self.calls.append("start")
+            return httplib2.Response({"status": "200", "location": SESSION}), b""
+        assert uri == SESSION and method == "PUT"
+        content_range = headers["content-range"]
+        asking = content_range.startswith("bytes */")
+        script = self.asks if asking else self.puts
+        fault = script.pop(0) if script else self.then
+        self.calls.append("ask" if asking else "put " + content_range[len("bytes "):].split("/")[0])
+        if fault == "down":
+            raise httplib2.ServerNotFoundError("Unable to find the server at www.googleapis.com")
+        if fault and fault[0] == "status":
+            return httplib2.Response({"status": str(fault[1])}), http_error(fault[1], "storageQuotaExceeded").content
+        total = int(content_range.split("/")[1])
+        if not asking:
+            first, last = (int(n) for n in content_range[len("bytes "):].split("/")[0].split("-"))
+            assert first == len(self.stored), "the client must go on exactly where the server is"
+            assert int(headers["content-length"]) == last - first + 1
+            if fault:
+                arrived = body.read(fault[1])
+                if fault[0] == "drop":
+                    self.stored += arrived
+                raise BrokenPipeError(32, "Broken pipe")
+            self.stored += body.read(last - first + 1)
+        if len(self.stored) == total:
+            record = {"id": "new-id", "name": "upload", "size": str(total),
+                      "md5Checksum": hashlib.md5(self.stored).hexdigest()}
+            return httplib2.Response({"status": "200"}), json.dumps(record).encode()
+        answer = {"status": "308"}
+        if self.stored:
+            answer["range"] = f"bytes=0-{len(self.stored) - 1}"
+        return httplib2.Response(answer), b""
+
+
+def upload_through(server, tmp_path, monkeypatch, size=5000, chunk=2000):
+    """fb.upload of `size` random bytes in chunks of `chunk`, the real library on the fake server."""
+    from googleapiclient.discovery import build
+
+    monkeypatch.setattr(fb, "UPLOAD_CHUNK", chunk)
+    data = os.urandom(size)
+    path = tmp_path / "archive.tar.gz"
+    path.write_bytes(data)
+    drive = build("drive", "v3", http=server, cache_discovery=False)
+    return data, lambda: fb.upload(drive, path, "FOLDER")
+
+
+def test_upload_without_trouble_sends_three_chunks(tmp_path, monkeypatch, waits):
+    """5,000 bytes in chunks of 2,000: 2,000 + 2,000 + 1,000."""
+    server = FakeUploadServer()
+    data, go = upload_through(server, tmp_path, monkeypatch)
+    stored = go()
+    assert server.calls == ["start", "put 0-1999", "put 2000-3999", "put 4000-4999"]
+    assert server.stored == data and stored["size"] == "5000" and stored["md5Checksum"] == hashlib.md5(data).hexdigest()
+    assert waits == [] and server.closed == 0
+
+
+def test_upload_goes_on_where_drive_is_after_a_broken_pipe(tmp_path, monkeypatch, waits):
+    """The failure of 2026-12-26. The second chunk dies after 700 of its 2,000 bytes arrived:
+    one wait of 2 seconds, the dead connection is closed, Drive says it has 2,700 bytes, and the
+    upload goes on from byte 2,700 (2,000 more, then the last 300). Drive ends up with the file."""
+    server = FakeUploadServer(puts=[None, ("drop", 700)])
+    data, go = upload_through(server, tmp_path, monkeypatch)
+    stored = go()
+    assert server.calls == ["start", "put 0-1999", "put 2000-3999", "ask", "put 2700-4699", "put 4700-4999"]
+    assert server.stored == data and stored["md5Checksum"] == hashlib.md5(data).hexdigest()
+    assert waits == [2] and server.closed == 1
+
+
+def test_upload_waits_for_a_network_that_stays_down_a_while(tmp_path, monkeypatch, waits):
+    """The second chunk dies and its bytes are lost, then Drive cannot be reached twice: waits of
+    2, 4 and 8 seconds, then the whole second chunk is sent again from byte 2,000."""
+    server = FakeUploadServer(puts=[None, ("lose", 700)], asks=["down", "down"])
+    data, go = upload_through(server, tmp_path, monkeypatch)
+    go()
+    assert server.calls == ["start", "put 0-1999", "put 2000-3999", "ask", "ask", "ask", "put 2000-3999",
+                            "put 4000-4999"]
+    assert server.stored == data and waits == [2, 4, 8] and server.closed == 3
+
+
+def test_upload_that_keeps_moving_is_never_given_up(tmp_path, monkeypatch, waits):
+    """Every chunk dies after 300 bytes, 16 times in a row (4,800 bytes), more failures than
+    RETRY_TRIES: each one came after headway, so each wait is 2 seconds and the last 200 bytes
+    finish the file."""
+    server = FakeUploadServer(puts=[("drop", 300)] * 16)
+    data, go = upload_through(server, tmp_path, monkeypatch)
+    go()
+    assert server.stored == data and waits == [2] * 16 and server.calls[-1] == "put 4800-4999"
+
+
+def test_upload_gives_up_when_the_connection_never_comes_back(tmp_path, monkeypatch, waits):
+    """After the first chunk nothing gets through: 10 failures in a row, 302 seconds of waiting,
+    then the error is raised (and main emails Igor)."""
+    import httplib2
+
+    server = FakeUploadServer(puts=[None], then="down")
+    _, go = upload_through(server, tmp_path, monkeypatch)
+    with pytest.raises(httplib2.ServerNotFoundError):
+        go()
+    assert waits == [2, 4, 8, 16, 32, 60, 60, 60, 60] and len(server.stored) == 2000
+
+
+def test_upload_does_not_retry_a_real_refusal(tmp_path, monkeypatch, waits):
+    """Drive full (403) is no connection trouble: raised at once."""
+    from googleapiclient.errors import HttpError
+
+    server = FakeUploadServer(puts=[None, ("status", 403)])
+    _, go = upload_through(server, tmp_path, monkeypatch)
+    with pytest.raises(HttpError):
+        go()
+    assert waits == [] and server.calls == ["start", "put 0-1999", "put 2000-3999"]
+
+
+def test_run_waits_for_a_network_that_is_not_up_yet(source, monkeypatch, waits):
+    """The failure of 2026-12-23: the run started seconds after the Mac woke and Google's login
+    server could not be found. Two such failures, then the run goes through as usual."""
+    from google.auth.exceptions import TransportError
+
+    drive = FakeDrive().install(monkeypatch)
+    tries = []
+
+    def service():
+        tries.append(1)
+        if len(tries) <= 2:
+            raise TransportError("Failed to resolve 'oauth2.googleapis.com'")
+        return drive
+
+    monkeypatch.setattr(fb, "drive_service", service)
+    line = fb.run(encrypt=False, with_claude_home=False, now=NOW)
+    assert line.startswith("backed up 7 files") and len(drive.uploaded) == 1 and waits == [2, 4]
+
+
+def test_main_holds_the_mac_awake_in_a_background_wake_too(monkeypatch):
+    """-i alone has no effect in a sleeping Mac's background wake (Dark Wake); -s holds it."""
+    import local_ipv4
+
+    started = []
+    monkeypatch.setattr(local_ipv4, "force_ipv4", lambda: None)
+    monkeypatch.setattr(fb.socket, "setdefaulttimeout", lambda seconds: None)
+    monkeypatch.setattr(fb, "CAFFEINATE", sys.executable)          # any path that exists
+    monkeypatch.setattr(fb.subprocess, "Popen", started.append)
+    monkeypatch.setattr(fb, "run", lambda encrypt, with_claude_home, force: "backed up")
+    assert fb.main([]) == 0
+    assert started == [[sys.executable, "-i", "-s", "-w", str(os.getpid())]]
 
 
 def test_ensure_restore_note_uploads_only_when_missing_or_changed(monkeypatch):
