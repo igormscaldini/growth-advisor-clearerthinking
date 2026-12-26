@@ -1,11 +1,12 @@
 {
- "about": "Blog posts that carry the tip jar (wix/tip_jar_web.html). Read and written by tip_jar_placements.py. 'after' names the block of the article the tip jar follows; 'views' are GA4 views in the ranking window.",
+ "about": "Blog articles that carry the tip jar (wix/tip_jar_web.html). Read and written by tip_jar_placements.py. 'after' names the block of the article the tip jar follows; 'views' are GA4 views over the ranking window and 'rank' is the article's place in that ranking, tool pages left out (no rank: not among the first 100).",
  "copy_version": 1,
  "ranking": {
   "source": "GA4 views of /post/ pages",
-  "from": "2026-09-27",
+  "from": "2025-12-26",
   "to": "2026-12-25",
-  "asked": "the top 20 most visited blog posts (Igor, 2026-12-26)"
+  "measure": "views per month over the past 12 months (the views of the 12 months divided by 12)",
+  "asked": "the top 20 most visited blog posts (Igor, 2026-12-26). The same day he added: blog articles only, no tool pages, and most visited means the highest visits per month in the past 12 months."
  },
  "placements": [
   {
@@ -20,11 +21,12 @@
    "published": "2026-12-24",
    "added_ids": [
     "tipjar1224"
-   ]
+   ],
+   "views": 183
   },
   {
    "slug": "discover-your-philosophical-beliefs-with-our-new-quiz",
-   "views": 15955,
+   "views": 60756,
    "after": {
     "id": "2at3f",
     "type": "BUTTON",
@@ -41,7 +43,7 @@
   },
   {
    "slug": "whats-your-thinking-style-test",
-   "views": 2959,
+   "views": 10507,
    "after": {
     "id": "2v03u",
     "type": "BUTTON",
@@ -68,11 +70,12 @@
    "published": "2026-12-26",
    "added_ids": [
     "tj8f74833a"
-   ]
+   ],
+   "rank": 19
   },
   {
    "slug": "does-astrology-work",
-   "views": 1828,
+   "views": 7118,
    "after": {
     "id": "pct4d6932",
     "type": "PARAGRAPH",
@@ -84,11 +87,12 @@
    "added_ids": [
     "tj294a0cb0",
     "tj294a0cb0b"
-   ]
+   ],
+   "rank": 5
   },
   {
    "slug": "what-stands-between-you-and-reality",
-   "views": 1678,
+   "views": 17112,
    "after": {
     "id": "m5i78252817",
     "type": "PARAGRAPH",
@@ -99,7 +103,8 @@
    "published": "2026-12-26",
    "added_ids": [
     "tja0df32ae"
-   ]
+   ],
+   "rank": 1
   },
   {
    "slug": "debunking-3-more-myths-about-human-psychology",
@@ -114,11 +119,12 @@
    "published": "2026-12-26",
    "added_ids": [
     "tj923a1f31"
-   ]
+   ],
+   "rank": 27
   },
   {
    "slug": "can-astrologers-use-astrological-charts-to-understand-people-s-character-and-lives-our-new-study-pu",
-   "views": 1328,
+   "views": 9363,
    "after": {
     "id": "ydweu12776",
     "type": "TABLE",
@@ -129,11 +135,12 @@
    "published": "2026-12-26",
    "added_ids": [
     "tj5f8eece5"
-   ]
+   ],
+   "rank": 4
   },
   {
    "slug": "law-of-small-numbers-definition-examples-and-effects",
-   "views": 1306,
+   "views": 3306,
    "after": {
     "id": "2rg5j",
     "type": "PARAGRAPH",
@@ -145,7 +152,8 @@
    "added_ids": [
     "tjf178dd80",
     "tjf178dd80b"
-   ]
+   ],
+   "rank": 13
   },
   {
    "slug": "what-to-think-about-when-youre-thinking-about-a-job-change",
@@ -160,7 +168,8 @@
    "published": "2026-12-26",
    "added_ids": [
     "tj0ddd9c63"
-   ]
+   ],
+   "rank": 42
   },
   {
    "slug": "how-and-why-to-reason-more-complexly",
@@ -175,11 +184,12 @@
    "published": "2026-12-26",
    "added_ids": [
     "tj7b82c098"
-   ]
+   ],
+   "rank": 50
   },
   {
    "slug": "how-collective-memories-can-sometimes-be-inaccurate-investigating-the-mandela-effect",
-   "views": 955,
+   "views": 3171,
    "after": {
     "id": "x53r31618",
     "type": "PARAGRAPH",
@@ -191,11 +201,12 @@
    "added_ids": [
     "tjebcd5309",
     "tjebcd5309b"
-   ]
+   ],
+   "rank": 14
   },
   {
    "slug": "a-full-list-of-all-personality-types",
-   "views": 928,
+   "views": 3653,
    "after": {
     "id": "f9u6t1129",
     "type": "BULLETED_LIST",
@@ -207,11 +218,12 @@
    "added_ids": [
     "tj6c28d98b",
     "tj6c28d98bb"
-   ]
+   ],
+   "rank": 10
   },
   {
    "slug": "the-list-of-common-cognitive-bias-with-examples",
-   "views": 897,
+   "views": 4026,
    "after": {
     "id": "cjjbt",
     "type": "TABLE",
@@ -224,11 +236,12 @@
     "tj33158714a",
     "tj33158714",
     "tj33158714b"
-   ]
+   ],
+   "rank": 7
   },
   {
    "slug": "reasoning-styles-for-the-how-rational-are-you-really-test",
-   "views": 892,
+   "views": 1796,
    "after": {
     "id": "aqmr61500",
     "type": "PARAGRAPH",
@@ -240,7 +253,8 @@
    "added_ids": [
     "tjcdc92739",
     "tjcdc92739b"
-   ]
+   ],
+   "rank": 20
   },
   {
    "slug": "is-what-youve-been-taught-about-biases-wrong",
@@ -255,7 +269,8 @@
    "published": "2026-12-26",
    "added_ids": [
     "tjd267c0c4"
-   ]
+   ],
+   "rank": 58
   },
   {
    "slug": "in-defense-of-unanswerable-questions-they-are-not-pointless-or-unscientific",
@@ -270,11 +285,12 @@
    "published": "2026-12-26",
    "added_ids": [
     "tjf71fd707"
-   ]
+   ],
+   "rank": 61
   },
   {
    "slug": "the-bisexual-revolution",
-   "views": 719,
+   "views": 3558,
    "after": {
     "id": "h66kh24332",
     "type": "IMAGE",
@@ -286,7 +302,8 @@
    "added_ids": [
     "tj307efea5",
     "tj307efea5b"
-   ]
+   ],
+   "rank": 11
   },
   {
    "slug": "the-timescales-of-your-happiness",
@@ -301,11 +318,12 @@
    "published": "2026-12-26",
    "added_ids": [
     "tj00e3502e"
-   ]
+   ],
+   "rank": 68
   },
   {
    "slug": "what-s-really-true-about-intelligence-and-iq-we-empirically-tested-40-claims",
-   "views": 682,
+   "views": 4011,
    "after": {
     "id": "hf14q3659",
     "type": "TABLE",
@@ -318,11 +336,12 @@
     "tj5a248d2aa",
     "tj5a248d2a",
     "tj5a248d2ab"
-   ]
+   ],
+   "rank": 8
   },
   {
    "slug": "the-strangest-things-that-correlate-with-iq",
-   "views": 657,
+   "views": 2397,
    "after": {
     "id": "mgpxt4627",
     "type": "PARAGRAPH",
@@ -333,7 +352,143 @@
    "published": "2026-12-26",
    "added_ids": [
     "tj955fd038"
+   ],
+   "rank": 17
+  },
+  {
+   "slug": "whats-scaring-people-about-ai-we-ran-a-study-to-find-out",
+   "views": 15381,
+   "rank": 2,
+   "after": {
+    "id": "51z2n4807",
+    "type": "TABLE",
+    "text": "Short definition: AI being used by regim"
+   },
+   "why": "After the three concerns people worry about most (misinformation, scams and manipulation, authoritarian control), the headline result of the study, and before the walk through the other thirteen.",
+   "state": "live",
+   "published": "2026-12-26",
+   "added_ids": [
+    "tjf3cc84ce",
+    "tjf3cc84ceb"
+   ]
+  },
+  {
+   "slug": "is-it-possible-to-miss-the-present-introducing-the-concept-of-nowstalgia",
+   "views": 9370,
+   "rank": 3,
+   "after": {
+    "id": "0cyfz1008",
+    "type": "PARAGRAPH",
+    "text": "Nowstalgia (noun) now·s​tal·​gia: A feel"
+   },
+   "why": "After the definition of nowstalgia, the idea the article exists to introduce, and before the part on what to do with the feeling.",
+   "state": "live",
+   "published": "2026-12-26",
+   "added_ids": [
+    "tj8b3894cb",
+    "tj8b3894cbb"
+   ]
+  },
+  {
+   "slug": "what-makes-something-a-cult",
+   "views": 5279,
+   "rank": 6,
+   "after": {
+    "id": "4jrlq839",
+    "type": "PARAGRAPH",
+    "text": "This suggests that people’s conceptions"
+   },
+   "why": "After the findings on what people see in groups they call cults (how a group treats its members counts, fringe prophecies hardly do), and before the regression section.",
+   "state": "live",
+   "published": "2026-12-26",
+   "added_ids": [
+    "tjeb685d5f"
+   ]
+  },
+  {
+   "slug": "what-you-need-to-know-about-sociopaths",
+   "views": 3746,
+   "rank": 9,
+   "after": {
+    "id": "x3ahe506",
+    "type": "BLOCKQUOTE",
+    "text": "\"I feel like, because it's almost like a"
+   },
+   "why": "After 'What are sociopaths actually like?', the section most readers come for, which ends on M. E. Thomas describing it in her own words.",
+   "state": "live",
+   "published": "2026-12-26",
+   "added_ids": [
+    "tjccc70f3e"
+   ]
+  },
+  {
+   "slug": "debunking-6-popular-psychology-myths",
+   "views": 3472,
+   "rank": 12,
+   "after": {
+    "id": "2k45j1219",
+    "type": "PARAGRAPH",
+    "text": "But does this mean that ego depletion ac"
+   },
+   "why": "After Myth 1 (willpower as a muscle), the first complete myth. Same rule as in the other myths article.",
+   "state": "live",
+   "published": "2026-12-26",
+   "added_ids": [
+    "tje6d54539"
+   ]
+  },
+  {
+   "slug": "how-accurate-are-popular-personality-test-frameworks-at-predicting-life-outcomes-a-detailed-investi",
+   "views": 2819,
+   "rank": 15,
+   "after": {
+    "id": "w6272128789",
+    "type": "PARAGRAPH",
+    "text": "Perhaps surprisingly, the Enneagram bina"
+   },
+   "why": "After the main result: which framework predicts life outcomes best (the Big Five, with twice the accuracy of the Jungian test).",
+   "state": "live",
+   "published": "2026-12-26",
+   "added_ids": [
+    "tj2a816fde"
+   ]
+  },
+  {
+   "slug": "when-two-things-seem-linked-but-aren-t-understanding-different-types-of-correlations",
+   "views": 2622,
+   "rank": 16,
+   "after": {
+    "id": "75faw1543",
+    "type": "PARAGRAPH",
+    "text": "In cases where researchers use it to cla"
+   },
+   "why": "After the random-fluke section with its absurd chance correlations (margarine and divorce in Maine), the most memorable part of the article.",
+   "state": "live",
+   "published": "2026-12-26",
+   "added_ids": [
+    "tj8672cd49"
+   ]
+  },
+  {
+   "slug": "how-to-create-meaningful-connections-by-asking-great-questions",
+   "views": 2317,
+   "rank": 18,
+   "after": {
+    "id": "usv0h9103",
+    "type": "PARAGRAPH",
+    "text": "“I know I’m asking lots of questions abo"
+   },
+   "why": "After the first of the five question-asker styles is complete (the Seeker: what it is, when to use it, how to deal with one).",
+   "state": "live",
+   "published": "2026-12-26",
+   "added_ids": [
+    "tj1b20b917"
    ]
   }
- ]
+ ],
+ "not_articles": {
+  "discover-your-philosophical-beliefs-with-our-new-quiz": "The page is the philosophy quiz itself, embedded at the top.",
+  "whats-your-thinking-style-test": "The page is the thinking style test itself, embedded at the top.",
+  "test-how-well-you-understand-human-psychology-with-our-new-quiz": "A 255-word announcement whose only purpose is the button to the quiz."
+ }
 }

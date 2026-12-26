@@ -421,9 +421,12 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   key. It works from `wix/tip_jar_placements.json` (one entry per post: the top-level block the tip jar follows, why,
   state), inserts the block as an HTML node (`containerData` width 940, height 525) between blank paragraphs,
   publishes, checks that nothing else in the article changed (puts the old content back if it did) and keeps the
-  content from before in `wix/data/tip_jar_backups/`. Since 2026-12-26 the tip jar is in the 20 most viewed posts
-  (Igor's request; GA4 views of the 90 days to Dec 25, a 12-month ranking is full of dead one-off spikes), all copy
-  Version 1; impact review on his calendar for 2027-02-24.
+  content from before in `wix/data/tip_jar_backups/`. `--apply` acts only on `planned` entries, so a removed one stays
+  removed. Since 2026-12-26 the tip jar is in the 20 most visited articles, all copy Version 1; impact review on his
+  calendar for 2027-02-24. Igor's two definitions, given that day after my first pass: blog articles only, never a
+  tool page (a post that embeds a quiz or only announces one; they are listed under `not_articles` in the JSON, and
+  `--rank` and `--apply` skip them), and "most visited" = GA4 views per month over the past 12 months (he chose it
+  over my 90-day ranking after being told that it counts old one-off spikes; do not swap it back).
   Wix traps found on the way: `hasUnpublishedChanges` cannot tell whether someone has a pending edit, because opening
   a post in the editor auto-saves re-measured embed heights (131 of 640 posts carry the flag), so `pending_edit()`
   compares draft and live field by field and ignores those heights; the editor publishes the DRAFT, and an editor tab

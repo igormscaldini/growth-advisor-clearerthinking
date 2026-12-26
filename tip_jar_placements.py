@@ -5,7 +5,9 @@ every placement has its own Stripe client_reference_id (REF in the block's scrip
 post. wix/tip_jar_placements.json is the list of placements: the post, the block of the article the tip jar
 follows, and why there. This script works from that list.
 
-    python tip_jar_placements.py --rank                    # the most viewed posts of the last 90 days (GA4)
+    python tip_jar_placements.py --rank                    # the most viewed articles: GA4 views per month over
+                                                           # the last 12 months, without the tool pages listed
+                                                           # under not_articles in the placements file
     python tip_jar_placements.py --outline <slug>          # a post's blocks, numbered, to choose the place
     python tip_jar_placements.py --check                   # every placement against the live posts; changes nothing
     python tip_jar_placements.py --apply [--only <slug>]   # insert the tip jar and publish the post
@@ -347,11 +349,17 @@ def check(data: dict, only: str | None = None) -> list[dict]:
     return rows
 
 
+def due(data: dict, only: str | None = None) -> list[dict]:
+    """The placements an --apply run acts on: the planned ones. A removed placement stays removed until somebody
+    sets it back to "planned" by hand, and a page listed under not_articles never gets a tip jar."""
+    return [p for p in data["placements"]
+            if p.get("state", "planned") == "planned" and p["slug"] not in data.get("not_articles", {})
+            and (not only or p["slug"] == only)]
+
+
 def apply(data: dict, only: str | None = None, pause: float = 1.0) -> None:
     source = SOURCE.read_text(encoding="utf-8")
-    for p in data["placements"]:
-        if (only and p["slug"] != only) or p.get("state") == "live":
-            continue
+    for p in due(data, only):
         post, draft = fetch(p["slug"])
         blocked = pending_edit(post, draft)
         if blocked:
@@ -388,9 +396,11 @@ def remove(data: dict, only: str | None = None, pause: float = 1.0) -> None:
 
 
 # --- GA4 -----------------------------------------------------------------------------------------------------
-def most_viewed(days: int = 90, limit: int = 20, end: date | None = None) -> list[dict]:
+def most_viewed(days: int = 365, limit: int = 20, end: date | None = None, skip=()) -> list[dict]:
     """Blog posts by views over the `days` up to `end` (yesterday by default; the GA4 property runs on US
-    Eastern time). A post is one lower-cased /post/... path, so the old dated addresses stay separate posts."""
+    Eastern time), without the slugs in `skip`. A post is one lower-cased /post/... path, so the old dated
+    addresses stay separate posts. Igor's definition of "most visited" (2026-12-26): the articles with the most
+    visits per month over the past 12 months, tool pages left out."""
     from google.analytics.data_v1beta.types import (DateRange, Dimension, Filter, FilterExpression, Metric,
                                                     RunReportRequest)
 
@@ -409,28 +419,31 @@ def most_viewed(days: int = 90, limit: int = 20, end: date | None = None) -> lis
             match_type=Filter.StringFilter.MatchType.BEGINS_WITH, value="/post/"))),
         limit=100000))
     return rank_rows([(r.dimension_values[0].value, int(r.metric_values[0].value), int(r.metric_values[1].value))
-                      for r in report.rows], limit)
+                      for r in report.rows], limit, days, skip)
 
 
-def rank_rows(rows: list[tuple[str, int, int]], limit: int) -> list[dict]:
-    """(path, views, users) rows -> the `limit` most viewed posts. Paths that differ only in letter case or a
-    trailing slash are one post; users of merged paths are added, so they can count a visitor twice."""
+def rank_rows(rows: list[tuple[str, int, int]], limit: int, days: int = 365, skip=()) -> list[dict]:
+    """(path, views, users) rows of a window of `days` -> the `limit` most viewed posts, without the slugs in
+    `skip` (the pages that are a tool, not an article). Paths that differ only in letter case or a trailing slash
+    are one post; users of merged paths are added, so they can count a visitor twice. `per_month` is the views of
+    an average month of the window, a month being one twelfth of 365 days: over 365 days it is views / 12."""
     totals: dict[str, list[int]] = {}
     for path, views, users in rows:
         key = path.lower().rstrip("/")
-        if key == "/post":
+        if key == "/post" or key[len("/post/"):] in skip:
             continue
         entry = totals.setdefault(key, [0, 0])
         entry[0] += views
         entry[1] += users
     ranked = sorted(totals.items(), key=lambda kv: (-kv[1][0], kv[0]))[:limit]
-    return [{"slug": path[len("/post/"):], "views": v, "users": u} for path, (v, u) in ranked]
+    return [{"slug": path[len("/post/"):], "views": v, "users": u, "per_month": round(v * 365 / (12 * days))}
+            for path, (v, u) in ranked]
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--rank", action="store_true")
-    ap.add_argument("--days", type=int, default=90)
+    ap.add_argument("--days", type=int, default=365)
     ap.add_argument("--limit", type=int, default=20)
     ap.add_argument("--outline", metavar="SLUG")
     ap.add_argument("--check", action="store_true")
@@ -440,8 +453,12 @@ if __name__ == "__main__":
     args = ap.parse_args()
     try:
         if args.rank:
-            for n, row in enumerate(most_viewed(args.days, args.limit), 1):
-                print(f"{n:>3} {row['views']:>7} views {row['users']:>7} users  {row['slug']}")
+            data = load_placements()
+            placed = {p["slug"]: p.get("state", "planned") for p in data["placements"]}
+            for n, row in enumerate(most_viewed(args.days, args.limit, skip=data.get("not_articles", {})), 1):
+                print(f"{n:>3} {row['per_month']:>6} a month {row['views']:>7} views {row['users']:>7} users  "
+                      f"{placed.get(row['slug'], '-'):<8} {row['slug']}")
+            print("left out, not articles: " + ", ".join(data.get("not_articles", {})))
         elif args.outline:
             print("\n".join(outline(fetch(args.outline)[0]["richContent"])))
         elif args.check:

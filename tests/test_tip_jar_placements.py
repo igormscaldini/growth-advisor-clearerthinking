@@ -250,15 +250,40 @@ def test_outline_numbers_blocks_and_says_how_far_in_each_ends():
     assert re.match(r"\s*3 b\s+100% PARAGRAPH\s+5w  four five six seven eight$", lines[2])
 
 
+def test_apply_acts_only_on_planned_articles():
+    data = {"not_articles": {"quiz-page": "the page is the quiz"}, "placements": [
+        {"slug": "a", "state": "live"}, {"slug": "b", "state": "planned"}, {"slug": "c", "state": "removed"},
+        {"slug": "d"}, {"slug": "quiz-page", "state": "planned"}]}
+    # b is planned and d has no state yet (planned). a is done, c was taken out on purpose, the quiz page is no article.
+    assert [p["slug"] for p in t.due(data)] == ["b", "d"]
+    assert [p["slug"] for p in t.due(data, "d")] == ["d"]
+    assert t.due(data, "c") == [] and t.due(data, "quiz-page") == []
+
+
 # --- the ranking ---------------------------------------------------------------------------------------------
 def test_rank_merges_case_and_trailing_slash_and_orders_by_views():
     rows = [("/post/a", 10, 8), ("/post/A", 5, 4), ("/post/b/", 12, 9), ("/post/b", 1, 1), ("/post/c", 15, 10),
             ("/post/", 100, 50), ("/post/2016/08/30/old-post", 2, 2)]
     # a: 10 + 5 = 15 views; b: 12 + 1 = 13; c: 15. Ties go in alphabetical order. The bare /post/ is no post.
-    assert t.rank_rows(rows, 10) == [
-        {"slug": "a", "views": 15, "users": 12}, {"slug": "c", "views": 15, "users": 10},
-        {"slug": "b", "views": 13, "users": 10}, {"slug": "2016/08/30/old-post", "views": 2, "users": 2}]
+    ranked = t.rank_rows(rows, 10)
+    assert [(r["slug"], r["views"], r["users"]) for r in ranked] == [
+        ("a", 15, 12), ("c", 15, 10), ("b", 13, 10), ("2016/08/30/old-post", 2, 2)]
     assert [r["slug"] for r in t.rank_rows(rows, 2)] == ["a", "c"]
+
+
+def test_rank_gives_views_per_month_of_the_window():
+    # 12,000 views in 365 days are 1,000 a month. The same 12,000 in 90 days are 12,000 * 365 / (12 * 90) = 4,055.6.
+    assert t.rank_rows([("/post/a", 12000, 1)], 1)[0]["per_month"] == 1000
+    assert t.rank_rows([("/post/a", 12000, 1)], 1, days=90)[0]["per_month"] == 4056
+    # 17 views in a year: 17 / 12 = 1.42, shown as 1.
+    assert t.rank_rows([("/post/a", 17, 1)], 1, days=365)[0]["per_month"] == 1
+
+
+def test_rank_leaves_out_the_pages_that_are_not_articles():
+    rows = [("/post/a-quiz", 900, 9), ("/post/A-Quiz/", 50, 1), ("/post/article-1", 300, 3), ("/post/article-2", 200, 2)]
+    # The quiz page has the most views (950) and is left out in every spelling of its address.
+    assert [r["slug"] for r in t.rank_rows(rows, 2, skip={"a-quiz": "a quiz, not an article"})] == ["article-1", "article-2"]
+    assert [r["slug"] for r in t.rank_rows(rows, 2)] == ["a-quiz", "article-1"]
 
 
 # --- the list of placements ----------------------------------------------------------------------------------
@@ -274,3 +299,7 @@ def test_the_placements_file_is_usable():
         assert len(p["why"]) > 20 and "\u2014" not in p["why"]
         if p["state"] != "planned":
             assert p["added_ids"] and p["published"]
+    # A page listed as "not an article" must not carry a tip jar.
+    live = {p["slug"] for p in data["placements"] if p["state"] != "removed"}
+    assert not live & set(data.get("not_articles", {}))
+    assert all(len(why) > 20 and "\u2014" not in why for why in data.get("not_articles", {}).values())
