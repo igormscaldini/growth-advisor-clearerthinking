@@ -398,7 +398,6 @@ def ensure_restore_note(drive, folder: str, existing: list[dict]) -> None:
 # --- one run -----------------------------------------------------------------------------------
 def run(encrypt: bool, with_claude_home: bool, force: bool = False, now: datetime | None = None) -> str:
     """One backup, start to finish. Returns the line for the log; raises on any failure."""
-    now = now or datetime.now()
     ws = workspace()
     if not ws.is_dir() or not os.listdir(ws):
         raise RuntimeError(f"cannot read the folder to back up ({ws})")
@@ -412,6 +411,7 @@ def run(encrypt: bool, with_claude_home: bool, force: bool = False, now: datetim
     drive = patiently(drive_service)
     folder = patiently(lambda: backup_folder(drive))
     existing = patiently(lambda: list_files(drive, folder))
+    now = now or datetime.now()   # read after the wait for the network, which can outlast a night's sleep
     if not force and any(backup_day(f["name"]) == now.date() for f in existing):
         return "today's backup is already in Drive, nothing to do"
 
