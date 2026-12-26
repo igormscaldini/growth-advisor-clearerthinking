@@ -346,6 +346,38 @@ test("only the 8 most recent completed steps are sent to OpenAI", async () => {
   assert.ok(!sent.includes("step 4\n") && sent.includes("1. step 5") && sent.includes("8. step 12"));
 });
 
+test("suggestions already shown are sent to OpenAI, so the next one can differ", async () => {
+  const shown = ["Gather the receipts into one pile.", "  Put all the receipts in one spot.  "];
+  const { calls } = await run(gtReq({ task: "Sort my tax receipts", clientId: "gt-a", shownSuggestions: shown }), okReply);
+  const sent = JSON.parse(calls[0].opts.body).messages;
+  assert.ok(sent[1].content.endsWith(
+    "Suggestions already shown for this step, which they passed on (suggest something clearly different):\n" +
+    "1. Gather the receipts into one pile.\n2. Put all the receipts in one spot."));
+  assert.ok(sent[0].content.includes("suggest a clearly DIFFERENT action"));
+  assert.ok(sent[0].content.includes("Never give one of them again in other words."));
+});
+
+test("only the 5 most recent shown suggestions are sent; anything that is not text is dropped", async () => {
+  const shown = Array.from({ length: 7 }, (_, i) => "idea " + (i + 1));
+  const r1 = await run(gtReq({ task: "Write the report", clientId: "gt-a", shownSuggestions: shown }), okReply);
+  const sent = JSON.parse(r1.calls[0].opts.body).messages[1].content;
+  assert.ok(!sent.includes("idea 2") && sent.includes("1. idea 3") && sent.includes("5. idea 7"));
+  const r2 = await run(gtReq({ task: "Write the report", clientId: "gt-b", shownSuggestions: [3, null, "  ", { a: 1 }, "x".repeat(500)] }), okReply);
+  const sent2 = JSON.parse(r2.calls[0].opts.body).messages[1].content;
+  assert.ok(sent2.endsWith("different):\n1. " + "x".repeat(300)));
+});
+
+test("with no shown suggestions the request says nothing about them, and the stuck note stays last", async () => {
+  for (const shownSuggestions of [undefined, [], "not a list", [""]]) {
+    const { calls } = await run(gtReq({ task: "Write the report", clientId: "gt-a", shownSuggestions }), okReply);
+    assert.ok(!JSON.parse(calls[0].opts.body).messages[1].content.includes("already shown"));
+    handler._resetLimits();
+  }
+  const both = await run(gtReq({ task: "Fix the bug", clientId: "gt-a", shownSuggestions: ["Read the log."], previousActions: ["Opened the repo"], stuckNote: "can't reproduce it" }), okReply);
+  const content = JSON.parse(both.calls[0].opts.body).messages[1].content;
+  assert.ok(content.indexOf("Steps already completed") < content.indexOf("Suggestions already shown") && content.endsWith("Where they say they got stuck: can't reproduce it"));
+});
+
 test("the old Anthropic endpoint is gone", () => {
   const fs = require("node:fs");
   const path = require("node:path");

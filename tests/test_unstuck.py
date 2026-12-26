@@ -323,7 +323,7 @@ def test_ai_request_runs_once_per_click_and_is_capped():
     assert any(l.startswith("*service: unstuckSuggest") for l in guarded)
     assert guarded[0] == ">> aiRequested = 0"
     assert "*if: aiCallsToday >= aiDailyLimit" in guarded
-    assert '*send: {"task" -> taskName, "previousActions" -> stepsDone, "stuckNote" -> stuckNote, "clientId" -> aiClientId}' in guarded
+    assert '*send: {"task" -> taskName, "previousActions" -> stepsDone, "shownSuggestions" -> aiShown, "stuckNote" -> stuckNote, "clientId" -> aiClientId}' in guarded
     assert re.search(r"^>> aiEnabled = 1$", GT_MAIN, flags=re.M)
     assert "*if: aiAvailable = 1\n\t*component" in GT_MAIN
     # the button (and every mention of it) goes away once the day's cap is used
@@ -335,6 +335,26 @@ def test_ai_request_runs_once_per_click_and_is_capped():
     # and the step page says why the button is gone (path walk 2026-12-24: it vanished without a word)
     step_page = section(GT_MAIN, "*label: askAction", "*question: {actionQuestion}")
     assert "*if: aiEnabled = 1 and aiCallsToday >= aiDailyLimit\n\tYou've used today's AI suggestions." in step_page
+
+
+def test_a_second_ai_suggestion_is_told_what_was_already_shown():
+    """Path walk 2026-12-24: asking again mostly returned the first suggestion in other words. The program
+    keeps the suggestions shown for the step being chosen and sends them; the list starts again with each
+    step, each task and a Reset. It is created where it is used, because a run that began before it
+    existed never re-runs the top of the program."""
+    guarded = block_under(GT_MAIN, "*if: aiRequested = 1")
+    assert guarded.index("*if: not aiShown") < guarded.index("*service: unstuckSuggest")
+    assert guarded[guarded.index("*if: not aiShown") + 1] == ">> aiShown = []"
+    success = guarded[guarded.index("*success"):guarded.index("*error")]
+    assert success == ["*success", ">> aiSuggestion = it[\"suggestion\"]", ">> aiShown.add(aiSuggestion)", ">> aiState = 1"]
+    assert GT_MAIN.count("*if: not aiShown") == 1
+    assert ">> aiShown = []" in section(GT_MAIN, "*save: action\n", "*goto: confirmStep"), "a saved step starts the list again"
+    new_task = GT_MAIN[GT_MAIN.index("*save: taskName\n"):]
+    assert ">> aiShown = []" in new_task[:new_task.index("\n---")], "a new task starts the list again"
+    assert ">> aiShown = []" in gt_children(GT_MAIN, "Yes, reset everything")
+    # the server reads the same field name
+    api = (API_DIR / "api" / "suggest.js").read_text()
+    assert "textList(body.shownSuggestions, MAX_SHOWN_ITEMS)" in api
 
 
 def test_declining_the_ai_never_empties_the_step_box():
@@ -812,6 +832,108 @@ def test_reset_is_an_icon_beside_the_share_button():
     assert "confirm(" not in COMMUNITY_JS, "one confirmation, the program's: a second dialog would ask twice"
 
 
+# ---------------------------------------------------------------- page fixes from the path walk (2026-12-24)
+def css_rule(selector):
+    """The declarations of the rule in style.css whose selector (the text before its "{") ends with `selector`."""
+    at = STYLE.index(selector + " {")
+    return STYLE[at + len(selector) + 2:STYLE.index("}", at)]
+
+
+def px(rule, prop):
+    """The four sides (top, right, bottom, left) in px of a `margin` or `padding` declaration in a rule."""
+    nums = [float(n) for n in re.findall(r"(-?[\d.]+)(?:px)?", re.search(prop + r":\s*([^;]+);", rule).group(1))]
+    if len(nums) == 1:
+        return nums * 4
+    if len(nums) == 2:
+        return nums * 2
+    if len(nums) == 3:
+        return [nums[0], nums[1], nums[2], nums[1]]
+    return nums
+
+
+def test_px_reads_css_shorthand_as_worked_out_by_hand():
+    assert px("margin: 8px 0 6px;", "margin") == [8, 0, 6, 0]
+    assert px("x: 1; padding: 13px 46px 13px 18px !important;", "padding") == [13, 46, 13, 18]
+    assert px("margin: 16px 0;", "margin") == [16, 0, 16, 0]
+    assert px("margin: 4px;", "margin") == [4, 4, 4, 4]
+
+
+def test_a_long_unbroken_text_wraps_inside_the_card():
+    """A pasted link as the task ran out of the card and made a phone page scroll sideways."""
+    assert "overflow-wrap: anywhere;" in css_rule(".ut-card")
+
+
+def test_a_tip_sits_one_blank_line_under_its_question():
+    """The design rule (16px between paragraphs) also holds between a question and its tip: they sat 6px
+    apart, which read as two stacked lines where the question is itself a message."""
+    paragraph_gap = px(css_rule(".program_container .main .text p,\n.program_container .main p"), "margin")[0]
+    under_prompt = px(css_rule(".program_container .main .question .prompt"), "margin")[2]
+    above_tip = px(css_rule(".program_container .main .question .tip"), "margin")[0]
+    assert paragraph_gap == 16 and under_prompt + above_tip == paragraph_gap
+
+
+def test_hover_does_not_look_like_a_chosen_answer():
+    """Blue is the look of a picked or focused answer. The answer under the pointer on a fresh page read as
+    preselected, and unticked boxes showed GuidedTrack's hover tick: an unticked box has no aria-checked
+    attribute at all, so a rule written for aria-checked="false" never matched."""
+    hover = css_rule(".program_container .main ul.answers li.answer:hover")
+    assert hover.strip() == "border-color: var(--ct-hover-line);"
+    colours = dict(re.findall(r"(--ct-[\w-]+):\s*(#[0-9a-f]{6});", STYLE))
+    assert colours["--ct-hover-line"] not in (colours["--ct-blue"], colours["--ct-blue-dark"], colours["--ct-line"])
+    r, g, b = (int(colours["--ct-hover-line"][i:i + 2], 16) for i in (1, 3, 5))
+    assert max(r, g, b) - min(r, g, b) < 30, "a grey, not a colour"
+    assert '[aria-checked="false"]' not in STYLE.replace('never aria-checked="false"', "")
+    assert STYLE.count('li.answer:hover span[role="checkbox"]:not([aria-checked="true"])') == 3
+    # The cause page's own style, in the program, paints a hovered answer blue (seen on the preview of
+    # 2026-12-25: the fix above did nothing there). While that rule exists the stylesheet must outrank it:
+    # the same selector with more classes in front, so the order of the two style blocks does not matter.
+    in_program = ".program_container .main ul.question_multiple_choice li.answer:hover"
+    if in_program in GT_MAIN:
+        outranks = ".ut-body " + in_program.replace(":hover", ":not(:only-child):not(:focus-visible):hover")
+        on_a_phone, with_a_pointer = re.finditer(re.escape(outranks) + r" \{([^}]*)\}", STYLE)
+        assert "".join(on_a_phone.group(1).split()) == "border-color:var(--ct-line);background:#fff;"
+        assert "".join(with_a_pointer.group(1).split()) == "border-color:var(--ct-hover-line);"
+        between = STYLE[on_a_phone.end():with_a_pointer.start()]
+        assert between.strip() == "@media (hover: hover) {", "only the second one is for devices that hover"
+
+
+def test_checkbox_sits_inside_its_row_and_the_label_uses_the_width():
+    """GuidedTrack offsets the box with `right` (which pulled it onto the row's left border) and caps the
+    label at 85% of the row (which wrapped options early on a phone)."""
+    box = css_rule('.ut-body .program_container .main ul.question_checkbox li.answer span[role="checkbox"]')
+    for side in ("top", "left", "right", "bottom"):
+        assert f"{side}: auto !important;" in box, side
+    label = css_rule(".ut-body .program_container .main ul.question_checkbox li.answer label")
+    assert "max-width: none !important;" in label and "min-width: 0;" in label
+
+
+def test_the_other_field_looks_like_the_other_text_fields():
+    """ "Other (please specify)" had side borders only, square corners and a tick over the typed text."""
+    field = css_rule(".ut-body .program_container .main ul.answers li.edit-answer .form-control")
+    assert "border: 1.5px solid var(--ct-line) !important;" in field and "border-radius: 14px !important;" in field
+    top, right, bottom, left = px(field, "padding")
+    assert right >= 44 > left, "room on the right for GuidedTrack's tick"
+    assert "border: 0 !important;" in css_rule(".ut-body .program_container .main ul.answers li.edit-answer")
+
+
+def test_share_box_shows_its_link_copies_it_alone_and_closes_with_the_page():
+    """The sentence ends in a colon, so the link is shown under it; "Copy link" copies the link alone; and
+    the box closes when the program moves to another page, also by itself at the end of a timer."""
+    box = TEMPLATE[TEMPLATE.index('id="ut-share"'):TEMPLATE.index("{% include 'guidedtrack.liquid' %}")]
+    assert box.index('id="ut-share-text"') < box.index('id="ut-share-url"') < box.index('id="ut-share-copy"')
+    assert '$("ut-share-url").textContent = PAGE.replace(' in COMMUNITY_JS
+    copy = COMMUNITY_JS[COMMUNITY_JS.index("function copyShare()"):COMMUNITY_JS.index("// ---------------------------------------------------------------- wiring")]
+    assert 'var value = shareUrl("copy");' in copy and "shareText()" not in copy
+    assert "navigator.clipboard.writeText(value)" in copy
+    for sentence in re.findall(r'return "([^"]+)";', COMMUNITY_JS[COMMUNITY_JS.index("function shareText()"):COMMUNITY_JS.index("function shareUrl(")]):
+        assert sentence.endswith("Free to try:"), sentence
+    key = COMMUNITY_JS[COMMUNITY_JS.index("function pageKey()"):COMMUNITY_JS.index("var lastPage")]
+    assert '".program_container .main h3, .program_container .main .prompt"' in key
+    assert "countdown" not in key and "clock" not in key, "a countdown rewrites its clock every second"
+    assert "readPass(); syncButtons(); closeShareOnNewPage();" in COMMUNITY_JS
+    assert ".ut-share-url {" in STYLE
+
+
 def test_the_scoreboard_is_gone():
     """Igor 2026-12-24: get rid of the scoreboard. Nothing of it is shown or run on the page, and the
     program no longer mentions it to anyone."""
@@ -900,11 +1022,11 @@ def test_runs_started_before_a_variable_existed_get_it_first():
         assert f"*if: not {var}" not in GT_MAIN, f"{var} is set in one place only"
     assert "*page" not in GT_SETUP and "*question" not in GT_SETUP
     nav = block_under(GT_MAIN, "*navigation")
-    assert nav[nav.index("Reminders") + 1] == "*program: Unstuck - setup"
-    # the tracker is the only page of its item that is opened first, and setup runs right after its marker
-    at = nav.index("*label: trackShow")
-    assert nav[nav.index("Track your progress") + 1] == "*goto: trackShow"
-    assert nav[at + 1:at + 5] == ["*html", ANCHOR, f"<style>{NAV_HIDE}</style>", "*program: Unstuck - setup"]
+    # each item opens on one page first, and setup runs right after that page's marker
+    for item, first in (("Track your progress", "trackShow"), ("Reminders", "remindShow")):
+        at = nav.index(f"*label: {first}")
+        assert nav[nav.index(item) + 1] == f"*goto: {first}", item
+        assert nav[at + 1:at + 5] == ["*html", ANCHOR, f"<style>{NAV_HIDE}</style>", "*program: Unstuck - setup"], item
     assert block_under(GT_MAIN, "*if: roundPending = 1")[1] == "*program: Unstuck - setup"
     assert GT_MAIN[GT_MAIN.index("*label: hatchOwl"):].split("\n")[2].strip() == "*program: Unstuck - setup"
     assert GT_OWL.index("*program: Unstuck - setup") < GT_OWL.index("<div class=\"uo-card\">"), "the owl card runs it on most pages"
@@ -978,6 +1100,26 @@ def test_the_track_screen_copes_with_no_task_and_shows_the_finished_steps():
 STARTS_A_PAGE = ("*if", "*while", "*for", "*program", "*service")
 
 
+def children_at(lines, i):
+    """The direct children of line i in a list of (indent, content): the lines one level deeper, up to the
+    next line that is not deeper than line i."""
+    indent = lines[i][0]
+    kids = []
+    for ind, content in lines[i + 1:]:
+        if ind <= indent:
+            break
+        if ind == indent + 1:
+            kids.append(content)
+    return kids
+
+
+def test_children_at_stops_at_the_next_sibling():
+    lines = gt_lines("\t*question: A\n\t\tyes\n\t\t\t>> x = 1\n\t\tno\n\t*question: B\n\t\t*back: no\n\t\tmaybe")
+    assert children_at(lines, 0) == ["yes", "no"], "not B's *back: no"
+    assert children_at(lines, 4) == ["*back: no", "maybe"]
+    assert children_at(lines, 6) == []
+
+
 def menu_item_problems(nav_lines, item, leave_questions, closing_answers):
     """What would let a menu item freeze or trap the page (see NO LOOP IN A MENU ITEM in Unstuck.gt).
     nav_lines: (indent, content) of the *navigation block; item: the item's name; leave_questions: the
@@ -992,16 +1134,23 @@ def menu_item_problems(nav_lines, item, leave_questions, closing_answers):
     problems = []
     end_label = body[-1][1] if body and body[-1][1].startswith("*label: ") else None
     page_hides = False   # has the current page hidden the bar yet?
+    page_block = None    # the indent of the *page block we are inside, if any
     for i, (indent, content) in enumerate(body):
+        if page_block is not None and indent <= page_block:
+            page_block = None
+            page_hides = False           # the *page block is over: what follows is the next page
+        if content == "*page":
+            page_block = indent
+            page_hides = False           # a *page starts a page of its own, with its own style block inside
         if NAV_HIDE in content:
             page_hides = True
         if content.startswith("*question:"):
-            kids = [c for ind, c in body[i + 1:i + 12] if ind == indent + 1]
+            kids = children_at(body, i)
             if not page_hides:
                 problems.append(f"the bar is not hidden on the page of {content!r}")
             if content in leave_questions and "*back: no" not in kids:
                 problems.append(f"{content!r} leaves the back arrow on the page the person returns to")
-            if "*type: number" in kids or "*type: text" in kids:
+            if ("*type: number" in kids or "*type: text" in kids) and page_block is None:
                 page_hides = False       # a typed answer ends the page; an option's *goto lands on a label
         if content.startswith("*label:"):
             page_hides = False           # a label starts a new page here: each one is reached by *goto
@@ -1042,20 +1191,27 @@ def test_menu_item_checker_on_hand_made_items():
     assert len(menu_item_problems(bare, "Track", ask, back)) == 2, "bar shown, and the arrow left on"
     second_page = gt_lines(top + "\t\t*question: A\n\t\t\tx\n\t\t*label: two\n\t\t*question: Goal\n\t\t\t*back: no\n\t\t\tBack")
     assert menu_item_problems(second_page, "Track", ask, back) == ["the bar is not hidden on the page of '*question: Goal'"]
+    # a *page: its questions share one page, whose style block sits INSIDE it; the page after it starts bare
+    form = "\t\t*page\n\t\t\t*html\n\t\t\t\t" + hide + "\n\t\t\t*question: Email\n\t\t\t\t*type: text\n\t\t\t*question: News\n\t\t\t\tx\n"
+    last = "\t\t*question: Goal\n\t\t\t*back: no\n\t\t\tBack"
+    assert menu_item_problems(gt_lines("\tTrack\n" + form + "\t\t*html\n\t\t\t" + hide + "\n" + last), "Track", ask, back) == []
+    assert menu_item_problems(gt_lines("\tTrack\n" + form + last), "Track", ask, back) == ["the bar is not hidden on the page of '*question: Goal'"]
+    outside = gt_lines(top + "\t\t*page\n\t\t\t*question: Email\n\t\t\t\t*type: text\n\t\t\t*question: News\n\t\t\t\tx")
+    assert menu_item_problems(outside, "Track", ask, back) == [
+        "the bar is not hidden on the page of '*question: Email'", "the bar is not hidden on the page of '*question: News'"]
 
 
 def test_a_menu_item_cannot_freeze_or_trap_the_page():
     """Path walk 2026-12-24: the tab froze (100% CPU) on "Back to Unstuck" after a tracker visit and a reload.
     Bisected in small programs: after a reload an item must run nothing that can start a page between its
-    closing answer and its end. Reminders still does: it cannot be opened while reminder emails are off (no
-    bell icon), and has to be rebuilt the same way before they are switched on."""
+    closing answer and its end. All three items are built that way (Reminders since 2026-12-25)."""
     nav = gt_lines(GT_MAIN[GT_MAIN.index("*navigation"):GT_MAIN.index("*if: not fast")])
     leave = {"*question: Nothing to track yet", "*question: Your time goal", "*question: Reset everything?"}
     closing = {"Back to Unstuck", "No, keep everything"}
     assert menu_item_problems(nav, "Track your progress", leave, closing) == []
     assert menu_item_problems(nav, "Reset", leave, closing) == []
-    assert sum(1 for _, c in nav if c in closing) == 3 + 1, "three in the tracker, one in Reset"
     track = block_under(GT_MAIN, "Track your progress")
+    assert sum(1 for c in track if c in closing) == 3
     assert not any(c.startswith("*while") for c in track) and not re.search(r"\btrackStep\b", GT_MAIN)
     assert track[-1] == "*label: trackEnd" and track[-2] == "Back to Unstuck"
     labels = [c for c in track if c.startswith("*label:")]
@@ -1067,7 +1223,75 @@ def test_a_menu_item_cannot_freeze_or_trap_the_page():
     # Reset closes on its last line; Yes leaves for the task question
     reset = nav[[c for _, c in nav].index("Reset"):]
     assert reset[-1][1] == "No, keep everything"
-    assert any(c.startswith(STARTS_A_PAGE) for c in block_under(GT_MAIN, "Reminders")), "known: see the docstring"
+
+
+REMIND_CLOSING = {"Back to Unstuck", "No thanks", "OK", "Keep them", "Never mind"}
+REMIND_TO_THE_FORM = ("Yes, set it up", "Send it again or use another email", "Try again")
+
+
+def reminders_item():
+    """(indent, content) lines of the Reminders item, the item's own line left out."""
+    nav = gt_lines(GT_MAIN[GT_MAIN.index("*navigation"):GT_MAIN.index("*if: not fast")])
+    start = next(i for i, (indent, c) in enumerate(nav) if c == "Reminders" and indent == 1)
+    body = []
+    for indent, content in nav[start + 1:]:
+        if indent <= 1:
+            break
+        body.append((indent, content))
+    return nav, body
+
+
+def test_reminders_item_cannot_freeze_or_trap_the_page():
+    """Rebuilt 2026-12-25 like the tracker: it closed through a *while loop and ran *if blocks after its
+    closing answers, the shape that froze the tab. Every question a person can leave by is checked."""
+    nav, body = reminders_item()
+    lines = [c for _, c in body]
+    leave = {c for i, (_, c) in enumerate(body) if c.startswith("*question:") and REMIND_CLOSING & set(children_at(body, i))}
+    assert len(leave) == 8, sorted(leave)
+    assert menu_item_problems(nav, "Reminders", leave, REMIND_CLOSING) == []
+    # every answer that closes the item jumps straight to its last line
+    closers = [i for i, (_, c) in enumerate(body) if c in REMIND_CLOSING]
+    assert len(closers) == 8 and all(children_at(body, i) == ["*goto: remindEnd"] for i in closers)
+    assert lines[-1] == "*label: remindEnd" and not any(c.startswith(("*while", "*for", "*button")) for c in lines)
+    assert not re.search(r"\bremindStep\b", GT_MAIN), "the old loop's state"
+    assert [c for c in lines if c.startswith("*label:")] == [
+        "*label: remindPick", "*label: remindRetry", "*label: remindSent", "*label: remindStop", "*label: remindStopped",
+        "*label: remindShow", "*label: remindPending", "*label: remindOn", "*label: remindEnd"]
+    # every *goto of the item lands on one of its own labels
+    targets = {c[len("*goto: "):] for c in lines if c.startswith("*goto: ")}
+    assert targets <= {c[len("*label: "):] for c in lines if c.startswith("*label:")}
+    # a page reached by an answer starts with the marker, so the *back: no before it holds
+    for label in ("remindShow", "remindStop"):
+        at = lines.index(f"*label: {label}")
+        assert lines[at + 1:at + 4] == ["*html", ANCHOR, f"<style>{NAV_HIDE}</style>"], label
+
+
+def test_reminder_sign_up_is_sent_once_per_form():
+    """The page after the email form starts again from its top on a reload. The sign-up call is therefore
+    guarded: it runs when a form was asked for (remindAsk, set by the three answers that lead to the form)
+    or when the address typed is not the last one sent (the back arrow leads from that page to the form,
+    seen on a throwaway copy 2026-12-25: *back: no does nothing on the questions of a *page)."""
+    _, body = reminders_item()
+    lines = [c for _, c in body]
+    for answer in REMIND_TO_THE_FORM:
+        i = lines.index(answer)
+        assert children_at(body, i) == [">> remindAsk = 1", "*goto: remindPick"], answer
+    assert lines.count(">> remindAsk = 1") == len(REMIND_TO_THE_FORM) + 1, "the three answers and the corrected address"
+    guard = lines.index("*if: remindAsk = 1")
+    assert lines[guard + 1:guard + 3] == [">> remindAsk = 0", ">> remindLastTry = remindEmailTry"], "cleared before the call, so a reload skips it"
+    # a corrected address counts as a new form; remindLastTry is only compared once a call has set it
+    changed = lines.index("*if: remindAsk = 0")
+    assert changed < guard and lines[changed + 1:changed + 3] == ["*if: not (remindEmailTry = remindLastTry)", ">> remindAsk = 1"]
+    assert body[changed + 1][0] == body[changed][0] + 1 and body[changed + 2][0] == body[changed][0] + 2
+    subscribe = next(i for i, c in enumerate(lines) if '"action" -> "subscribe"' in c)
+    assert guard < subscribe and body[subscribe][0] > body[guard][0] + 1, "the call sits inside the guard"
+    assert sum('"action" -> "subscribe"' in c for c in lines) == 1
+    # the page after the form starts with the marker (its restart point), before the two guards
+    assert lines[changed - 3:changed] == ["*html", ANCHOR, f"<style>{NAV_HIDE}</style>"]
+    # the answers the server gives are all handled: sent, a message to show, anything else
+    assert children_at(body, lines.index("*if: remindOk = 1"))[-1] == "*goto: remindSent"
+    assert children_at(body, lines.index("*if: remindOk = 0")) == ["*goto: remindRetry"]
+    assert lines[lines.index("*if: remindOk = 0") + 2] == "*question: Reminders can't be set up right now."
 
 
 def test_each_finished_round_shows_the_time_on_the_task():

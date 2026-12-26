@@ -23,6 +23,7 @@ const crypto = require("crypto");
 const MAX_TASK_LENGTH = 500;
 const MAX_HISTORY_ITEMS = 8;
 const MAX_HISTORY_ITEM_LENGTH = 300;
+const MAX_SHOWN_ITEMS = 5;
 const MAX_CLIENT_ID_LENGTH = 80;
 const MAX_SUGGESTION_LENGTH = 400;
 // A small, cheap OpenAI model. Override with the OPENAI_MODEL env var on Vercel (no code change
@@ -165,12 +166,17 @@ async function handler(req, res) {
     return;
   }
 
-  const previousActions = Array.isArray(body.previousActions)
-    ? body.previousActions
+  // A list of short texts from the request: strings only, trimmed and capped, the most recent kept.
+  const textList = (value, maxItems) => (Array.isArray(value)
+    ? value
         .filter((a) => typeof a === "string" && a.trim())
         .map((a) => a.trim().slice(0, MAX_HISTORY_ITEM_LENGTH))
-        .slice(-MAX_HISTORY_ITEMS)
-    : [];
+        .slice(-maxItems)
+    : []);
+  const previousActions = textList(body.previousActions, MAX_HISTORY_ITEMS);
+  // Suggestions this person was already shown for the step they are choosing now and passed on.
+  // Without them, asking again mostly returned the same action in other words (path walk 2026-12-24).
+  const shownSuggestions = textList(body.shownSuggestions, MAX_SHOWN_ITEMS);
 
   const stuckNote = typeof body.stuckNote === "string" ? body.stuckNote.trim().slice(0, MAX_HISTORY_ITEM_LENGTH) : "";
 
@@ -209,6 +215,9 @@ async function handler(req, res) {
     "the NEXT logical step that builds on that progress; don't repeat what they already did or " +
     "suggest something disconnected from it. If they say where they got stuck, suggest a step " +
     "that gets around that exact obstacle.\n\n" +
+    "If suggestions the person was already shown and passed on are listed below, suggest a " +
+    "clearly DIFFERENT action: another part of the task, or another way to begin. Never give " +
+    "one of them again in other words.\n\n" +
     "Hard rules for the suggestion:\n" +
     "- ONE action only, in one sentence of at most 20 words. Never chain several actions with " +
     "\"then\" or \"and also\".\n" +
@@ -263,6 +272,10 @@ async function handler(req, res) {
   if (previousActions.length) {
     const steps = previousActions.map((a, i) => `${i + 1}. ${a}`).join("\n");
     userContent += `\n\nSteps already completed on this task, in order (most recent last):\n${steps}`;
+  }
+  if (shownSuggestions.length) {
+    const shown = shownSuggestions.map((a, i) => `${i + 1}. ${a}`).join("\n");
+    userContent += `\n\nSuggestions already shown for this step, which they passed on (suggest something clearly different):\n${shown}`;
   }
   if (stuckNote) userContent += `\n\nWhere they say they got stuck: ${stuckNote}`;
 

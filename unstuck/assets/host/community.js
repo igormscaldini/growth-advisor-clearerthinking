@@ -67,11 +67,29 @@
     put("owl", String(owl));
   }
 
+  // Which page of the program is showing: its headings and the ids GuidedTrack gives its questions.
+  // (Not the page's text: a countdown rewrites its clock every second.)
+  function pageKey() {
+    var marks = document.querySelectorAll(".program_container .main h3, .program_container .main .prompt");
+    var key = "";
+    for (var i = 0; i < marks.length; i++) key += (marks[i].id || marks[i].textContent) + "|";
+    return key;
+  }
+  var lastPage = pageKey();
+  // The share box belongs to the page it was opened on: it closes when the program moves on, also when
+  // it moves by itself at the end of a timer (it used to stay open over the "Time's up" answers).
+  function closeShareOnNewPage() {
+    var key = pageKey();
+    if (key === lastPage) return;
+    lastPage = key;
+    show($("ut-share"), false);
+  }
+
   var queued = false;
   new MutationObserver(function () {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(function () { queued = false; readPass(); syncButtons(); });
+    requestAnimationFrame(function () { queued = false; readPass(); syncButtons(); closeShareOnNewPage(); });
   }).observe(document.body, { childList: true, subtree: true });
 
   // ---------------------------------------------------------------- share
@@ -99,11 +117,14 @@
     };
     Object.keys(links).forEach(function (id) { $(id).href = links[id]; });
     $("ut-share-text").textContent = text;
+    // the sentence ends in a colon: the link it points at is shown right under it
+    $("ut-share-url").textContent = PAGE.replace(/^https:\/\//, "");
     $("ut-share-copy").textContent = "Copy link";
     show(box, true);
   }
+  // "Copy link" copies the link alone (it used to copy the whole sentence with it).
   function copyShare() {
-    var value = shareText() + " " + shareUrl("copy");
+    var value = shareUrl("copy");
     var done = function () { $("ut-share-copy").textContent = "Copied"; };
     if (navigator.clipboard) navigator.clipboard.writeText(value).then(done, function () { window.prompt("Copy this:", value); });
     else window.prompt("Copy this:", value);

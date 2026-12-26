@@ -18,6 +18,7 @@
   --ct-cream-line: #ecdfc6;
   --ct-grey: #f5f5f5;
   --ct-line: #dedede;
+  --ct-hover-line: #9aa5ab;
   --ct-text: #303030;
   --ct-mid: #737373;
   --ct-light: #a6a6a6;
@@ -53,6 +54,9 @@ body.ut-body .brand-and-share-buttons-container { display: none; }
   border: 1px solid var(--ct-cream-line); border-radius: 22px;
   box-shadow: 0 12px 34px rgba(35, 59, 71, .08);
   padding: 6px 30px 30px;
+  /* a long unbroken text, such as a pasted link as the task, wraps instead of widening the page
+     (path walk 2026-12-24); inherited by everything in the card */
+  overflow-wrap: anywhere;
 }
 .ut-foot {
   text-align: center; font-size: 13px; color: var(--ct-light); padding: 30px 20px 40px;
@@ -109,8 +113,10 @@ a[href*="guidedtrack.com"].powered_by, .powered_by { opacity: .75; }
   font-family: var(--ut-font); font-size: 22px; font-weight: 700; line-height: 1.3;
   color: var(--ct-dark); margin: 8px 0 6px;
 }
+/* The tip is a paragraph of its own: 6px under the prompt plus 10px here is the 16px blank line of
+   the design rule above (it sat 6px under the question, which read as two stacked lines). */
 .program_container .main .question .tip {
-  font-family: var(--ut-font); font-size: 15px; line-height: 1.5; color: var(--ct-mid); margin: 0 0 14px;
+  font-family: var(--ut-font); font-size: 15px; line-height: 1.5; color: var(--ct-mid); margin: 10px 0 14px;
 }
 .program_container .main .question .tip:empty { display: none; }
 .program_container .main ul:not(.answers) {
@@ -143,20 +149,34 @@ a[href*="guidedtrack.com"].powered_by, .powered_by { opacity: .75; }
   font-weight: 500; line-height: 1.35; color: var(--ct-dark); text-align: left; cursor: pointer;
   box-shadow: none; transition: border-color .15s, background-color .15s, transform .08s;
 }
-/* Hover only outlines an answer (a tinted background is what "picked" looks like), and only on
-   devices that really hover: on phones a tap left the hover look behind (persona test 2026-11-30). */
+/* Hover only darkens an answer's outline, in grey: blue is what a picked or focused answer looks like,
+   and the answer that happened to sit under the pointer on a new page read as already chosen (path walk
+   2026-12-24). Only on devices that really hover: on phones a tap left the hover look behind (persona
+   test 2026-11-30). */
 .program_container .main ul.answers li.answer:focus-visible {
   border-color: var(--ct-blue); outline: none;
 }
 @media (hover: hover) {
-  .program_container .main ul.answers li.answer:hover { border-color: var(--ct-blue); }
+  .program_container .main ul.answers li.answer:hover { border-color: var(--ct-hover-line); }
 }
-/* GuidedTrack's own css ticks an unticked box on hover: keep it empty until it is clicked */
-.ut-body .program_container .main ul.question_checkbox li.answer:hover span[role="checkbox"][aria-checked="false"] {
+/* The cause page ("What's keeping you stuck right now?") carries a style of its own in the program, for
+   its icons, with a blue hover that outranks the rule above. It is the page where the pointer most often
+   rests on an answer, right after Submit on the task page. So: nothing on a phone, the same grey elsewhere. */
+.ut-body .program_container .main ul.question_multiple_choice li.answer:not(:only-child):not(:focus-visible):hover {
+  border-color: var(--ct-line); background: #fff;
+}
+@media (hover: hover) {
+  .ut-body .program_container .main ul.question_multiple_choice li.answer:not(:only-child):not(:focus-visible):hover {
+    border-color: var(--ct-hover-line);
+  }
+}
+/* GuidedTrack's own css ticks an unticked box on hover: keep it empty until it is clicked. An unticked
+   box carries no aria-checked attribute at all, so the test is "not ticked", never aria-checked="false". */
+.ut-body .program_container .main ul.question_checkbox li.answer:hover span[role="checkbox"]:not([aria-checked="true"]) {
   background: #fff !important; border-color: #c6c6c6 !important;
 }
-.ut-body .program_container .main ul.question_checkbox li.answer:hover span[role="checkbox"][aria-checked="false"]::after,
-.ut-body .program_container .main ul.question_checkbox li.answer:hover span[role="checkbox"][aria-checked="false"]::before {
+.ut-body .program_container .main ul.question_checkbox li.answer:hover span[role="checkbox"]:not([aria-checked="true"])::after,
+.ut-body .program_container .main ul.question_checkbox li.answer:hover span[role="checkbox"]:not([aria-checked="true"])::before {
   display: none !important;
 }
 .program_container .main ul.answers li.answer:active { transform: scale(.985); }
@@ -178,10 +198,16 @@ a[href*="guidedtrack.com"].powered_by, .powered_by { opacity: .75; }
 }
 /* checkbox centred on its text: GuidedTrack's own css places the box on its own */
 .ut-body .program_container .main ul.question_checkbox li.answer { display: flex !important; align-items: center !important; padding-left: 16px !important; }
+/* GuidedTrack offsets the box with `right`, which on a relatively placed box pulls it LEFT, onto the
+   row's border: every offset is reset, not only top and left (path walk 2026-12-24). */
 .ut-body .program_container .main ul.question_checkbox li.answer span[role="checkbox"] {
-  position: relative !important; top: auto !important; left: auto !important; margin: 0 !important; transform: none !important;
+  position: relative !important; top: auto !important; left: auto !important; right: auto !important; bottom: auto !important;
+  margin: 0 !important; transform: none !important;
 }
-.ut-body .program_container .main ul.question_checkbox li.answer label { padding: 0 !important; line-height: 1.35 !important; }
+/* GuidedTrack caps the label at 85% of the row, which wrapped options early on a phone */
+.ut-body .program_container .main ul.question_checkbox li.answer label {
+  padding: 0 !important; line-height: 1.35 !important; max-width: none !important; flex: 1 1 auto; min-width: 0;
+}
 .program_container .main .answer:has(*[role="checkbox"][aria-checked="true"]) {
   border-color: var(--ct-blue); background: var(--ct-blue-tint);
 }
@@ -191,6 +217,25 @@ a[href*="guidedtrack.com"].powered_by, .powered_by { opacity: .75; }
   font-weight: 600; border-radius: 999px; max-width: 320px; margin: 4px auto 0;
 }
 .program_container .main ul.answers li.answer:only-child:hover { background: var(--ct-blue-dark); }
+
+/* "Other (please specify)" under a choice question: the same field as everywhere else, not GuidedTrack's
+   square box with side borders and a tick drawn over the typed text (path walk 2026-12-24). */
+.ut-body .program_container .main ul.answers li.edit-answer {
+  border: 0 !important; padding: 0 !important; margin: 0; background: none !important; box-shadow: none !important;
+}
+/* room on the right for the tick GuidedTrack shows once something is typed, so it never covers the text */
+.ut-body .program_container .main ul.answers li.edit-answer .form-control {
+  border: 1.5px solid var(--ct-line) !important; border-radius: 14px !important; padding: 13px 46px 13px 18px !important;
+  background: #fff !important; box-shadow: none;
+}
+.ut-body .program_container .main ul.answers li.edit-answer.selected .form-control { border-color: var(--ct-blue) !important; }
+.ut-body .program_container .main ul.answers li.edit-answer .form-control:focus {
+  border-color: var(--ct-blue) !important; box-shadow: 0 0 0 3px rgba(8, 133, 248, .16);
+}
+.ut-body .program_container .main ul.answers li.edit-answer::before,
+.ut-body .program_container .main ul.answers li.edit-answer::after,
+.ut-body .program_container .main ul.answers li.edit-answer .answer-container::before,
+.ut-body .program_container .main ul.answers li.edit-answer .answer-container::after { display: none !important; }
 
 /* ---------- buttons ---------- */
 /* main.css paints every .btn in the site's teal with !important, so these outrank it. */
@@ -319,7 +364,12 @@ a[href*="guidedtrack.com"].powered_by, .powered_by { opacity: .75; }
   background: #fff; border: 1px solid var(--ct-line); border-radius: 14px; box-shadow: 0 14px 34px rgba(35, 59, 71, .16); padding: 14px 16px;
 }
 .ut-share[hidden] { display: none; }
-.ut-share p { font-size: 14px; color: var(--ct-text); margin: 8px 0 12px; line-height: 1.45; }
+.ut-share p { font-size: 14px; color: var(--ct-text); margin: 8px 0 8px; line-height: 1.45; }
+/* the link the sentence above points at, which "Copy link" copies */
+.ut-share-url {
+  font: 600 14px var(--ut-font); color: var(--ct-dark); background: var(--ct-grey); border-radius: 9px;
+  padding: 7px 11px; margin: 0 0 12px; overflow-wrap: anywhere; user-select: all;
+}
 .ut-share-links { display: flex; flex-wrap: wrap; gap: 6px; }
 .ut-share-links a, .ut-share-links button {
   font: 600 14px var(--ut-font); color: var(--ct-dark); background: var(--ct-grey); border: 0; border-radius: 9px;

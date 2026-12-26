@@ -95,8 +95,7 @@
 	-- is opened from inside an item (that made "Back to Unstuck" return to the tracker again and again);
 	-- (3) the question a person leaves by has *back: no, so the page they return to has no back arrow
 	-- into the item (each page they can leave from starts with the ut-anchor marker, which that setting
-	-- needs). tests/test_unstuck.py checks all three. REMINDERS below still breaks rule 1: it cannot be
-	-- opened while reminder emails are off (no bell icon), and must be rebuilt this way before they go on.
+	-- needs). tests/test_unstuck.py checks all three, for Track your progress, Reminders and Reset.
 	Track your progress
 		*goto: trackShow
 
@@ -239,48 +238,41 @@
 	-- REMINDERS (Igor 2026-12-01). The page's bell icon opens this (shown only once email is set up on the
 	-- server). The morning after a day with at least one finished round, api/remind.js emails that day's
 	-- progress. Double opt-in: nothing is sent until the person clicks the link in the confirmation email.
+	-- Rebuilt 2026-12-25 on the rules of NO LOOP IN A MENU ITEM above (it closed through a *while loop, the
+	-- shape that froze the tracker): the screens are labels joined by *goto, every screen hides the bar,
+	-- every answer that closes the item jumps to remindEnd, its last line, and each question a person
+	-- leaves by has *back: no. The page after the email form starts again from its top on a reload, so the
+	-- sign-up call is guarded: it runs when a form was asked for (remindAsk = 1, set by the three answers
+	-- that lead to the form) or when the address typed differs from the last one sent (the back arrow
+	-- leads from that page to the form, where a mistyped address can be corrected). A reload alone sends
+	-- nothing again.
 	Reminders
-		*program: Unstuck - setup
-		>> remindStep = "menu"
-		*service: unstuckSuggest
-			*path: /api/remind
-			*method: POST
-			*send: {"action" -> "status", "id" -> boardId, "test" -> fast}
-			*success
-				>> remindState = it["state"]
-				>> remindEmail = it["email"]
-			*error
-				>> remindStep = "menu"
-		*if: remindState = "none"
-			*question: Get a reminder email?
-				*tip: The morning after a day you use Unstuck, we'll email you what you got done and a nudge to do another round. No email on days you don't use it, and you can stop anytime with one click.
-				Yes, set it up
-					>> remindStep = "pick"
-				No thanks
-		*if: remindState = "pending"
-			*question: Check your inbox: we sent a link to {remindEmail}.
-				*tip: Reminders start once you click it. Can't find it? Look in spam or promotions, or send it again.
-				OK
-				Send it again or use another email
-					>> remindStep = "pick"
-				Cancel reminders
-					>> remindStep = "stop"
-		*if: remindState = "on"
-			*question: Reminders are on for {remindEmail}.
-				*tip: You get one only the morning after a day you use Unstuck. Every email has a link to stop them.
-				Keep them
-				Stop reminders
-					>> remindStep = "stop"
-		*while: remindStep = "pick"
-			*page
-				*question: Your email address
-					*type: text
-					*placeholder: you@example.com
-					*save: remindEmailTry
-				*question: Newsletter (optional)
-					*type: checkbox
-					*save: remindNewsPicked
-					Also send me the Clearer Thinking newsletter
+		*goto: remindShow
+
+		*label: remindPick
+		*page
+			*html
+				<div class="ut-anchor"></div>
+				<style>.program_container .navigation_container { display: none !important; }</style>
+
+			*question: Your email address
+				*type: text
+				*placeholder: you@example.com
+				*save: remindEmailTry
+
+			*question: Newsletter (optional)
+				*type: checkbox
+				*save: remindNewsPicked
+				Also send me the Clearer Thinking newsletter
+		*html
+			<div class="ut-anchor"></div>
+			<style>.program_container .navigation_container { display: none !important; }</style>
+		*if: remindAsk = 0
+			*if: not (remindEmailTry = remindLastTry)
+				>> remindAsk = 1
+		*if: remindAsk = 1
+			>> remindAsk = 0
+			>> remindLastTry = remindEmailTry
 			>> remindNews = 0
 			*if: "Also send me the Clearer Thinking newsletter" in remindNewsPicked
 				>> remindNews = 1
@@ -295,37 +287,128 @@
 					>> remindEmailNew = it["email"]
 				*error
 					>> remindOk = -1
-			*if: remindOk = 1
-				>> remindState = "pending"
-				>> remindEmail = remindEmailNew
-				>> remindStep = "sent"
-			*if: remindOk = 0
-				*question: {remindMsg}
-					Try again
-					Never mind
-						>> remindStep = "done"
-			*if: remindOk = -1
-				Reminders can't be set up right now. Try again in a little while.
-				*button: OK
-				>> remindStep = "done"
-		*if: remindStep = "sent"
-			Almost done: we sent a link to {remindEmail}. Reminders start once you click it.
-			*button: Back to Unstuck
-		*if: remindStep = "stop"
-			*service: unstuckSuggest
-				*path: /api/remind
-				*method: POST
-				*send: {"action" -> "stop", "id" -> boardId, "test" -> fast}
-				*success
-					>> remindState = "none"
-				*error
-					>> remindState = remindState
-			*if: remindState = "none"
-				>> remindEmail = ""
-				Reminders are off. You won't get any more emails from Unstuck.
-			*if: not (remindState = "none")
-				Couldn't stop them right now. Try again in a little while, or use the link in any reminder email.
-			*button: Back to Unstuck
+		*if: remindOk = 1
+			>> remindState = "pending"
+			>> remindEmail = remindEmailNew
+			*goto: remindSent
+		*if: remindOk = 0
+			*goto: remindRetry
+
+		*question: Reminders can't be set up right now.
+			*tip: Try again in a little while.
+			*back: no
+			Back to Unstuck
+				*goto: remindEnd
+
+		*label: remindRetry
+		*html
+			<style>.program_container .navigation_container { display: none !important; }</style>
+
+		*question: {remindMsg}
+			*back: no
+			Try again
+				>> remindAsk = 1
+				*goto: remindPick
+			Never mind
+				*goto: remindEnd
+
+		*label: remindSent
+		*html
+			<style>.program_container .navigation_container { display: none !important; }</style>
+
+		*question: Almost done: we sent a link to {remindEmail}.
+			*tip: Reminders start once you click it.
+			*back: no
+			Back to Unstuck
+				*goto: remindEnd
+
+		*label: remindStop
+		*html
+			<div class="ut-anchor"></div>
+			<style>.program_container .navigation_container { display: none !important; }</style>
+		*service: unstuckSuggest
+			*path: /api/remind
+			*method: POST
+			*send: {"action" -> "stop", "id" -> boardId, "test" -> fast}
+			*success
+				>> remindState = "none"
+			*error
+				>> remindState = remindState
+		*if: remindState = "none"
+			>> remindEmail = ""
+			*goto: remindStopped
+
+		*question: Couldn't stop them right now.
+			*tip: Try again in a little while, or use the link in any reminder email.
+			*back: no
+			Back to Unstuck
+				*goto: remindEnd
+
+		*label: remindStopped
+		*html
+			<style>.program_container .navigation_container { display: none !important; }</style>
+
+		*question: Reminders are off.
+			*tip: You won't get any more emails from Unstuck.
+			*back: no
+			Back to Unstuck
+				*goto: remindEnd
+
+		*label: remindShow
+		*html
+			<div class="ut-anchor"></div>
+			<style>.program_container .navigation_container { display: none !important; }</style>
+		*program: Unstuck - setup
+		*service: unstuckSuggest
+			*path: /api/remind
+			*method: POST
+			*send: {"action" -> "status", "id" -> boardId, "test" -> fast}
+			*success
+				>> remindState = it["state"]
+				>> remindEmail = it["email"]
+			*error
+				>> remindState = remindState
+		*if: remindState = "pending"
+			*goto: remindPending
+		*if: remindState = "on"
+			*goto: remindOn
+
+		*question: Get a reminder email?
+			*tip: The morning after a day you use Unstuck, we'll email you what you got done and a nudge to do another round. No email on days you don't use it, and you can stop anytime with one click.
+			*back: no
+			Yes, set it up
+				>> remindAsk = 1
+				*goto: remindPick
+			No thanks
+				*goto: remindEnd
+
+		*label: remindPending
+		*html
+			<style>.program_container .navigation_container { display: none !important; }</style>
+
+		*question: Check your inbox: we sent a link to {remindEmail}.
+			*tip: Reminders start once you click it. Can't find it? Look in spam or promotions, or send it again.
+			*back: no
+			OK
+				*goto: remindEnd
+			Send it again or use another email
+				>> remindAsk = 1
+				*goto: remindPick
+			Cancel reminders
+				*goto: remindStop
+
+		*label: remindOn
+		*html
+			<style>.program_container .navigation_container { display: none !important; }</style>
+
+		*question: Reminders are on for {remindEmail}.
+			*tip: You get one only the morning after a day you use Unstuck. Every email has a link to stop them.
+			*back: no
+			Keep them
+				*goto: remindEnd
+			Stop reminders
+				*goto: remindStop
+		*label: remindEnd
 	Reset
 		-- See NO LOOP IN A MENU ITEM above: the marker, the hidden bar and *back: no keep the person from
 		-- going back into this question (after "Yes" the arrow led to pages that still showed the old task).
@@ -347,6 +430,7 @@
 				>> stuckCount = 0
 				>> stuckNote = ""
 				>> stepHint = ""
+				>> aiShown = []
 				>> nextNote = ""
 				>> planDate = ""
 				>> planKind = "none"
@@ -499,6 +583,7 @@
 >> nextNote = ""
 >> stuckNote = ""
 >> stepHint = ""
+>> aiShown = []
 
 ---------------------------------------------------------------------------------
 -- CAUSE
@@ -920,11 +1005,13 @@ Task: {taskName}
 	*default: actionDefault
 	*save: action
 
--- The step is saved: the pre-fill, the saved next step and the one-round notes are used up.
+-- The step is saved: the pre-fill, the saved next step, the one-round notes and the list of AI
+-- suggestions shown for this step are used up.
 >> actionDefault = ""
 >> nextNote = ""
 >> stepHint = ""
 >> stuckNote = ""
+>> aiShown = []
 >> resumeAt = "step"
 *goto: confirmStep
 
@@ -954,12 +1041,18 @@ Task: {taskName}
 		>> aiState = 3
 	*if: aiState = 0
 		>> aiCallsToday = aiCallsToday + 1
+		-- aiShown: the suggestions already shown for the step being chosen, sent along so the next one
+		-- differs (it used to come back reworded). Set here, where it is used: a run that began before
+		-- it existed never re-runs the top of the program.
+		*if: not aiShown
+			>> aiShown = []
 		*service: unstuckSuggest
 			*path: /api/suggest
 			*method: POST
-			*send: {"task" -> taskName, "previousActions" -> stepsDone, "stuckNote" -> stuckNote, "clientId" -> aiClientId}
+			*send: {"task" -> taskName, "previousActions" -> stepsDone, "shownSuggestions" -> aiShown, "stuckNote" -> stuckNote, "clientId" -> aiClientId}
 			*success
 				>> aiSuggestion = it["suggestion"]
+				>> aiShown.add(aiSuggestion)
 				>> aiState = 1
 			*error
 				>> aiErrorCode = it["code"]
