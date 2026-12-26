@@ -1,0 +1,412 @@
+"""The tip jar inside live blog posts: which posts carry it, where it sits in each, how it gets there.
+
+The tip jar is one HTML block, wix/tip_jar_web.html. In a Wix blog post it lives in an "HTML code" embed, and
+every placement has its own Stripe client_reference_id (REF in the block's script), so tips can be counted per
+post. wix/tip_jar_placements.json is the list of placements: the post, the block of the article the tip jar
+follows, and why there. This script works from that list.
+
+    python tip_jar_placements.py --rank                    # the most viewed posts of the last 90 days (GA4)
+    python tip_jar_placements.py --outline <slug>          # a post's blocks, numbered, to choose the place
+    python tip_jar_placements.py --check                   # every placement against the live posts; changes nothing
+    python tip_jar_placements.py --apply [--only <slug>]   # insert the tip jar and publish the post
+    python tip_jar_placements.py --remove [--only <slug>]  # take it out again and publish the post
+
+Safety, all of it checked live right before a post is touched:
+- a post whose draft holds unpublished changes is never published from here (that would push a teammate's
+  pending edit live), and neither is one whose draft differs from the live post;
+- a post that already carries a tip jar is left alone;
+- the article itself is never edited: after the write, the post minus the added blocks must equal the post
+  before, block for block, or the old content is put back and the run stops;
+- the content before each change is saved in wix/data/tip_jar_backups/ (not in git).
+
+Publishing a post's content moves its public "Updated" date to today (CLAUDE.md, the related_posts entry).
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+import hashlib
+import json
+import re
+import sys
+import time
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+SOURCE = ROOT / "wix" / "tip_jar_web.html"
+PLACEMENTS = ROOT / "wix" / "tip_jar_placements.json"
+BACKUPS = ROOT / "wix" / "data" / "tip_jar_backups"
+SITE = "https://www.clearerthinking.org"
+
+# The embed's frame on desktop (on phones Wix fits the height to the content). The card is 501 px tall in the
+# 740 px article column; 525 leaves room for one more wrapped line. The post of 2026-12-24 shows 501 because
+# the Wix editor re-measures an embed when somebody opens the post in it.
+EMBED_WIDTH, EMBED_HEIGHT = "940", "525"
+REF_LINE = re.compile(r"var REF = '([^']*)';")
+REF_OK = re.compile(r"[A-Za-z0-9_-]{1,200}")  # what Stripe keeps as a client_reference_id
+MARK = 'class="tj-card"'  # tells a tip jar from the other HTML embeds of a post (sponsor box, rating box)
+EMPTY_PARAGRAPH = {"type": "PARAGRAPH", "nodes": [], "paragraphData": {"textStyle": {"textAlignment": "AUTO"}}}
+
+
+class PlacementError(Exception):
+    """A placement that cannot be made safely. The message says why."""
+
+
+# --- the block -----------------------------------------------------------------------------------------------
+def ref_for(slug: str, copy_version: int = 1) -> str:
+    """The Stripe reference of the tip jar in one post: tipjar_web_<slug>_v<copy version>."""
+    clean = re.sub(r"[^A-Za-z0-9_-]+", "-", slug).strip("-")
+    ref = f"tipjar_web_{clean}_v{copy_version}"
+    if not clean or not REF_OK.fullmatch(ref):
+        raise PlacementError(f"no valid Stripe reference can be made from the slug {slug!r}")
+    return ref
+
+
+def embed_html(source: str, ref: str) -> str:
+    """The block as it goes into a post: the source without its HTML comments, carrying this placement's REF."""
+    if not REF_OK.fullmatch(ref):
+        raise PlacementError(f"{ref!r} is not a valid Stripe reference")
+    if len(REF_LINE.findall(source)) != 1:
+        raise PlacementError("the source must hold exactly one \"var REF = '...';\" line")
+    html = re.sub(r"<!--[\s\S]*?-->\n?", "", source)
+    return REF_LINE.sub(lambda _: f"var REF = '{ref}';", html)
+
+
+def tip_jar_ref(node: dict) -> str | None:
+    """The REF of a tip jar embed, or None when the node is anything else."""
+    html = (node.get("htmlData") or {}).get("html", "") if node.get("type") == "HTML" else ""
+    found = REF_LINE.search(html)
+    return found.group(1) if found and MARK in html else None
+
+
+def tip_jars(rich: dict) -> list[str]:
+    return [ref for ref in map(tip_jar_ref, rich.get("nodes", [])) if ref]
+
+
+# --- the article ---------------------------------------------------------------------------------------------
+def text_of(node) -> str:
+    """All the text inside a node, in reading order."""
+    out: list[str] = []
+
+    def walk(n):
+        if isinstance(n, dict):
+            if "textData" in n:
+                out.append(n["textData"].get("text", ""))
+            for child in n.get("nodes", []):
+                walk(child)
+        elif isinstance(n, list):
+            for child in n:
+                walk(child)
+
+    walk(node)
+    return "".join(out)
+
+
+def is_spacer(node: dict) -> bool:
+    return node.get("type") == "PARAGRAPH" and not text_of(node).strip()
+
+
+def _ids(rich: dict) -> set[str]:
+    found: set[str] = set()
+
+    def walk(n):
+        if isinstance(n, dict):
+            if n.get("id"):
+                found.add(n["id"])
+            for child in n.get("nodes", []):
+                walk(child)
+
+    for node in rich.get("nodes", []):
+        walk(node)
+    return found
+
+
+def place(rich: dict, after_id: str, after_text: str, html: str) -> tuple[dict, list[str]]:
+    """A copy of the document with the tip jar right after the top-level block `after_id`, with an empty
+    paragraph on each side of it (the way these posts space their embeds). Returns it and the ids it added.
+
+    `after_text` is how that block's text begins: a guard against a placement written for another version of
+    the article. Blocks inside a list or a table cannot be anchors, so a list is never split.
+    """
+    ref = REF_LINE.search(html)
+    if not ref or MARK not in html:
+        raise PlacementError("the block to insert is not a tip jar")
+    if tip_jars(rich):
+        raise PlacementError("the post already carries a tip jar")
+    nodes = rich.get("nodes", [])
+    at = [i for i, n in enumerate(nodes) if n.get("id") == after_id]
+    if len(at) != 1:
+        raise PlacementError(f"block {after_id!r} is not a top-level block of the post")
+    i = at[0]
+    if not after_text or not text_of(nodes[i]).strip().startswith(after_text.strip()):
+        raise PlacementError(f"block {after_id!r} no longer begins with {after_text!r}")
+    while i + 1 < len(nodes) and is_spacer(nodes[i + 1]):  # keep the article's own spacing above the tip jar
+        i += 1
+    taken = _ids(rich)
+    stem = "tj" + hashlib.sha1(ref.group(1).encode()).hexdigest()[:8]
+
+    def new_id(suffix: str) -> str:
+        candidate = stem + suffix
+        if candidate in taken:
+            raise PlacementError(f"the post already has a block with the id {candidate}")
+        taken.add(candidate)
+        return candidate
+
+    jar = {"type": "HTML", "id": new_id(""), "nodes": [], "htmlData": {
+        "containerData": {"width": {"custom": EMBED_WIDTH}, "alignment": "CENTER", "spoiler": {},
+                          "height": {"custom": EMBED_HEIGHT}, "textWrap": True},
+        "html": html, "source": "HTML"}}
+    added = [jar]
+    if not is_spacer(nodes[i]):
+        added.insert(0, {**copy.deepcopy(EMPTY_PARAGRAPH), "id": new_id("a")})
+    if i + 1 >= len(nodes) or not is_spacer(nodes[i + 1]):
+        added.append({**copy.deepcopy(EMPTY_PARAGRAPH), "id": new_id("b")})
+    out = copy.deepcopy(rich)
+    out["nodes"][i + 1:i + 1] = added
+    return out, [n["id"] for n in added]
+
+
+def without(rich: dict, ids: list[str]) -> dict:
+    """A copy of the document without the top-level blocks that have these ids."""
+    out = copy.deepcopy(rich)
+    out["nodes"] = [n for n in out.get("nodes", []) if n.get("id") not in set(ids)]
+    return out
+
+
+def first_difference(before: dict, after: dict) -> str | None:
+    """None when two documents are the same; otherwise a short description of the first thing that differs."""
+    if before == after:
+        return None
+    a, b = before.get("nodes", []), after.get("nodes", [])
+    if len(a) != len(b):
+        return f"{len(a)} blocks before, {len(b)} after"
+    for i, (x, y) in enumerate(zip(a, b)):
+        if x != y:
+            return f"block {i} ({x.get('type')}, id {x.get('id')}) changed"
+    return "something outside the blocks changed (document style or metadata)"
+
+
+def outline(rich: dict, width: int = 150) -> list[str]:
+    """One line per top-level block that has something in it: position, id, how far into the article's words
+    the block ENDS, kind, and how its text begins. Empty paragraphs are left out."""
+    nodes = rich.get("nodes", [])
+    counts = [len(text_of(n).split()) for n in nodes]
+    total, seen, lines = sum(counts) or 1, 0, []
+    for i, (node, words) in enumerate(zip(nodes, counts)):
+        seen += words
+        if is_spacer(node):
+            continue
+        kind = node.get("type", "?")
+        if kind == "HEADING":
+            kind = f"H{(node.get('headingData') or {}).get('level', '?')}"
+        elif kind == "HTML":
+            kind = "TIP JAR" if tip_jar_ref(node) else "HTML"
+        elif kind in ("BULLETED_LIST", "ORDERED_LIST"):
+            kind = f"{kind[:2]}L x{len(node.get('nodes', []))}"
+        elif kind == "BUTTON":
+            kind = "BUTTON " + ((node.get("buttonData") or {}).get("text") or "")
+        text = re.sub(r"\s+", " ", text_of(node)).strip()
+        if len(text) > width:
+            text = text[:width].rstrip() + "…"
+        lines.append(f"{i:>3} {node.get('id', ''):<12} {round(100 * seen / total):>3}% {kind:<10} {words:>4}w  {text}")
+    return lines
+
+
+# --- the list of placements ----------------------------------------------------------------------------------
+def load_placements() -> dict:
+    return json.loads(PLACEMENTS.read_text(encoding="utf-8"))
+
+
+def save_placements(data: dict) -> None:
+    PLACEMENTS.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+# --- Wix -----------------------------------------------------------------------------------------------------
+def _wix():
+    import wix_publish_hub as wix
+    return wix
+
+
+def fetch(slug: str) -> tuple[dict, dict]:
+    """The live post and its draft, both with their content."""
+    wix = _wix()
+    post = wix._call("GET", f"/posts/slugs/{slug}?fieldsets=RICH_CONTENT&fieldsets=URL")["post"]
+    draft = wix._call("GET", f"/draft-posts/{post['id']}?fieldsets=RICH_CONTENT")["draftPost"]
+    return post, draft
+
+
+def safe_to_publish(post: dict, draft: dict) -> str | None:
+    """None when publishing the draft would publish our change and nothing else; otherwise the reason not to."""
+    if draft.get("hasUnpublishedChanges"):
+        return "its draft holds unpublished changes"
+    return first_difference(post.get("richContent") or {}, draft.get("richContent") or {}) and \
+        "its draft differs from the live post"
+
+
+def _write(slug: str, new: dict, before: dict, added_or_removed: list[str], removing: bool) -> None:
+    """PATCH the draft, check that nothing but our blocks changed (else put the old content back), publish,
+    and check the live post the same way."""
+    wix = _wix()
+    post, draft = fetch(slug)
+    pid = post["id"]
+    BACKUPS.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    (BACKUPS / f"{slug[:80]}_{stamp}.json").write_text(json.dumps(before), encoding="utf-8")
+
+    def problem(document: dict) -> str | None:
+        if removing:
+            return first_difference(without(before, added_or_removed), document)
+        return first_difference(before, without(document, added_or_removed))
+
+    wix._call("PATCH", f"/draft-posts/{pid}", {"draftPost": {"id": pid, "richContent": new}})
+    saved = wix._call("GET", f"/draft-posts/{pid}?fieldsets=RICH_CONTENT")["draftPost"]["richContent"]
+    wrong = problem(saved)
+    if wrong:
+        wix._call("PATCH", f"/draft-posts/{pid}", {"draftPost": {"id": pid, "richContent": before}})
+        raise PlacementError(f"{slug}: Wix saved something else than was sent ({wrong}); the old content was put "
+                             "back in the draft, which was not published. Look at the post before going on.")
+    wix._call("POST", f"/draft-posts/{pid}/publish")
+    live = wix._call("GET", f"/posts/{pid}?fieldsets=RICH_CONTENT")["post"]["richContent"]
+    wrong = problem(live)
+    if wrong:
+        raise PlacementError(f"{slug}: the published post is not what was sent ({wrong}). Look at it now.")
+
+
+def check(data: dict, only: str | None = None) -> list[dict]:
+    """Every placement tried against the live post without writing anything."""
+    source, rows = SOURCE.read_text(encoding="utf-8"), []
+    for p in data["placements"]:
+        if only and p["slug"] != only:
+            continue
+        row = {"slug": p["slug"], "state": p.get("state", "planned")}
+        try:
+            post, draft = fetch(p["slug"])
+            rich, nodes = post["richContent"], post["richContent"]["nodes"]
+            if p.get("state") == "live":
+                row["ok"] = tip_jars(rich) == [ref_for(p["slug"], data["copy_version"])]
+                row["note"] = "live with its tip jar" if row["ok"] else "marked live, but the post has no such tip jar"
+            else:
+                new, added = place(rich, p["after_id"], p["after_text"], embed_html(source, ref_for(p["slug"], data["copy_version"])))
+                at = [n["id"] for n in new["nodes"]].index(added[0])
+                shown = [n for n in new["nodes"][at + len(added):] if not is_spacer(n)]
+                row.update(ok=True, blocked=safe_to_publish(post, draft),
+                           after=re.sub(r"\s+", " ", text_of(next(n for n in nodes if n["id"] == p["after_id"])))[:70],
+                           before=(shown[0].get("type", "") + ": " + re.sub(r"\s+", " ", text_of(shown[0]))[:60]) if shown else "(end of the article)",
+                           words_before=round(100 * sum(len(text_of(n).split()) for n in new["nodes"][:at]) /
+                                              max(1, sum(len(text_of(n).split()) for n in nodes))))
+        except (PlacementError, RuntimeError, KeyError) as e:
+            row.update(ok=False, note=str(e)[:300])
+        rows.append(row)
+        time.sleep(0.2)
+    return rows
+
+
+def apply(data: dict, only: str | None = None, pause: float = 1.0) -> None:
+    source = SOURCE.read_text(encoding="utf-8")
+    for p in data["placements"]:
+        if (only and p["slug"] != only) or p.get("state") == "live" or p.get("hold"):
+            continue
+        post, draft = fetch(p["slug"])
+        blocked = safe_to_publish(post, draft)
+        if blocked:
+            print(f"  skipped {p['slug']}: {blocked}")
+            continue
+        before = draft["richContent"]
+        new, added = place(before, p["after_id"], p["after_text"], embed_html(source, ref_for(p["slug"], data["copy_version"])))
+        _write(p["slug"], new, before, added, removing=False)
+        p.update(state="live", published=date.today().isoformat(), added_ids=added)
+        save_placements(data)
+        print(f"  live: {SITE}/post/{p['slug']}", flush=True)
+        time.sleep(pause)
+
+
+def remove(data: dict, only: str | None = None, pause: float = 1.0) -> None:
+    for p in data["placements"]:
+        if (only and p["slug"] != only) or p.get("state") != "live":
+            continue
+        post, draft = fetch(p["slug"])
+        blocked = safe_to_publish(post, draft)
+        if blocked:
+            print(f"  left alone {p['slug']}: {blocked}")
+            continue
+        before = draft["richContent"]
+        gone = [i for i in p.get("added_ids", []) if i in {n.get("id") for n in before["nodes"]}]
+        new = without(before, gone)
+        if tip_jars(new):
+            raise PlacementError(f"{p['slug']}: a tip jar would remain after removing the blocks this script added")
+        _write(p["slug"], new, before, gone, removing=True)
+        p.update(state="removed", removed=date.today().isoformat())
+        save_placements(data)
+        print(f"  removed from {p['slug']}", flush=True)
+        time.sleep(pause)
+
+
+# --- GA4 -----------------------------------------------------------------------------------------------------
+def most_viewed(days: int = 90, limit: int = 20, end: date | None = None) -> list[dict]:
+    """Blog posts by views over the `days` up to `end` (yesterday by default; the GA4 property runs on US
+    Eastern time). A post is one lower-cased /post/... path, so the old dated addresses stay separate posts."""
+    from google.analytics.data_v1beta.types import (DateRange, Dimension, Filter, FilterExpression, Metric,
+                                                    RunReportRequest)
+
+    import ga4_client
+    from local_ipv4 import force_ipv4
+
+    force_ipv4()
+    end = end or date.today() - timedelta(days=1)
+    start = end - timedelta(days=days - 1)
+    report = ga4_client.get_client().run_report(RunReportRequest(
+        property=ga4_client.property_path(),
+        date_ranges=[DateRange(start_date=start.isoformat(), end_date=end.isoformat())],
+        dimensions=[Dimension(name="pagePath")],
+        metrics=[Metric(name="screenPageViews"), Metric(name=ga4_client.USERS_METRIC)],
+        dimension_filter=FilterExpression(filter=Filter(field_name="pagePath", string_filter=Filter.StringFilter(
+            match_type=Filter.StringFilter.MatchType.BEGINS_WITH, value="/post/"))),
+        limit=100000))
+    return rank_rows([(r.dimension_values[0].value, int(r.metric_values[0].value), int(r.metric_values[1].value))
+                      for r in report.rows], limit)
+
+
+def rank_rows(rows: list[tuple[str, int, int]], limit: int) -> list[dict]:
+    """(path, views, users) rows -> the `limit` most viewed posts. Paths that differ only in letter case or a
+    trailing slash are one post; users of merged paths are added, so they can count a visitor twice."""
+    totals: dict[str, list[int]] = {}
+    for path, views, users in rows:
+        key = path.lower().rstrip("/")
+        if key == "/post":
+            continue
+        entry = totals.setdefault(key, [0, 0])
+        entry[0] += views
+        entry[1] += users
+    ranked = sorted(totals.items(), key=lambda kv: (-kv[1][0], kv[0]))[:limit]
+    return [{"slug": path[len("/post/"):], "views": v, "users": u} for path, (v, u) in ranked]
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--rank", action="store_true")
+    ap.add_argument("--days", type=int, default=90)
+    ap.add_argument("--limit", type=int, default=20)
+    ap.add_argument("--outline", metavar="SLUG")
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--apply", action="store_true")
+    ap.add_argument("--remove", action="store_true")
+    ap.add_argument("--only", metavar="SLUG")
+    args = ap.parse_args()
+    try:
+        if args.rank:
+            for n, row in enumerate(most_viewed(args.days, args.limit), 1):
+                print(f"{n:>3} {row['views']:>7} views {row['users']:>7} users  {row['slug']}")
+        elif args.outline:
+            print("\n".join(outline(fetch(args.outline)[0]["richContent"])))
+        elif args.check:
+            for row in check(load_placements(), args.only):
+                print(json.dumps(row, ensure_ascii=False))
+        elif args.apply:
+            apply(load_placements(), args.only)
+        elif args.remove:
+            remove(load_placements(), args.only)
+        else:
+            ap.print_help()
+    except PlacementError as e:
+        sys.exit(f"stopped: {e}")
