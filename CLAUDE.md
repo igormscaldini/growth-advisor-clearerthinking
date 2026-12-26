@@ -733,6 +733,14 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   Sitemap `<loc>` values are XML-escaped (`&apos;`), so unescape or you emit 404 links. Article BODY
   links are server-rendered and crawlable, but the /blog and /clearer-thinking-tools galleries are not:
   they expose 3 and 0 links respectively in raw HTML, which is the real cause of CT's indexing backlog.
+- Gmail drafts with a link go through `gmail_draft.py`, never the claude.ai Gmail connector (Igor, 2026-12-26: "drop the
+  Google redirect address for every email you draft"). Measured that day: the connector's `create_draft` and `update_draft`
+  store every address as `https://www.google.com/url?q=<address>&source=gmail&ust=<write time + 24 h>&sa=E` (as the visible
+  text with a plain `body`, as the `href` with `htmlBody`, even for a bare address), an unsigned redirect that opens Google's
+  "Redirect Notice". The tool uses the shared token below, reads the draft back in raw form and exits 1 if a typed link is
+  missing or a redirect appeared; `--check <draft id>` audits any existing draft; `--reply-to <message id>` writes inside a
+  conversation; it never sends. The task runner's guard treats it as outward (`KNOWN_CHANGERS`). Bot drafts
+  (`task_actions.create_gmail_draft`, which the tool reuses) were never affected.
 - Gmail: SMTP app passwords are blocked from GitHub Actions; send and read through the Gmail API
   with the shared Google token (`secrets/ga4-token.json`, scopes incl. gmail.send/modify).
   IMPORTANT: mail sent from Igor's address to itself is filed under Sent ONLY (no INBOX, no UNREAD), so

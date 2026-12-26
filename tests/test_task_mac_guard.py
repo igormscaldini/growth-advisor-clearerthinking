@@ -83,6 +83,7 @@ def test_local_commands_are_free_in_a_normal_task(command):
     ".venv/bin/python reactivate_segment.py seg_123",
     ".venv/bin/python reports/x_src/apply_changes.py",
     ".venv/bin/python wix_publish_hub.py --sync",
+    ".venv/bin/python gmail_draft.py --to someone@example.org --subject s --body hello",
     ".venv/bin/python related_posts.py --apply --only some-slug",
     ".venv/bin/python stripe_navigator_subscribers.py --rebuild",
     ".venv/bin/python task_bot.py",
