@@ -74,7 +74,7 @@ def tally(rows):
         "le3": sum(w <= 3 for w in with_text),
         "med_text": statistics.median(with_text) if with_text else 0,
         "max_words": max(words),
-        "real": sum(r["who"] in "FP" for r in rows),
+        "real": sum(r["who"] in ("F", "P") for r in rows),
         "char": sum(r["who"] == "C" for r in rows),
         "nobody": sum(r["who"] == "N" for r in rows),
         "D": sum(r["bg"] == "D" for r in rows),
