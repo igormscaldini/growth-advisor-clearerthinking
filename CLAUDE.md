@@ -416,14 +416,28 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   Each placement has its own Stripe `client_reference_id` (`tipjar_web_<slug>_v<copy version>`, `tipjar_nl_...`), saved
   on the Checkout Session of Payment Link `cNibJ00w343p1jTgX1ak00E`: count tips per placement with
   `Session.list(payment_link=...)`. Placed right after the article's strongest section. How: beehiiv = `insertAfter`
-  with `<pre data-type="htmlSnippet"><code>` + the escaped block; Wix = one `ExecuteWixAPI` read-modify-write of the
-  draft post's `richContent` (the file goes in as an attachment, so it never passes through the model; an HTML node
-  with `containerData` width 940, height 525; no `action`, so the post stays a draft; compare every other node after).
-  Measured: in the 740 px article column the card is 501 px tall and 609 with "Other amount" open, which pushed the Tip
-  button out of the mockup's 501 px frame, hence `fit()` (hides the description while that field is open); beehiiv adds
-  its own utm parameters to the Stripe links and the amount still pre-fills; about 2 s after an API edit beehiiv saves
-  the draft again and the hashes of blocks holding italics or emoji change while their HTML does not, so re-read
-  before a second edit.
+  with `<pre data-type="htmlSnippet"><code>` + the escaped block; Wix = `tip_jar_placements.py` (`--rank`,
+  `--outline <slug>`, `--check`, `--apply`, `--remove`, the last three take `--only <slug>`), through the local Wix
+  key. It works from `wix/tip_jar_placements.json` (one entry per post: the top-level block the tip jar follows, why,
+  state), inserts the block as an HTML node (`containerData` width 940, height 525) between blank paragraphs,
+  publishes, checks that nothing else in the article changed (puts the old content back if it did) and keeps the
+  content from before in `wix/data/tip_jar_backups/`. Since 2026-12-26 the tip jar is in the 20 most viewed posts
+  (Igor's request; GA4 views of the 90 days to Dec 25, a 12-month ranking is full of dead one-off spikes), all copy
+  Version 1; impact review on his calendar for 2027-02-24.
+  Wix traps found on the way: `hasUnpublishedChanges` cannot tell whether someone has a pending edit, because opening
+  a post in the editor auto-saves re-measured embed heights (131 of 640 posts carry the flag), so `pending_edit()`
+  compares draft and live field by field and ignores those heights; the editor publishes the DRAFT, and an editor tab
+  opened before an API publish saves its stale copy over it (the Dec 24 post's draft lost its tip jar that way;
+  `--check` reports it); a republish moves the post's public "Updated" date; to try a rich-content change safely, copy
+  the article into a scratch draft (`POST /draft-posts`), edit, compare, `DELETE /draft-posts/<id>?permanent=true`.
+  Measured: in the 740 px article column the card is 501 px tall (Wix fits the frame to it) and 609 with "Other
+  amount" open, which pushed the Tip button out of the mockup's 501 px frame, hence `fit()` (hides the description
+  while that field is open); on a phone the card is 318 x 587. To look at a live embed with headless Chrome: embeds
+  load only when scrolled to (`[data-hook="html-component"]`), and with a device scale factor above 1 a cross-origin
+  embed is laid out at width / scale (the card looks half as wide), so test phone widths at scale 1. beehiiv adds its
+  own utm parameters to the Stripe links and the amount still pre-fills; about 2 s after an API edit beehiiv saves the
+  draft again and the hashes of blocks holding italics or emoji change while their HTML does not, so re-read before a
+  second edit.
 - `gtm/`: sources of the GTM-WGXZSLV Custom HTML tags (blog audio tracking; `coaching_fab_tools.html` = the
   "Get Coaching" floating button for programs.* pages, trigger scoped by Page Hostname, assessment in
   `reports/coaching_fab_tools_assessment_2026-10-19.html`). The container is SHARED by www (Wix) and programs.*.

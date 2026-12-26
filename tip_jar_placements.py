@@ -307,6 +307,18 @@ def _write(slug: str, pid: str, new: dict, before: dict, added_or_removed: list[
     raise PlacementError(f"{slug}: the published post is not what was sent ({wrong}). Look at it now.")
 
 
+def live_status(post: dict, draft: dict, ref: str) -> tuple[bool, str]:
+    """Whether a placement marked live is really there, and whether the post's draft would keep it.
+
+    The Wix editor publishes the draft. A draft saved from an editor tab that was opened before the tip jar went in
+    does not have it (seen on the first placement, 2026-12-24), so publishing from that tab would take it out."""
+    if tip_jars(post["richContent"]) != [ref]:
+        return False, "marked live, but the post has no such tip jar"
+    if tip_jars(draft["richContent"]) != [ref]:
+        return True, "live with its tip jar, but its draft has none: publishing this post from the Wix editor would drop it"
+    return True, "live with its tip jar"
+
+
 def check(data: dict, only: str | None = None) -> list[dict]:
     """Every placement tried against the live post without writing anything."""
     source, rows = SOURCE.read_text(encoding="utf-8"), []
@@ -318,8 +330,7 @@ def check(data: dict, only: str | None = None) -> list[dict]:
             post, draft = fetch(p["slug"])
             rich, nodes = post["richContent"], post["richContent"]["nodes"]
             if p.get("state") == "live":
-                row["ok"] = tip_jars(rich) == [ref_for(p["slug"], data["copy_version"])]
-                row["note"] = "live with its tip jar" if row["ok"] else "marked live, but the post has no such tip jar"
+                row["ok"], row["note"] = live_status(post, draft, ref_for(p["slug"], data["copy_version"]))
             else:
                 new, added = place(draft["richContent"], p["after"], embed_html(source, ref_for(p["slug"], data["copy_version"])))
                 at = [n["id"] for n in new["nodes"]].index(added[0])

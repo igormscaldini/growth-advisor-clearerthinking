@@ -222,6 +222,24 @@ def test_a_real_pending_edit_is_named(change, said):
 
 
 # --- reading an article --------------------------------------------------------------------------------------
+def jar_node(ref):
+    return {"type": "HTML", "id": "j", "nodes": [], "htmlData": {"html": JAR.replace("tipjar_web_x_v1", ref), "source": "HTML"}}
+
+
+def test_live_status_tells_the_three_cases():
+    with_jar, without_jar = doc(para("a", "x"), jar_node("tipjar_web_x_v1")), doc(para("a", "x"))
+    # Live and draft both hold it.
+    assert t.live_status({"richContent": with_jar}, {"richContent": with_jar}, "tipjar_web_x_v1") == (True, "live with its tip jar")
+    # The first placement (2026-12-24), as read on 2026-12-26: live has it, the draft an editor tab saved 1.5 hours
+    # after publication does not.
+    ok, note = t.live_status({"richContent": with_jar}, {"richContent": without_jar}, "tipjar_web_x_v1")
+    assert ok and "its draft has none" in note
+    # Gone from the live post, or another post's tip jar in its place.
+    assert t.live_status({"richContent": without_jar}, {"richContent": with_jar}, "tipjar_web_x_v1")[0] is False
+    other = doc(para("a", "x"), jar_node("tipjar_web_y_v1"))
+    assert t.live_status({"richContent": other}, {"richContent": other}, "tipjar_web_x_v1")[0] is False
+
+
 def test_outline_numbers_blocks_and_says_how_far_in_each_ends():
     # 10 words in all: 2 in the heading, 3 in the first paragraph, 5 in the last.
     rich = doc(heading("h", "Two words"), para("a", "one two three"), para("s"), para("b", "four five six seven eight"))
