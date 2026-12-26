@@ -438,54 +438,64 @@ def notify(subject: str, body: str) -> None:
                                header_tag="accountability", to_inbox=True)
 
 
-# --- the two steps ---------------------------------------------------------------------------------------------------
+# --- the steps -------------------------------------------------------------------------------------------------------
+
+def not_paired(svc, sid: str) -> set[str]:
+    """Every address on the sheet's "Not paired" tab: people who must get no intro."""
+    return {norm(r[0]) for r in read_tab(svc, sid, "Not paired")[1:] if r and "@" in r[0]}
+
 
 def match(round_name: str, tab: str, force: bool = False) -> dict:
+    cfg = ROUNDS[round_name]
     svc, sid = sheets(), sheet_id()
     if tab_exists(svc, sid, tab) and not force:
         print(f"'{tab}' already exists: matching skipped (pass --force to rebuild it)")
         return {"skipped": True}
-    excluded = {norm(r[0]) for r in read_tab(svc, sid, "Not paired")[1:] if r and "@" in r[0]}
-    people = eligible_people(gt_rows(), excluded)
+    people = eligible_people(gt_rows(), not_paired(svc, sid))
     bad = invalid_in_beehiiv(sorted(people))
     for e in bad:
         people.pop(e)
+    previous: set[frozenset] = set()
+    for earlier in cfg["after"]:
+        previous |= met_pairs(records(read_tab(svc, sid, f"{earlier} (to send)")))
     reviewed = []
-    for r in records(read_tab(svc, sid, round_name)):
-        reviewed.append({"emails": [r.get("Person A", ""), r.get("Person B", ""), r.get("Person C", "")],
+    for r in records(read_tab(svc, sid, cfg["reviewed"])):
+        reviewed.append({"emails": [r.get(k, "") for k in PEOPLE_COLUMNS],
                          "match": r.get("Match", ""), "why": r.get("Why", ""), "check": r.get("Check", ""),
                          "minor": "under 18" in (r.get("Check") or "")})
-    kept, leftovers = keep_pairs(reviewed, people)
+    kept, leftovers = keep_pairs(reviewed, people, previous)
     method = "none needed"
     new: list[dict] = []
     if leftovers:
         try:
-            new = claude_pairs(leftovers, people, kept)
+            new = claude_pairs(leftovers, people, kept, previous)
             method = "Claude"
-            validate_plan(kept + new, people)
+            validate_plan(kept + new, people, previous)
         except Exception as e:  # noqa: BLE001
             print(f"[warn] Claude matching failed ({type(e).__name__}); using the word-overlap matcher")
-            kept, _ = keep_pairs(reviewed, people)  # undo any group of three Claude made
-            new = fallback_pairs(leftovers, people, kept)
+            kept, _ = keep_pairs(reviewed, people, previous)  # undo any group of three Claude made
+            new = fallback_pairs(leftovers, people, kept, previous)
             method = "word overlap (Claude failed)"
     plan = kept + new
-    validate_plan(plan, people)
+    validate_plan(plan, people, previous)
     plan.sort(key=lambda p: (people[p["emails"][0]]["gender"] != "Woman", p in kept))
-    rows = [SEND_HEADERS]
+    today = datetime.now(timezone.utc)
+    rows = [SEND_HEADERS + [DRAFT_HEADER]]
     for i, p in enumerate(plan, 1):
         es = p["emails"] + [""] * (3 - len(p["emails"]))
         check = p.get("check") or ""
         if p.get("minor") and "under 18" not in check:
             check = (check + "; " if check else "") + "may be under 18 (check before sending)"
         if p not in kept:
-            check = (check + "; " if check else "") + "new pair, matched on Nov 30"
+            check = (check + "; " if check else "") + f"new pair, matched on {today:%b} {today.day}"
         rows.append([i, GROUPS[people[p["emails"][0]]["gender"]], *[people[e]["email"] if e else "" for e in es],
                      *[people[e]["project"] if e else "" for e in es], p.get("match") or "", p.get("why") or "",
-                     check, not p.get("minor"), ""])
+                     check, not p.get("minor"), "", ""])
     write_tab(svc, sid, tab, rows)
     held = sum(1 for r in rows[1:] if r[11] is False)
     return {"pairs": len(plan), "people": len(people), "kept": len(kept), "new": len(new), "method": method,
-            "invalid": len(bad), "held": held, "trios": sum(1 for p in plan if len(p["emails"]) == 3)}
+            "invalid": len(bad), "held": held, "trios": sum(1 for p in plan if len(p["emails"]) == 3),
+            "met_before": len(previous)}
 
 
 def write_tab(svc, sid: str, tab: str, rows: list[list]) -> None:
@@ -499,7 +509,7 @@ def write_tab(svc, sid: str, tab: str, rows: list[list]) -> None:
     gid = next(s["properties"]["sheetId"] for s in svc.get(spreadsheetId=sid).execute()["sheets"]
                if s["properties"]["title"] == tab)
     n = len(rows)
-    widths = [45, 60, 230, 230, 160, 260, 260, 200, 85, 230, 260, 55, 150]
+    widths = [45, 60, 230, 230, 160, 260, 260, 200, 85, 230, 260, 55, 150, 150]
     reqs = [{"setDataValidation": {"range": {"sheetId": gid, "startRowIndex": 1, "endRowIndex": n,
                                              "startColumnIndex": 11, "endColumnIndex": 12},
                                    "rule": {"condition": {"type": "BOOLEAN"}}}},
@@ -523,7 +533,7 @@ def plan_rows(values: list[list[str]]) -> list[tuple[int, dict]]:
         raise ValueError("the to-send tab does not have the expected columns")
     out, seen = [], []
     for i, r in enumerate(recs, start=2):
-        es = [norm(r[k]) for k in ("Person A", "Person B", "Person C") if norm(r[k])]
+        es = [norm(r[k]) for k in PEOPLE_COLUMNS if norm(r[k])]
         if not es:
             continue
         if len(es) < 2 or any("@" not in e for e in es):
@@ -541,60 +551,165 @@ def is_ticked(value) -> bool:
     return str(value).strip().upper() == "TRUE"
 
 
-def send(round_name: str, tab: str, now_ok: bool) -> dict:
+def to_send(rows: list[tuple[int, dict]]) -> list[tuple[int, dict]]:
+    """The ticked rows that have no "Sent at"."""
+    return [(n, r) for n, r in rows if is_ticked(r.get("Send")) and not (r.get("Sent at") or "").strip()]
+
+
+def draft_id_of(r: dict) -> str:
+    return (r.get(DRAFT_HEADER) or "").strip()
+
+
+def raw_of(msg: MIMEText) -> str:
+    return base64.urlsafe_b64encode(msg.as_bytes()).decode()
+
+
+def set_cell(svc, sid: str, tab: str, column: str, row: int, value: str) -> None:
+    svc.values().update(spreadsheetId=sid, range=f"'{tab}'!{column}{row}", valueInputOption="RAW",
+                        body={"values": [[value]]}).execute()
+
+
+def label_id(g, name: str) -> str:
+    """Id of the Gmail label `name`, created when missing."""
+    for lab in g.users().labels().list(userId="me").execute().get("labels", []):
+        if lab["name"] == name:
+            return lab["id"]
+    return g.users().labels().create(userId="me", body={
+        "name": name, "labelListVisibility": "labelShow", "messageListVisibility": "show"}).execute()["id"]
+
+
+def labelled_drafts(g, lab: str) -> list[str]:
+    """Ids of every draft that carries the label."""
+    out, page = [], None
+    while True:
+        res = g.users().drafts().list(userId="me", maxResults=500, pageToken=page).execute()
+        for d in res.get("drafts", []):
+            m = g.users().messages().get(userId="me", id=d["message"]["id"], format="minimal").execute()
+            if lab in m.get("labelIds", []):
+                out.append(d["id"])
+        page = res.get("nextPageToken")
+        if not page:
+            return out
+
+
+def draft_recipients(g, draft_id: str) -> list[str] | None:
+    """Every address on the draft (To, Cc, Bcc), or None when the draft is no longer in Gmail."""
+    from googleapiclient.errors import HttpError
+    try:
+        d = g.users().drafts().get(userId="me", id=draft_id, format="metadata").execute()
+    except HttpError as e:
+        if e.resp.status == 404:
+            return None
+        raise
+    heads = {}
+    for h in d["message"].get("payload", {}).get("headers", []):
+        heads.setdefault(h["name"].lower(), []).append(h["value"])
+    return sorted({a.lower() for k in ("to", "cc", "bcc") for v in heads.get(k, []) for a in ADDRESS.findall(v)})
+
+
+def draft(round_name: str, tab: str, force: bool = False) -> dict:
+    """One Gmail draft per ticked, unsent row that has none yet (with --force, the row's old draft is replaced).
+    The draft id goes in the row right after the draft exists, so a re-run never makes a second one."""
+    from googleapiclient.errors import HttpError
+    svc, sid = sheets(), sheet_id()
+    rows = plan_rows(read_tab(svc, sid, tab))
+    todo = [(n, r) for n, r in to_send(rows) if force or not draft_id_of(r)]
+    if len(todo) > MAX_EMAILS:
+        raise SystemExit(f"{len(todo)} drafts to make is above the {MAX_EMAILS} safety cap")
+    (subject, body), source = intro_template(round_name)
+    g = gmail()
+    lab = label_id(g, draft_label(round_name))
+    made = replaced = 0
+    for n, r in todo:
+        old = draft_id_of(r)
+        if old:
+            try:
+                g.users().drafts().delete(userId="me", id=old).execute()
+                replaced += 1
+            except HttpError as e:
+                if e.resp.status != 404:
+                    raise
+        msg = build_message(subject, body_for(body, len(r["emails"])), r["emails"], round_name)
+        d = g.users().drafts().create(userId="me", body={"message": {"raw": raw_of(msg)}}).execute()
+        set_cell(svc, sid, tab, "N", n, d["id"])
+        g.users().messages().modify(userId="me", id=d["message"]["id"], body={"addLabelIds": [lab]}).execute()
+        made += 1
+        time.sleep(0.3)
+    in_gmail = set(labelled_drafts(g, lab))
+    in_sheet = {draft_id_of(r) for _, r in plan_rows(read_tab(svc, sid, tab)) if draft_id_of(r)}
+    return {"made": made, "replaced": replaced, "source": source, "label": draft_label(round_name),
+            "drafts_in_gmail": len(in_gmail), "rows_with_draft": len(in_sheet),
+            "not_in_sheet": len(in_gmail - in_sheet), "missing_in_gmail": len(in_sheet - in_gmail),
+            "held": sum(1 for _, r in rows if not is_ticked(r.get("Send")))}
+
+
+def send(round_name: str, tab: str, now_ok: bool, dry_run: bool = False) -> dict:
     if not now_ok and not send_due(round_name, datetime.now(timezone.utc)):
-        print("not time to send yet")
+        print("not time to send")
         return {"skipped": True}
     svc, sid = sheets(), sheet_id()
     if not tab_exists(svc, sid, tab):
         print(f"'{tab}' is missing: matching first")
         match(round_name, tab)
     rows = plan_rows(read_tab(svc, sid, tab))
-    todo = [(n, r) for n, r in rows if is_ticked(r.get("Send")) and not (r.get("Sent at") or "").strip()]
+    todo = to_send(rows)
     if len(todo) > MAX_EMAILS:
         raise SystemExit(f"{len(todo)} emails to send is above the {MAX_EMAILS} safety cap")
-    (subject, body), source = intro_template()
+    out_now = not_paired(svc, sid)
+    (subject, body), source = intro_template(round_name)
     g = gmail()
     sent, failed = 0, []
+    skipped = {"blocked": [], "gone": [], "changed": []}
     for n, r in todo:
-        msg = build_message(subject, body_for(body, len(r["emails"])), r["emails"], round_name)
+        did = draft_id_of(r)
+        what = send_decision(r["emails"], draft_recipients(g, did) if did else None, bool(did), out_now)
+        if what != "send":
+            skipped[what].append(n)
+            continue
+        if dry_run:
+            sent += 1
+            continue
         try:
-            g.users().messages().send(userId="me", body={"raw": base64.urlsafe_b64encode(msg.as_bytes()).decode()}
-                                      ).execute()
+            if did:
+                g.users().drafts().send(userId="me", body={"id": did}).execute()
+            else:
+                msg = build_message(subject, body_for(body, len(r["emails"])), r["emails"], round_name)
+                g.users().messages().send(userId="me", body={"raw": raw_of(msg)}).execute()
         except Exception as e:  # noqa: BLE001
             failed.append(n)
             print(f"[error] row {n}: {type(e).__name__}")
             continue
-        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-        svc.values().update(spreadsheetId=sid, range=f"'{tab}'!M{n}", valueInputOption="RAW",
-                            body={"values": [[stamp]]}).execute()
+        set_cell(svc, sid, tab, "M", n, datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))
         sent += 1
         time.sleep(1.5)
     held = sum(1 for _, r in rows if not is_ticked(r.get("Send")))
     already = sum(1 for _, r in rows if (r.get("Sent at") or "").strip())
     return {"sent": sent, "failed": len(failed), "failed_rows": failed, "held": held, "already": already,
-            "source": source, "pairs": len(rows)}
+            "source": source, "pairs": len(rows), "dry_run": dry_run,
+            **{k: len(v) for k, v in skipped.items()}, **{f"{k}_rows": v for k, v in skipped.items()}}
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("step", choices=["match", "send", "test"])
-    ap.add_argument("--round", default="Dec 1", choices=list(SEND_AT))
-    ap.add_argument("--force", action="store_true", help="match: rebuild the to-send tab even if it exists")
+    ap.add_argument("step", choices=["match", "draft", "send", "test"])
+    ap.add_argument("--round", required=True, choices=list(ROUNDS))
+    ap.add_argument("--force", action="store_true",
+                    help="match: rebuild the to-send tab even if it exists; draft: replace the unsent rows' drafts")
     ap.add_argument("--now", action="store_true", help="send: do not wait for the scheduled time")
+    ap.add_argument("--dry-run", action="store_true", help="send: decide every row and send nothing")
     ap.add_argument("--to", help="test: the one address that gets the sample email")
     a = ap.parse_args()
     link = f"https://docs.google.com/spreadsheets/d/{sheet_id()}/edit"
     tab = f"{a.round} (to send)"
+    day = f"{ROUNDS[a.round]['send_at']:%b} {ROUNDS[a.round]['send_at'].day}"
     if a.step == "test":
         if not a.to or not is_test(a.to):
             raise SystemExit("test needs --to with one of your own test addresses")
         res = match(a.round, f"{a.round} (preview)", force=True)
         print("preview:", json.dumps(res))
-        (subject, body), source = intro_template()
+        (subject, body), source = intro_template(a.round)
         msg = build_message("[TEST] " + subject, body, [a.to], a.round)
-        gmail().users().messages().send(userId="me", body={"raw": base64.urlsafe_b64encode(msg.as_bytes()).decode()}
-                                        ).execute()
+        gmail().users().messages().send(userId="me", body={"raw": raw_of(msg)}).execute()
         print(f"sample email sent to the test address (template from {source})")
         return 0
     if a.step == "match":
@@ -605,16 +720,30 @@ def main() -> int:
                    f"{res['people']} people opted in: {res['kept']} reviewed pairs kept, {res['new']} new pairs "
                    f"(matched by {res['method']}), {res['trios']} group(s) of three, {res['invalid']} invalid "
                    f"address(es) left out.\n\n{res['held']} pair(s) are on hold (Send unticked) because someone may "
-                   f"be under 18: tick Send to include them.\n\nThe intros go out automatically on {a.round} from "
+                   f"be under 18: tick Send to include them.\n\nThe intros go out automatically on {day} from "
                    f"9am ET. To hold a pair, untick Send on its row in the tab '{tab}':\n{link}\n")
         return 0
-    res = send(a.round, tab, a.now)
-    print("send:", json.dumps({k: v for k, v in res.items() if k != "failed_rows"}))
-    if not res.get("skipped") and (res["sent"] or res["failed"]):
+    if a.step == "draft":
+        if not ROUNDS[a.round]["drafts"]:
+            raise SystemExit(f"the {a.round} round does not use Gmail drafts")
+        res = draft(a.round, tab, force=a.force)
+        print("draft:", json.dumps(res))
+        return 1 if res["not_in_sheet"] or res["missing_in_gmail"] else 0
+    res = send(a.round, tab, a.now, dry_run=a.dry_run)
+    print("send:", json.dumps({k: v for k, v in res.items() if not k.endswith("_rows")}))
+    not_sent = 0 if res.get("skipped") else res["blocked"] + res["gone"] + res["changed"]
+    if not res.get("skipped") and not a.dry_run and (res["sent"] or res["failed"] or not_sent):
         notify(f"Accountability intros for {a.round}: {res['sent']} sent"
-               + (f", {res['failed']} FAILED" if res["failed"] else ""),
-               f"Sent {res['sent']} intro emails from igor@clearerthinking.org (text from {res['source']}).\n"
+               + (f", {res['failed']} FAILED" if res["failed"] else "")
+               + (f", {not_sent} not sent" if not_sent else ""),
+               f"Sent {res['sent']} intro emails from igor@clearerthinking.org (text from {res['source']}, or the "
+               f"Gmail draft where a pair had one).\n"
                f"Failed: {res['failed']} (rows {res['failed_rows']}); a later run retries them.\n"
+               f"Not sent, on purpose:\n"
+               f"  {res['blocked']} with someone who is on the 'Not paired' tab (rows {res['blocked_rows']}); their "
+               f"partner got no intro this month\n"
+               f"  {res['gone']} whose draft was no longer in Gmail, deleted or sent by hand (rows {res['gone_rows']})\n"
+               f"  {res['changed']} whose draft no longer goes to the pair in the sheet (rows {res['changed_rows']})\n"
                f"Held (Send unticked): {res['held']}. Sent in an earlier run: {res['already']}.\n\n{link}\n")
     return 1 if res.get("failed") else 0
 
