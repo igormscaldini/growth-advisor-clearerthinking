@@ -865,11 +865,13 @@ def test_a_long_unbroken_text_wraps_inside_the_card():
 
 def test_a_tip_sits_one_blank_line_under_its_question():
     """The design rule (16px between paragraphs) also holds between a question and its tip: they sat 6px
-    apart, which read as two stacked lines where the question is itself a message."""
+    apart, which read as two stacked lines where the question is itself a message. The two are blocks one
+    under the other, so their margins COLLAPSE into the larger one (measured on the preview of 2026-12-25:
+    6px and 10px gave a 10px gap, not 16)."""
     paragraph_gap = px(css_rule(".program_container .main .text p,\n.program_container .main p"), "margin")[0]
     under_prompt = px(css_rule(".program_container .main .question .prompt"), "margin")[2]
     above_tip = px(css_rule(".program_container .main .question .tip"), "margin")[0]
-    assert paragraph_gap == 16 and under_prompt + above_tip == paragraph_gap
+    assert paragraph_gap == 16 and max(under_prompt, above_tip) == paragraph_gap
 
 
 def test_hover_does_not_look_like_a_chosen_answer():

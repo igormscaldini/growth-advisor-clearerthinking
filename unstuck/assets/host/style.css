@@ -113,10 +113,11 @@ a[href*="guidedtrack.com"].powered_by, .powered_by { opacity: .75; }
   font-family: var(--ut-font); font-size: 22px; font-weight: 700; line-height: 1.3;
   color: var(--ct-dark); margin: 8px 0 6px;
 }
-/* The tip is a paragraph of its own: 6px under the prompt plus 10px here is the 16px blank line of
-   the design rule above (it sat 6px under the question, which read as two stacked lines). */
+/* The tip is a paragraph of its own, one blank line (16px, the design rule above) under the prompt: it
+   sat 6px under the question, which read as two stacked lines. The prompt's bottom margin and this top
+   margin collapse into the larger of the two, they do not add up, so the 16px is all here. */
 .program_container .main .question .tip {
-  font-family: var(--ut-font); font-size: 15px; line-height: 1.5; color: var(--ct-mid); margin: 10px 0 14px;
+  font-family: var(--ut-font); font-size: 15px; line-height: 1.5; color: var(--ct-mid); margin: 16px 0 14px;
 }
 .program_container .main .question .tip:empty { display: none; }
 .program_container .main ul:not(.answers) {
