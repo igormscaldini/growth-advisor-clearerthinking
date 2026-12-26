@@ -15,6 +15,11 @@ One run:
 One backup a day: the job fires twice a day so that a Mac that was off at the first time still
 gets its backup, and a run that finds today's archive in Drive does nothing.
 
+A sleeping Mac: launchd starts a missed run at the next wake, and that includes the 45-second
+background wakes of a Mac asleep on mains power. So the run holds the Mac awake until it ends
+(main), waits for a network that is not up yet, and resumes an upload whose connection died
+instead of failing (patiently). On 2026-12-26 both runs died that way, of a "Broken pipe".
+
 Google login: the task bot's own Drive token (task_google.credentials, permission drive.file, so
 it only reaches files made through this OAuth client). This module lists and trashes files, which
 task_google must never offer the bot as a tool; here no model is involved, and both are limited to
@@ -41,6 +46,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
@@ -69,6 +75,8 @@ OPENSSL = "/usr/bin/openssl"
 CIPHER = ("-aes-256-cbc", "-pbkdf2", "-iter", "600000", "-md", "sha256")   # also printed by restore_help
 CAFFEINATE = "/usr/bin/caffeinate"
 UPLOAD_CHUNK = 64 * 1024 * 1024
+RETRY_TRIES = 10      # connection failures in a row, with nothing gained in between, before a step gives up
+RETRY_MAX_WAIT = 60   # seconds; the waits are 2, 4, 8, 16, 32, then 60: about 5 minutes in all
 MB = 1_000_000
 
 
@@ -245,6 +253,45 @@ def to_trash(names: list[str], today: date) -> list[str]:
     return [name for _, name in dated if name not in keep]
 
 
+# --- when the connection fails -----------------------------------------------------------------
+def connection_trouble(e: BaseException) -> bool:
+    """True when `e` is the connection failing, which waiting can cure: no network yet (a run can
+    start seconds after the Mac wakes), a connection that died (the Mac slept in the middle of an
+    upload), or Google answering "try again" (408, 429, 5xx). Anything else is a real error."""
+    import http.client
+
+    import httplib2
+    from google.auth.exceptions import TransportError
+    from googleapiclient.errors import HttpError
+
+    if isinstance(e, HttpError):
+        return e.resp.status in (408, 429) or e.resp.status >= 500
+    # OSError is every socket failure: broken pipe, reset, timeout, unreachable network, DNS, TLS.
+    return isinstance(e, (OSError, http.client.HTTPException, httplib2.ServerNotFoundError, TransportError))
+
+
+def patiently(step, headway=lambda: 0, recover=lambda: None):
+    """step()'s result, waiting out connection trouble: after each such failure it logs a line,
+    calls recover(), waits (2, 4, 8 ... at most RETRY_MAX_WAIT seconds) and tries again. Any other
+    error is raised at once, and the connection's own error after RETRY_TRIES failures in a row.
+    headway() is a number that grows as work gets done (bytes uploaded): a failure that comes
+    after new headway counts as the first one again, so a slow upload that keeps moving goes on."""
+    failed, mark = 0, headway()
+    while True:
+        try:
+            return step()
+        except Exception as e:  # noqa: BLE001 - connection_trouble sorts them
+            now = headway()
+            failed, mark = (1, now) if now > mark else (failed + 1, mark)
+            if failed >= RETRY_TRIES or not connection_trouble(e):
+                raise
+            wait = min(RETRY_MAX_WAIT, 2 ** failed)
+            log(f"connection trouble ({type(e).__name__}), failure {failed} of {RETRY_TRIES} in a row: "
+                f"trying again in {wait} s")
+            recover()
+            time.sleep(wait)
+
+
 # --- Google Drive (thin) -----------------------------------------------------------------------
 def drive_service():
     from googleapiclient.discovery import build
@@ -273,7 +320,8 @@ def list_files(drive, folder: str) -> list[dict]:
 
 def upload(drive, path: Path, folder: str, file_id: str | None = None) -> dict:
     """Upload `path` into the folder in resumable chunks (replacing file_id's content when given).
-    Returns Drive's own record of what it stored."""
+    Returns Drive's own record of what it stored. A connection that dies on the way (the Mac
+    slept, the Wi-Fi dropped) does not end the upload: it goes on from the last byte Drive has."""
     from googleapiclient.http import MediaFileUpload
 
     media = MediaFileUpload(str(path), mimetype="application/octet-stream", resumable=True, chunksize=UPLOAD_CHUNK)
@@ -284,7 +332,11 @@ def upload(drive, path: Path, folder: str, file_id: str | None = None) -> dict:
         request = drive.files().create(body={"name": path.name, "parents": [folder]}, media_body=media, fields=fields)
     done = None
     while done is None:
-        _, done = request.next_chunk(num_retries=5)
+        # num_retries only covers Google's own "try again" answers: a dead connection raises out
+        # of next_chunk. The request remembers that, and its next call first asks Drive how much
+        # arrived, then sends the rest. httplib2 keeps the dead connection, hence the close.
+        _, done = patiently(lambda: request.next_chunk(num_retries=5),
+                            headway=lambda: request.resumable_progress, recover=request.http.close)
     return done
 
 
@@ -357,9 +409,9 @@ def run(encrypt: bool, with_claude_home: bool, force: bool = False, now: datetim
         if not passphrase:
             raise RuntimeError("the Keychain gave no passphrase, so nothing was uploaded "
                                f"(item \"{KEYCHAIN_SERVICE}\"; `folder_backup.py --create-passphrase` makes one)")
-    drive = drive_service()
-    folder = backup_folder(drive)
-    existing = list_files(drive, folder)
+    drive = patiently(drive_service)
+    folder = patiently(lambda: backup_folder(drive))
+    existing = patiently(lambda: list_files(drive, folder))
     if not force and any(backup_day(f["name"]) == now.date() for f in existing):
         return "today's backup is already in Drive, nothing to do"
 
@@ -372,13 +424,13 @@ def run(encrypt: bool, with_claude_home: bool, force: bool = False, now: datetim
         size = out.stat().st_size
         stored = upload(drive, out, folder)
         if int(stored.get("size") or -1) != size or stored.get("md5Checksum") != md5_of(out):
-            trash(drive, stored["id"])        # or tomorrow's run would take it for today's backup
+            patiently(lambda: trash(drive, stored["id"]))   # or tomorrow's run would take it for today's backup
             raise RuntimeError("the copy Drive stored does not match the archive made here; it was moved to the trash")
         ensure_restore_note(drive, folder, existing)
         gone = set(to_trash([f["name"] for f in existing] + [out.name], now.date()))
         for f in existing:
             if f["name"] in gone:
-                trash(drive, f["id"])
+                patiently(lambda: trash(drive, f["id"]))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -464,8 +516,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.status:
         print(status())
         return 0
-    if os.path.exists(CAFFEINATE):            # keep the Mac from idle sleep until this run ends
-        subprocess.Popen([CAFFEINATE, "-i", "-w", str(os.getpid())])
+    if os.path.exists(CAFFEINATE):
+        # Keep the Mac awake until this run ends. -i stops an awake Mac from idle sleep, but "has no
+        # effect if the system is in Dark Wake" (Apple's IOPMLib.h): a run that launchd started in a
+        # sleeping Mac's background wake was frozen 45 seconds later. -s holds that wake too; it
+        # only counts on mains power, which is also the only place those wakes happen every 15 minutes.
+        subprocess.Popen([CAFFEINATE, "-i", "-s", "-w", str(os.getpid())])
     try:
         log(run(args.encrypt, args.with_claude_home, args.force))
         return 0
