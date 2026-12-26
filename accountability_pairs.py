@@ -1,27 +1,38 @@
 """Accountability partner introductions for the Overcoming Procrastination workshop (Nov 24, 2026).
 
-Two scheduled steps for one round (default "Dec 1"), run by .github/workflows/accountability-pairs.yml:
+One intro a month, a new partner each time. The rounds are in ROUNDS: "Dec 1" (sent) and "Jan 4". The steps of a
+round, run by hand or by .github/workflows/accountability-pairs.yml:
 
-  match  (evening of Nov 30, US Eastern): reads the hand-reviewed "Dec 1" tab of the pairing sheet, keeps every pair
-         whose two people are still opted in, pairs anyone new or left without a partner (Claude reads their projects,
-         as in the hand matching; a plain word-overlap matcher if that fails), and writes the tab "Dec 1 (to send)".
-         Igor gets an email with the sheet link. Unticking "Send" on a row holds that pair.
-  send   (Dec 1 from 14:00 UTC = 9am ET): one email per pair, To the two (or three) people only, From
-         igor@clearerthinking.org (a verified Gmail send-as alias). "Sent at" is written right after each email, so a
-         re-run never sends a pair twice. Igor gets a summary.
+  match  reads the round's provisional tab of the pairing sheet ("Dec 1", "Jan 1"), keeps every pair whose two people
+         are still opted in and have not been partners in an earlier round, pairs anyone new or left without a partner
+         (Claude reads their projects, as in the hand matching; a plain word-overlap matcher if that fails), and writes
+         the tab "<round> (to send)". Unticking "Send" on a row holds that pair.
+  draft  (rounds from Jan 4 on) leaves one Gmail DRAFT per ticked row, under the label "Accountability intros
+         (<round>)", and writes its id in the row's "Draft id". Igor can read and edit the drafts; a deleted draft is a
+         held pair.
+  send   (from 9am ET on the round's day, and for three days after) sends each ticked row that has no "Sent at": its
+         draft when the row has one, else an email built from the round's text. One email per pair, To the two (or
+         three) people only, From igor@clearerthinking.org (a verified Gmail send-as alias). A row is not sent when
+         someone in it is on the "Not paired" tab by then, when its draft is gone, or when the draft's recipients are
+         no longer the row's people. "Sent at" is written right after each email, so a re-run never sends a pair twice.
+         Igor gets a summary.
+
+Nobody meets the same partner twice: the pairs that met are read from the earlier rounds' to-send tabs (rows with
+"Sent at"), and a plan that repeats one is refused.
 
 Who is in: the LATEST GuidedTrack row per email (program 39185) has accountabilityOptIn = 1 and a gender answer
 (`partnerGenderAnswer`, the raw answer: the derived `partnerGender` is blank for 12 real opt-ins), minus every email on
 the sheet's "Not paired" tab, test addresses, and addresses beehiiv marks invalid. Women with women, men with men.
 
-The intro text is the Google Doc INTRO_DOC (first line "Subject: ..."), fetched at send time so Igor's last edits are
-used; bots/accountability_intro_email.txt is the fallback copy.
+The intro text of "Dec 1" is the Google Doc INTRO_DOC (first line "Subject: ..."), fetched at send time, with
+bots/accountability_intro_email.txt as the fallback copy; later rounds name their own file in ROUNDS.
 
 This repo's Actions logs are PUBLIC: print counts only, never an address or a project.
 
-    python accountability_pairs.py match [--force]          # writes the to-send tab (replaces it with --force)
-    python accountability_pairs.py send                     # waits for SEND_AT unless --now
-    python accountability_pairs.py test --to you@example.com  # preview tab + ONE sample email to that address
+    python accountability_pairs.py match --round "Jan 4" [--force]   # writes the to-send tab (replaces it with --force)
+    python accountability_pairs.py draft --round "Jan 4" [--force]   # Gmail drafts (--force rebuilds the unsent ones)
+    python accountability_pairs.py send --round "Jan 4" [--dry-run]  # waits for the round's day unless --now
+    python accountability_pairs.py test --round "Jan 4" --to you@example.com  # preview tab + ONE sample email
 """
 from __future__ import annotations
 
@@ -34,7 +45,7 @@ import os
 import re
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.mime.text import MIMEText
 from pathlib import Path
 
@@ -45,11 +56,23 @@ INTRO_DOC = "1vXSeEnBRequ8nATxQIGQe0Lf7tfyU3PQQBDeTGpjipE"
 FALLBACK_TEMPLATE = ROOT / "bots" / "accountability_intro_email.txt"
 FROM_HEADER = "Igor Scaldini <igor@clearerthinking.org>"
 IGOR = "igormscaldini@gmail.com"
-SEND_AT = {"Dec 1": datetime(2026, 12, 1, 14, 0, tzinfo=timezone.utc)}
+# One entry per round. send_at: when its intros go out (14:00 UTC = 9am US Eastern in winter). reviewed: the
+# provisional tab the matching starts from. after: the rounds whose partners must not meet again. template: the repo
+# file with the intro text (None = the Google Doc INTRO_DOC). drafts: whether the round goes through Gmail drafts.
+ROUNDS = {
+    "Dec 1": {"send_at": datetime(2026, 12, 1, 14, 0, tzinfo=timezone.utc), "reviewed": "Dec 1", "after": (),
+              "template": None, "drafts": False},
+    "Jan 4": {"send_at": datetime(2027, 1, 4, 14, 0, tzinfo=timezone.utc), "reviewed": "Jan 1", "after": ("Dec 1",),
+              "template": ROOT / "bots" / "accountability_intro_email_jan.txt", "drafts": True},
+}
+SEND_WINDOW = timedelta(days=3)  # a schedule that fires again a year later finds the round closed
 TEST_MARKERS = ("igormscaldini", "+qa", "+healthcheck")
 MAX_EMAILS = 150  # far above one round (~91); a bug that multiplies rows stops here instead of mailing people
 SEND_HEADERS = ["Pair", "Group", "Person A", "Person B", "Person C", "Project A", "Project B", "Project C",
                 "Match", "Why", "Check", "Send", "Sent at"]
+DRAFT_HEADER = "Draft id"  # the column after SEND_HEADERS (N); the Dec 1 tab was written without it
+PEOPLE_COLUMNS = ("Person A", "Person B", "Person C")
+ADDRESS = re.compile(r"[A-Za-z0-9._%+\-']+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 GROUPS = {"Woman": "Women", "Man": "Men"}
 
 
@@ -84,14 +107,32 @@ def eligible_people(rows: list[dict], excluded: set[str]) -> dict[str, dict]:
     return out
 
 
-def keep_pairs(reviewed: list[dict], people: dict[str, dict]) -> tuple[list[dict], list[str]]:
-    """Reviewed pairs ({"emails": [...], ...}) whose members are all still eligible and of one gender. Returns the kept
-    pairs and the emails of eligible people not in any kept pair (new sign-ups and partners of people who left)."""
+def met_pairs(sent_rows: list[dict]) -> set[frozenset]:
+    """Every two people who were in one intro that went out: the rows of an earlier round's to-send tab with
+    "Sent at" filled. A group of three counts as three pairs; a held row (never sent) as none."""
+    out: set[frozenset] = set()
+    for r in sent_rows:
+        if (r.get("Sent at") or "").strip():
+            es = [norm(r.get(k)) for k in PEOPLE_COLUMNS if norm(r.get(k))]
+            out |= {frozenset((a, b)) for i, a in enumerate(es) for b in es[i + 1:]}
+    return out
+
+
+def meets_again(emails: list[str], previous: set[frozenset]) -> bool:
+    """True when two of these people have been partners before."""
+    return any(frozenset((a, b)) in previous for i, a in enumerate(emails) for b in emails[i + 1:])
+
+
+def keep_pairs(reviewed: list[dict], people: dict[str, dict],
+               previous: set[frozenset] = frozenset()) -> tuple[list[dict], list[str]]:
+    """Reviewed pairs ({"emails": [...], ...}) whose members are all still eligible, of one gender, and have not been
+    partners before. Returns the kept pairs and the emails of eligible people not in any kept pair (new sign-ups,
+    partners of people who left, and pairs that already met)."""
     kept, used = [], set()
     for p in reviewed:
         es = [norm(e) for e in p["emails"] if norm(e)]
         if len(es) >= 2 and all(e in people and e not in used for e in es) \
-                and len({people[e]["gender"] for e in es}) == 1:
+                and len({people[e]["gender"] for e in es}) == 1 and not meets_again(es, previous):
             kept.append({**p, "emails": es})
             used.update(es)
     return kept, [e for e in people if e not in used]
@@ -108,33 +149,44 @@ def overlap(a: str, b: str) -> float:
     return len(ta & tb) / len(ta | tb) if ta and tb else 0.0
 
 
-def fallback_pairs(emails: list[str], people: dict[str, dict], kept: list[dict]) -> list[dict]:
+def fallback_pairs(emails: list[str], people: dict[str, dict], kept: list[dict],
+                   previous: set[frozenset] = frozenset()) -> list[dict]:
     """Deterministic matcher for when Claude is unavailable: per gender, people who named a project are paired greedily
     by word overlap, the others with each other; one person left over joins the kept pair of their gender whose
-    projects overlap theirs most (a group of three)."""
+    projects overlap theirs most (a group of three). Never pairs two people who were partners before; raises when
+    that cannot be avoided."""
     new: list[dict] = []
     for g in GROUPS:
         pool = sorted(e for e in emails if people[e]["gender"] == g)
         with_p = [e for e in pool if people[e]["project"]]
-        without = [e for e in pool if not people[e]["project"]]
-        while len(with_p) > 1:
+        rest = [e for e in pool if not people[e]["project"]]
+        while with_p:
             a = with_p.pop(0)
-            b = max(with_p, key=lambda x: overlap(people[a]["project"], people[x]["project"]))
+            free = [x for x in with_p if frozenset((a, x)) not in previous]
+            if not free:
+                rest.insert(0, a)  # nobody with a project left for this person: pair them in the next pass
+                continue
+            b = max(free, key=lambda x: overlap(people[a]["project"], people[x]["project"]))
             with_p.remove(b)
             new.append({"emails": [a, b], "match": "Loose", "why": "Matched by shared words in the projects"})
-        rest = with_p + without
         while len(rest) > 1:
-            new.append({"emails": [rest.pop(0), rest.pop(0)], "match": "No project",
-                        "why": "Paired without a project to match on"})
+            a = rest.pop(0)
+            free = [x for x in rest if frozenset((a, x)) not in previous]
+            if not free:
+                raise RuntimeError(f"no partner left in group {GROUPS[g]} who is new to this person")
+            rest.remove(free[0])
+            new.append({"emails": [a, free[0]], "match": "No project", "why": "Paired without a project to match on"})
         if rest:
-            attach_single(rest[0], people, kept + new)
+            attach_single(rest[0], people, kept + new, previous)
     return new
 
 
-def attach_single(email: str, people: dict, pairs: list[dict]) -> None:
-    """Add one person to the two-person pair of the same gender with the closest projects (makes a group of three)."""
+def attach_single(email: str, people: dict, pairs: list[dict], previous: set[frozenset] = frozenset()) -> None:
+    """Add one person to the two-person pair of the same gender with the closest projects (makes a group of three),
+    leaving out pairs that hold one of their earlier partners."""
     g = people[email]["gender"]
-    cands = [p for p in pairs if len(p["emails"]) == 2 and people[p["emails"][0]]["gender"] == g]
+    cands = [p for p in pairs if len(p["emails"]) == 2 and people[p["emails"][0]]["gender"] == g
+             and not meets_again([email, *p["emails"]], previous)]
     if not cands:
         raise RuntimeError(f"no pair to join for a leftover person in group {GROUPS[g]}")
     best = max(cands, key=lambda p: max(overlap(people[email]["project"], people[e]["project"]) for e in p["emails"]))
@@ -154,10 +206,8 @@ def validate_plan(pairs: list[dict], people: dict[str, dict], previous: set[froz
             raise ValueError("someone in the plan is not an eligible opt-in")
         if len({people[e]["gender"] for e in es}) != 1:
             raise ValueError("a group mixes genders")
-        for i, a in enumerate(es):
-            for b in es[i + 1:]:
-                if frozenset((a, b)) in previous:
-                    raise ValueError("two people would meet again")
+        if meets_again(es, previous):
+            raise ValueError("two people would meet again")
         seen += es
     if len(seen) != len(set(seen)):
         raise ValueError("someone is in two groups")
@@ -176,9 +226,11 @@ they may be under 18 (for example applying to university or college, high-school
 Answer with JSON only."""
 
 
-def claude_pairs(emails: list[str], people: dict[str, dict], kept: list[dict]) -> list[dict]:
+def claude_pairs(emails: list[str], people: dict[str, dict], kept: list[dict],
+                 previous: set[frozenset] = frozenset()) -> list[dict]:
     """Pair the leftovers with Claude, one gender at a time. People are sent as numbers with their project only (no
-    address). A single leftover joins a kept pair that Claude picks. Raises if the reply is unusable."""
+    address). A single leftover joins a kept pair that Claude picks. Claude is told which people were partners
+    before; the caller still checks the plan (validate_plan). Raises if the reply is unusable."""
     import advisor_memory as mem
 
     new: list[dict] = []
@@ -191,9 +243,16 @@ def claude_pairs(emails: list[str], people: dict[str, dict], kept: list[dict]) -
         pairs_of_g = [p for p in kept if len(p["emails"]) == 2 and people[p["emails"][0]]["gender"] == g]
         existing = "\n".join(f'P{k + 1}: {people[p["emails"][0]]["project"] or "(no project)"} / '
                              f'{people[p["emails"][1]]["project"] or "(no project)"}' for k, p in enumerate(pairs_of_g))
+        met = [f"{i} and {j}" for i, a in ids.items() for j, b in ids.items()
+               if int(i) < int(j) and frozenset((a, b)) in previous]
+        no_join = [f"{i} with P{k + 1}" for i, a in ids.items() for k, q in enumerate(pairs_of_g)
+                   if meets_again([a, *q["emails"]], previous)] if len(pool) % 2 else []
         user = (f"People to pair ({label}):\n{listing}\n\n"
+                + (f"These people were partners in an earlier round and must NOT be paired again: {'; '.join(met)}\n\n"
+                   if met else "")
                 + (f"There is an odd number, so exactly one person joins one of these existing pairs:\n{existing}\n\n"
                    if len(pool) % 2 else "")
+                + (f"Not allowed, because they were partners before: {'; '.join(no_join)}\n\n" if no_join else "")
                 + 'Reply as {"pairs": [{"a": "1", "b": "2", "match": "Strong|Medium|Loose|No project", '
                   '"why": "few words on what they share"}], "join": {"person": "5", "pair": "P3"} or null, '
                   '"possible_minors": ["3"]}')
@@ -242,7 +301,8 @@ def body_for(body: str, n: int) -> str:
     """The template speaks to two people; adjust it for a group of three."""
     if n == 2:
         return body
-    return (body.replace("introduces the two of you", "introduces the three of you")
+    return (body.replace("You both said yes", "You all said yes")
+                .replace("introduces the two of you", "introduces the three of you")
                 .replace("You're both on it", "You're all on it")
                 .replace("you both can decide", "you can all decide")
                 .replace("someone new", "new people"))
@@ -258,7 +318,28 @@ def build_message(subject: str, body: str, to: list[str], round_name: str) -> MI
 
 
 def send_due(round_name: str, now: datetime) -> bool:
-    return now >= SEND_AT[round_name]
+    """From the round's send time and for SEND_WINDOW after it."""
+    at = ROUNDS[round_name]["send_at"]
+    return at <= now < at + SEND_WINDOW
+
+
+def draft_label(round_name: str) -> str:
+    return f"Accountability intros ({round_name})"
+
+
+def send_decision(emails: list[str], draft_to: list[str] | None, has_draft: bool, not_paired: set[str]) -> str:
+    """What to do with one ticked row that has no "Sent at":
+    "blocked"  someone in it is on the "Not paired" tab by now;
+    "gone"     its draft is no longer in Gmail (Igor deleted it, which holds the pair, or sent it by hand);
+    "changed"  the draft's recipients are not exactly the row's people (never guess which is right);
+    "send"     otherwise. `draft_to` is None when the row has no draft or the draft is gone."""
+    if any(norm(e) in not_paired for e in emails):
+        return "blocked"
+    if not has_draft:
+        return "send"
+    if draft_to is None:
+        return "gone"
+    return "send" if sorted(norm(e) for e in draft_to) == sorted(norm(e) for e in emails) else "changed"
 
 
 # --- I/O -------------------------------------------------------------------------------------------------------------
@@ -336,7 +417,11 @@ def invalid_in_beehiiv(emails: list[str]) -> set[str]:
     return bad
 
 
-def intro_template() -> tuple[tuple[str, str], str]:
+def intro_template(round_name: str) -> tuple[tuple[str, str], str]:
+    """((subject, body), where it came from). A round with its own file uses it; "Dec 1" reads the Google Doc."""
+    own = ROUNDS[round_name]["template"]
+    if own:
+        return parse_template(own.read_text()), f"the repo file {own.name}"
     import requests
     try:
         r = requests.get(f"https://docs.google.com/document/d/{INTRO_DOC}/export?format=txt", timeout=60)
