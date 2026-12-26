@@ -26,7 +26,7 @@ CALENDAR_API = "https://programs.clearerthinking.org/api/program-helpers/unstuck
 
 
 ANCHOR = '<div class="ut-anchor"></div>'  # a page that needs *back: no to work starts with this marker
-NAV_HIDE = ".program_container .navigation_container { display: none !important; }"  # hides the bar, and the icons with it
+NAV_HIDE = ".program_container .navigation_container { display: none !important; }"  # hides the bar; the page's More menu reads it
 
 
 # ---------- helpers ----------
@@ -794,12 +794,25 @@ COMMUNITY_JS = (HOST / "community.js").read_text()
 TEMPLATE = (HOST / "template.liquid").read_text()
 STYLE = (HOST / "style.css").read_text()
 NAV_LABELS = {"ut-btn-track": "Track your progress", "ut-btn-remind": "Reminders", "ut-btn-reset": "Reset"}
+COACHING_URL = "https://www.clearerthinking.org/coaching"
+
+
+def menu_entries():
+    """The entries of the card's More menu, in order: (tag, id, visible label, the opening tag's text)."""
+    menu = TEMPLATE[TEMPLATE.index('<div class="ut-menu" id="ut-menu" hidden>'):TEMPLATE.index('<p class="ut-menu-note"')]
+    found = re.findall(r'<(button|a) ([^>]*?class="ut-item[^>]*)>.*?<span>([^<]+)</span></(?:button|a)>', menu)
+    return [(tag, re.search(r'id="([\w-]+)"', attrs).group(1), label, attrs) for tag, attrs, label in found]
+
+
+def menu_exits():
+    """MENU_EXITS of the page script: the answers it clicks to leave a menu item's screen."""
+    return re.findall(r'"([^"]+)"', re.search(r"var MENU_EXITS = \[([^\]]+)\];", COMMUNITY_JS).group(1))
 
 
 def test_host_page_title_no_logo_and_the_bar_stays_off_screen():
     """Igor 2026-11-30/12-01: the tab title; no logo header and no bug-report line. The program's own
-    *navigation bar is kept off-screen (not display:none, because countdown pages hide it with display:none
-    and the icons follow that)."""
+    *navigation bar is kept off-screen (not display:none: the program hides it that way on the screens of
+    a menu item, and the page's More menu reads that)."""
     assert "<title>Unstuck | Overcome Procrastination</title>" in TEMPLATE
     assert '<meta property="og:title" content="Unstuck | Overcome Procrastination" />' in TEMPLATE
     assert "ut-top" not in TEMPLATE and "ct-logo.svg" not in TEMPLATE
@@ -809,27 +822,116 @@ def test_host_page_title_no_logo_and_the_bar_stays_off_screen():
     assert "left: -9999px !important" in STYLE and "ut-top" not in STYLE
 
 
-def test_card_icons_open_navigation_items_that_exist():
-    """The page's icons click GuidedTrack navigation items by their exact label."""
+def test_more_menu_entries_open_navigation_items_that_exist():
+    """The More menu's three program entries click GuidedTrack navigation items by their exact label."""
     nav = block_under(GT_MAIN, "*navigation")
     for button, label in NAV_LABELS.items():
         assert f'"{button}": "{label}"' in COMMUNITY_JS, label
         assert label in nav, label
-        assert f'id="{button}" hidden title=' in TEMPLATE, f"{button} starts hidden: it shows only while its item can be opened"
-    assert "openNav(NAV_ICONS[id])" in COMMUNITY_JS
-    assert 'on("ut-btn-share", openShare)' in COMMUNITY_JS and 'id="ut-btn-share"' in TEMPLATE
+    assert "openNav(NAV_ENTRIES[id])" in COMMUNITY_JS
+    assert 'on("ut-btn-share", openShare)' in COMMUNITY_JS
 
 
-def test_reset_is_an_icon_beside_the_share_button():
-    """Igor 2026-12-24: "Reset everything" is an icon next to the share button, no longer a footer link.
-    The confirmation is the program's own question (test_reset_asks_first...)."""
-    buttons = re.findall(r'<button type="button" class="ut-tool" id="([\w-]+)"', TEMPLATE)
-    assert buttons == ["ut-btn-track", "ut-btn-remind", "ut-btn-reset", "ut-btn-share"]
-    assert 'id="ut-btn-reset" hidden title="Reset everything" aria-label="Reset everything"' in TEMPLATE
+def test_one_more_button_lists_every_option_on_every_screen():
+    """Igor 2026-12-26: instead of a row of icons, one button, "More", that opens a list of all the options;
+    they are there all the time (the icons used to hide during timers and on the screens they opened).
+    Reset everything comes last (Igor 2026-12-24: it asks first, and that question is the program's own)."""
+    assert "ut-tool\"" not in TEMPLATE and ".ut-tool " not in STYLE and "title=" not in TEMPLATE[TEMPLATE.index('id="ut-tools"'):TEMPLATE.index('id="ut-share"')]
+    more = re.search(r'<button type="button" class="ut-more" id="ut-btn-more" aria-expanded="false" aria-controls="ut-menu">([^<]+)<svg', TEMPLATE)
+    assert more and more.group(1) == "More"
+    entries = menu_entries()
+    assert [(i, label) for _, i, label, _ in entries] == [
+        ("ut-btn-track", "Track your progress"), ("ut-btn-remind", "Reminder emails"), ("ut-btn-share", "Share Unstuck"),
+        ("ut-btn-coaching", "Get Coaching"), ("ut-btn-reset", "Reset everything")]
+    # only the reminders entry can be missing (while reminder emails are switched off on the server)
+    assert [i for _, i, _, attrs in entries if re.search(r"\bhidden\b", attrs)] == ["ut-btn-remind"]
+    assert 'show($("ut-btn-remind"), remindersOn);' in COMMUNITY_JS
+    sync = COMMUNITY_JS[COMMUNITY_JS.index("function syncMenu()"):COMMUNITY_JS.index("function openMenu()")]
+    assert 'show($("ut-tools"), true);' in sync
+    assert "navUsable" not in COMMUNITY_JS, "no entry is hidden because of the page that is showing"
+    assert sync.count("show(") == 3, "the reminders entry, the menu's box, and the note for a typed screen"
+    # the menu closes with a click elsewhere, with Escape, with a second click on More, and when the page moves on
+    assert 'if (!$("ut-tools").contains(e.target)) closeMenu();' in COMMUNITY_JS
+    assert 'if (!$("ut-menu").hidden) { closeMenu(); $("ut-btn-more").focus(); }' in COMMUNITY_JS
+    assert 'on("ut-btn-more", function () { if ($("ut-menu").hidden) openMenu(); else closeMenu(); });' in COMMUNITY_JS
     footer = TEMPLATE[TEMPLATE.index("<footer"):TEMPLATE.index("</footer>")]
     assert "Reset" not in footer and "<button" not in footer
     assert 'id="ut-reset"' not in TEMPLATE and "#ut-reset" not in STYLE and '"ut-reset"' not in COMMUNITY_JS
     assert "confirm(" not in COMMUNITY_JS, "one confirmation, the program's: a second dialog would ask twice"
+
+
+def test_get_coaching_opens_the_coaching_page_in_a_new_tab():
+    """Igor 2026-12-26: a "Get Coaching" entry that sends people to clearerthinking.org/coaching. A new tab,
+    like the site's other Get Coaching buttons, so the task and any running timer stay where they are. The
+    utm tags are those buttons' convention with a campaign of its own, and the whole address stays under
+    100 characters, where GA4 cuts a clicked link's address."""
+    tag, _, label, attrs = next(e for e in menu_entries() if e[1] == "ut-btn-coaching")
+    assert tag == "a" and label == "Get Coaching"
+    href = re.search(r'href="([^"]+)"', attrs).group(1).replace("&amp;", "&")
+    assert href == COACHING_URL + "?utm_source=tools&utm_medium=banner&utm_campaign=unstuck"
+    assert len(href) < 100
+    assert 'target="_blank"' in attrs and 'rel="noopener"' in attrs
+    assert 'on("ut-btn-coaching", closeMenu);' in COMMUNITY_JS
+    assert "location.href" not in COMMUNITY_JS and "window.open" not in COMMUNITY_JS, "the link does the work, not the script"
+
+
+def nav_items():
+    """{item name: (indent, content) lines of its body} for the three items of the *navigation block."""
+    nav = gt_lines(GT_MAIN[GT_MAIN.index("*navigation"):GT_MAIN.index("*if: not fast")])
+    items, name = {}, None
+    for indent, content in nav[1:]:
+        if indent == 1 and not content.startswith("*"):
+            name = content
+            items[name] = []
+        elif name and indent > 1:
+            items[name].append((indent, content))
+    return items
+
+
+TYPED_MENU_QUESTIONS = {"*question: How many minutes in total?", "*question: Your email address", "*question: Newsletter (optional)"}
+
+
+def test_the_more_menu_can_leave_every_screen_of_an_item_but_the_typed_ones():
+    """GuidedTrack returns from a menu item to "the page the person was on". An item opened while another
+    item's screen is showing therefore returns to that screen for ever (seen on the live page 2026-12-26:
+    Reset opened from the tracker and answered "No", after which "Back to Unstuck" led back to the
+    tracker every time). The More menu is on every screen, so the page script first leaves the open screen
+    by the answer that closes it and changes nothing, and only then opens the item. That needs every
+    question of an item to offer such an answer. The typed questions cannot; there the script greys out
+    the three program entries and says why."""
+    exits = menu_exits()
+    assert set(exits) == {"Back to Unstuck", "No, keep everything", "Never mind"} | REMIND_CLOSING
+    items = nav_items()
+    assert list(items) == ["Track your progress", "Reminders", "Reset"]
+    without_exit, seen = set(), set()
+    for name, body in items.items():
+        for i, (_, content) in enumerate(body):
+            if content.startswith("*question:"):
+                kids = children_at(body, i)
+                offered = [k for k in kids if k in exits]
+                seen.update(offered)
+                if not offered:
+                    without_exit.add(content)
+            if content in exits:
+                # leaving changes nothing: the answer runs no line of its own, or only the jump to the item's end
+                under = children_at(body, i)
+                assert under == [] or (len(under) == 1 and under[0].startswith("*goto: ")), (name, content, under)
+        assert not any(c.startswith("*countdown") for _, c in body), "a countdown would make a menu screen look like the main flow"
+    assert without_exit == TYPED_MENU_QUESTIONS
+    assert seen == set(exits), "no answer in the list that the program does not offer"
+    # how the script tells a menu screen from the rest, and what it does on one
+    menu_screen = COMMUNITY_JS[COMMUNITY_JS.index("function inMenuScreen()"):COMMUNITY_JS.index("function menuExit()")]
+    assert 'getComputedStyle(box).display !== "none"' in menu_screen and '".program_container .main #countdown"' in menu_screen
+    pursue = COMMUNITY_JS[COMMUNITY_JS.index("function pursue()"):COMMUNITY_JS.index("// ---------------------------------------------------------------- the \"More\" menu")]
+    assert pursue.index("if (inMenuScreen()) {") < pursue.index("exit.click();") < pursue.index("li.click();"), "leave first, open after"
+    assert 'if (key === leftPage || key === "") return;' in pursue, "one click per screen: it waits for the screen to change"
+    assert "Date.now() - wantedAt > WANTED_FOR_MS" in pursue, "a choice that could not be carried out is dropped, never opened later"
+    assert "if (inMenuScreen() && openItem === label) return;" in COMMUNITY_JS, "the item already showing is left alone"
+    sync = COMMUNITY_JS[COMMUNITY_JS.index("function syncMenu()"):COMMUNITY_JS.index("function openMenu()")]
+    assert "Object.keys(NAV_ENTRIES).forEach(function (id) { $(id).disabled = held; });" in sync
+    assert 'show($("ut-menu-note"), held);' in sync
+    assert '<p class="ut-menu-note" id="ut-menu-note" hidden>Finish this screen to use the greyed-out options.</p>' in TEMPLATE
+    assert ".ut-item:disabled {" in STYLE
 
 
 # ---------------------------------------------------------------- page fixes from the path walk (2026-12-24)
@@ -932,7 +1034,9 @@ def test_share_box_shows_its_link_copies_it_alone_and_closes_with_the_page():
     key = COMMUNITY_JS[COMMUNITY_JS.index("function pageKey()"):COMMUNITY_JS.index("var lastPage")]
     assert '".program_container .main h3, .program_container .main .prompt"' in key
     assert "countdown" not in key and "clock" not in key, "a countdown rewrites its clock every second"
-    assert "readPass(); syncButtons(); closeShareOnNewPage();" in COMMUNITY_JS
+    assert "readPass(); closeBoxesOnNewPage(); syncMenu(); pursue();" in COMMUNITY_JS
+    closing = COMMUNITY_JS[COMMUNITY_JS.index("function closeBoxesOnNewPage()"):COMMUNITY_JS.index("var queued")]
+    assert 'show($("ut-share"), false);' in closing and "closeMenu();" in closing
     assert ".ut-share-url {" in STYLE
 
 
@@ -940,8 +1044,9 @@ def test_the_scoreboard_is_gone():
     """Igor 2026-12-24: get rid of the scoreboard. Nothing of it is shown or run on the page, and the
     program no longer mentions it to anyone."""
     for name, text in (("template", TEMPLATE), ("script", COMMUNITY_JS), ("style", STYLE)):
-        for part in ("ut-board", "ut-btn-board", "ut-me", "ut-tab-", "ut-stage", "toggleBoard", "nickname", "setInterval"):
+        for part in ("ut-board", "ut-btn-board", "ut-tab-", "ut-stage", "toggleBoard", "nickname", "setInterval"):
             assert part not in text, f"{part} in the {name}"
+        assert not re.search(r"ut-me(?!nu)", text), f"ut-me (the scoreboard's own row; ut-menu is the More menu) in the {name}"
     assert "Scoreboard" not in TEMPLATE
     assert "method: \"POST\"" not in COMMUNITY_JS, "the page sends nothing to the server anymore"
     for name, text in GT_FILES.items():
@@ -1301,7 +1406,11 @@ def test_each_finished_round_shows_the_time_on_the_task():
     assert "{roundMessage}\n\n{progressLine}\n" in page, "its own paragraph under the round message"
     assert '>> progressLine = "Time on this task: {taskMinutes} minutes."' in page
     hint = block_under(page, "*if: taskFinished = 0 and goalMinutes = 0 and roundOfTask = 1")
-    assert len(hint) == 1 and "To set a time goal, open Track your progress" in hint[0], "said once per task, never asked"
+    assert len(hint) == 1 and "To set a time goal, open More at the top right and choose Track your progress." in hint[0], "said once per task, never asked"
+    # the row of icons became the More menu on 2026-12-26: nothing a person reads points at an icon anymore
+    for name, text in list(GT_FILES.items()) + [("survey", (ROOT / "guidedtrack" / "Unstuck - tester survey.gt").read_text(encoding="utf-8"))]:
+        shown = [content.lower() for _, content in gt_lines(text) if not content.startswith("--")]
+        assert not any("clock icon" in line or "bell icon" in line or "icon at the top" in line for line in shown), name
     goal = block_under(page, "*if: taskFinished = 0 and goalMinutes > 0")
     assert any("Goal reached" in l for l in goal) and any("{goalLeft} to go." in l for l in goal)
 

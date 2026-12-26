@@ -339,21 +339,45 @@ a[href*="guidedtrack.com"].powered_by, .powered_by { opacity: .75; }
 }
 
 /* ---------- The program's *navigation items (Track your progress, Reminders, Reset) are opened by the
-   icons on the card, so the bar itself stays off-screen (not display:none, which countdown pages use to
-   hide it, and the icons follow that). ---------- */
+   "More" menu on the card, so the bar itself stays off-screen (not display:none: the program hides it
+   that way on countdown pages and on the screens of an item, and community.js reads that). ---------- */
 .ut-body #program_navigation .navigation_container {
   position: absolute !important; left: -9999px !important; top: auto !important; width: 1px !important; overflow: hidden !important;
 }
 
-/* ---------- The card's icons (track your progress, reminders, reset, share; behaviour in community.js) ---------- */
+/* ---------- The card's "More" menu (track your progress, reminder emails, share, get coaching, reset;
+   behaviour in community.js). One button on every screen; its list opens under it. ---------- */
 .ut-card { position: relative; }
-.ut-tools { position: absolute; top: 10px; right: 12px; z-index: 5; display: flex; gap: 2px; }
-.ut-tools[hidden], .ut-tool[hidden] { display: none !important; }
-.ut-tool {
-  width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center;
-  border: 0; border-radius: 10px; background: none; color: var(--ct-mid); cursor: pointer; padding: 0;
+.ut-tools { position: absolute; top: 10px; right: 12px; z-index: 7; }
+.ut-tools[hidden], .ut-menu[hidden], .ut-item[hidden], .ut-menu-note[hidden] { display: none !important; }
+.ut-more {
+  display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 10px 0 13px;
+  border: 0; border-radius: 10px; background: none; color: var(--ct-mid); cursor: pointer;
+  font: 600 14px var(--ut-font);
 }
-.ut-tool:hover, .ut-tool:focus-visible { background: var(--ct-blue-tint); color: var(--ct-blue); outline: none; }
+.ut-more svg { transition: transform .15s ease; }
+.ut-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.ut-more:hover, .ut-more:focus-visible, .ut-more[aria-expanded="true"] { background: var(--ct-blue-tint); color: var(--ct-blue); outline: none; }
+.ut-menu {
+  position: absolute; top: 42px; right: 0; width: 236px; max-width: calc(100vw - 36px);
+  background: #fff; border: 1px solid var(--ct-line); border-radius: 14px; box-shadow: 0 14px 34px rgba(35, 59, 71, .16);
+  padding: 6px; display: flex; flex-direction: column; gap: 2px;
+}
+.ut-item {
+  display: flex; align-items: center; gap: 11px; width: 100%; box-sizing: border-box; padding: 10px 11px;
+  border: 0; border-radius: 9px; background: none; cursor: pointer; text-align: left; text-decoration: none;
+  font: 500 15px var(--ut-font); color: var(--ct-dark);
+}
+.ut-item svg { flex: none; color: var(--ct-mid); }
+.ut-item:hover, .ut-item:focus-visible { background: var(--ct-blue-tint); color: var(--ct-blue); text-decoration: none; outline: none; }
+.ut-item:hover svg, .ut-item:focus-visible svg { color: var(--ct-blue); }
+/* Reset everything comes last, under a line: it is the one entry that removes something */
+.ut-item-last { margin-top: 5px; position: relative; }
+.ut-item-last::before { content: ""; position: absolute; left: 6px; right: 6px; top: -4px; border-top: 1px solid var(--ct-line); }
+/* on a screen that has to be finished first (a typed answer), the three program entries wait */
+.ut-item:disabled { color: var(--ct-light); cursor: default; background: none; }
+.ut-item:disabled svg { color: var(--ct-light); }
+.ut-menu-note { font-size: 13px; line-height: 1.4; color: var(--ct-mid); margin: 4px 0 2px; padding: 0 11px 4px; }
 
 .ut-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .ut-x { border: 0; background: none; font-size: 26px; line-height: 1; color: var(--ct-mid); cursor: pointer; padding: 2px 6px; border-radius: 8px; }
@@ -381,5 +405,4 @@ a[href*="guidedtrack.com"].powered_by, .powered_by { opacity: .75; }
 
 @media (max-width: 600px) {
   .ut-tools { top: 6px; right: 6px; }
-  .ut-tool { width: 36px; height: 36px; }
 }

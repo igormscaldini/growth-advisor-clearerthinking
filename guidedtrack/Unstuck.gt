@@ -65,18 +65,23 @@
 	*back: yes
 
 -- NAVIGATION ITEMS. On the page (programs.clearerthinking.org/unstuck) the bar itself is kept
--- off-screen and the icons on the card click its items (unstuck/assets/host/community.js): the clock
--- opens "Track your progress", the bell "Reminders", the round arrow "Reset".
+-- off-screen and the card's "More" menu clicks its items (unstuck/assets/host/community.js; one button
+-- since 2026-12-26, Igor, in place of a row of icons): "Track your progress", "Reminder emails" (the
+-- item "Reminders") and "Reset everything" (the item "Reset"). The menu is on every screen.
 -- RESET (Igor 2026-11-30): asks for confirmation first (Igor again 2026-12-24: nothing is reset
 -- before the person says yes), then clears the task, the steps, the time goal, the saved next step,
 -- the plan and the owl (with today's owl count) and starts again at the task question. "No" returns
 -- to the page the person was on. The AI count is NOT reset, so a reset cannot get round the daily AI
--- limit. Every page with a countdown hides the bar in its own style (NAV_HIDE), and the icons hide
--- with it: leaving a running countdown makes it jump the person forward later, the same trap as the
--- back arrow. The pages of the items themselves hide it too (NO LOOP IN A MENU ITEM, below).
+-- limit. Every page with a countdown hides GuidedTrack's own bar in its style (NAV_HIDE). The More
+-- menu opens the items there all the same, and that is safe (checked on the live page 2026-12-26,
+-- tracker and Reset opened in the middle of a round and of an exercise): unlike the back arrow, an
+-- opened item does not leave the countdown running behind it. Nothing jumps while the item is open or
+-- after a Reset, and on the way back the countdown page counts down what is left (timerEnds,
+-- exerciseEnds), moving on at once when the time is over. The pages of the items themselves hide the
+-- bar too, and the More menu relies on that (NO LOOP IN A MENU ITEM, below).
 *navigation
 	*name: unstuckNav
-	-- TRACK YOUR PROGRESS (Igor 2026-12-24). The page's clock icon opens this. It shows the time put into
+	-- TRACK YOUR PROGRESS (Igor 2026-12-24). The page's More menu opens this. It shows the time put into
 	-- the current task, 10 minutes for each finished round (roundOfTask, the count the round message
 	-- uses), the finished steps, and an optional time goal for the task (goalMinutes, 0 = none). The
 	-- goal is set, changed and removed only here; a new task or a Reset clears it. "Unstuck - setup"
@@ -84,15 +89,19 @@
 	-- NO LOOP IN A MENU ITEM (2026-12-24, found by the path walk). When an item ends GuidedTrack goes back
 	-- to "the page the person was on", and that page can be a page of a menu item: after a reload (the
 	-- saved position stays inside the item until the next page of the main flow), after the back arrow,
-	-- or when an icon is clicked while an item is open. GuidedTrack then starts that menu page again.
+	-- or when an item is opened while an item is open. GuidedTrack then starts that menu page again.
 	-- Bisected in 12-line programs: after a reload, an item FREEZES THE TAB (100% CPU) when anything that
 	-- can start a page (*if, *while, *for, *program, *service) runs between the answer that closes the
 	-- item and the item's end, even an *if that is false. The first version closed through a *while loop,
 	-- and so did every answer followed by a second *if block. So:
 	-- (1) NOTHING runs after a closing answer: it is either the last line of the item or jumps straight
 	-- to trackEnd, the label that is the item's last line. The screens are labels joined by *goto;
-	-- (2) every page of an item hides the bar (NAV_HIDE), and the page's icons hide with it, so no item
-	-- is opened from inside an item (that made "Back to Unstuck" return to the tracker again and again);
+	-- (2) every page of an item hides the bar (NAV_HIDE). The page's More menu reads that: no item is
+	-- opened from inside an item (that made "Back to Unstuck" return to the tracker again and again).
+	-- It first leaves the open screen by the answer that closes it and changes nothing (MENU_EXITS in
+	-- community.js: Back to Unstuck, No, keep everything, Never mind, No thanks, OK, Keep them), so every
+	-- question of an item offers one of those, except the two typed ones (the minutes, the email form),
+	-- where the menu greys out the three items;
 	-- (3) the question a person leaves by has *back: no, so the page they return to has no back arrow
 	-- into the item (each page they can leave from starts with the ut-anchor marker, which that setting
 	-- needs). tests/test_unstuck.py checks all three, for Track your progress, Reminders and Reset.
@@ -235,7 +244,7 @@
 				*goto: trackShow
 			Back to Unstuck
 		*label: trackEnd
-	-- REMINDERS (Igor 2026-12-01). The page's bell icon opens this (shown only once email is set up on the
+	-- REMINDERS (Igor 2026-12-01). The More menu's "Reminder emails" opens this (listed only once email is set up on the
 	-- server). The morning after a day with at least one finished round, api/remind.js emails that day's
 	-- progress. Double opt-in: nothing is sent until the person clicks the link in the confirmation email.
 	-- Rebuilt 2026-12-25 on the rules of NO LOOP IN A MENU ITEM above (it closed through a *while loop, the
@@ -519,7 +528,7 @@
 -- a *navigation menu, a *countdown that was running when the page was reloaded (or left and reopened,
 -- which is what a phone does to a tab left alone for ten minutes) does not move on to the next page
 -- once the time is up. GuidedTrack runs the program again from the top, which showed the first page
--- and lost the round. The menu cannot go (the page's icons click its items), so resumeAt says where
+-- and lost the round. The menu cannot go (the page's More menu clicks its items), so resumeAt says where
 -- the flow belongs whenever the program is run from its top, and this block sends it there.
 -- - Every countdown names itself before it starts: "round" lands on "Time's up", an exercise or the
 --   breath on the page after it. The exercise countdowns also keep their end time (exerciseEnds, set
@@ -715,7 +724,7 @@
 		Okay, I'm ready
 			>> resumeAt = ""
 
-	-- NAV_HIDE: no Reset while a countdown runs (see RESET at the top).
+	-- NAV_HIDE: GuidedTrack's own bar is hidden while a countdown runs (see NAVIGATION ITEMS at the top).
 	*html
 		<style>.program_container .navigation_container { display: none !important; }</style>
 
@@ -833,7 +842,7 @@
 	*if: pickedStretch > 0
 		*header: Tiredness: a quick technique
 
-		-- NAV_HIDE: no Reset while a countdown runs (see RESET at the top).
+		-- NAV_HIDE: GuidedTrack's own bar is hidden while a countdown runs (see NAVIGATION ITEMS at the top).
 		*html
 			<style>.program_container .navigation_container { display: none !important; }</style>
 
@@ -856,7 +865,7 @@
 	*if: pickedJacks > 0
 		*header: Tiredness: a quick technique
 
-		-- NAV_HIDE: no Reset while a countdown runs (see RESET at the top).
+		-- NAV_HIDE: GuidedTrack's own bar is hidden while a countdown runs (see NAVIGATION ITEMS at the top).
 		*html
 			<style>.program_container .navigation_container { display: none !important; }</style>
 
@@ -878,7 +887,7 @@
 	*if: pickedBreathing > 0
 		*header: Tiredness: a quick technique
 
-		-- NAV_HIDE: no Reset while a countdown runs (see RESET at the top).
+		-- NAV_HIDE: GuidedTrack's own bar is hidden while a countdown runs (see NAVIGATION ITEMS at the top).
 		*html
 			<style>.program_container .navigation_container { display: none !important; }</style>
 
@@ -1371,7 +1380,7 @@ This round: {action}
 >> taskMinutes = roundOfTask * 10
 >> progressLine = "Time on this task: {taskMinutes} minutes."
 *if: taskFinished = 0 and goalMinutes = 0 and roundOfTask = 1
-	>> progressLine = "Time on this task: 10 minutes. To set a time goal, open Track your progress (the clock icon at the top right)."
+	>> progressLine = "Time on this task: 10 minutes. To set a time goal, open More at the top right and choose Track your progress."
 *if: taskFinished = 0 and goalMinutes > 0
 	>> goalLeft = goalMinutes - taskMinutes
 	>> progressLine = "🎯 Goal reached: {taskMinutes} of {goalMinutes} minutes on this task."
