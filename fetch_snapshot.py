@@ -93,8 +93,10 @@ MANUAL_REVENUE: dict[str, list[tuple[str, float]]] = {
     ],
     # One line for every newsletter, podcast and YouTube sponsorship deal of 2026 (Igor, 2026-11-13:
     # no row per sponsor), in three parts since 2026-12-29:
-    # 1. the deals from before the giving season: two 80,000 Hours newsletter placements $4,200,
-    #    Game Over $3,000, ACE podcast $800;
+    # 1. the deals from before the giving season, $6,600: two 80,000 Hours newsletter placements
+    #    $2,500 + $1,800, Game Over $1,500 (the one payment received, through Stripe), ACE podcast
+    #    $800. Igor settled the first two figures on 2026-12-29; they were booked at $4,200 and
+    #    $3,000 before;
     # 2. the two flat fees of October and November, $1,500 each, both paid through Stripe;
     # 3. the giving-season deals billed after the fact per 1,000 impressions, for the six sponsored
     #    editions sent Nov 14 to Dec 24: each deal's rate x beehiiv TOTAL opens of its edition
@@ -104,7 +106,7 @@ MANUAL_REVENUE: dict[str, list[tuple[str, float]]] = {
     # This replaced the round "$16,000 + approx. $35,000" of 2026-11-13, which counted three deals
     # ($8,000) in both figures and included a sponsor week that has not run yet.
     "Content Sponsorships": [
-        ("Deals before the giving season", 8_000.00),
+        ("Deals before the giving season", 6_600.00),
         ("Flat fees, Oct and Nov", 3_000.00),
         ("Six giving-season editions at their CPM on total opens, read 2026-12-29", 25_108.24),
     ],
