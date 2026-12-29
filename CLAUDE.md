@@ -57,12 +57,26 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   the main quiz program 20481 fed a `brand_data` variable), runs ads under the partner's name and sells the subscribers at a
   $3-15 CPA; opt-ins are stamped in beehiiv's `MLA Tags` custom field. The Hive pilot (2026) is dissected in the memory note
   `project_hive_mla_pilot`: most delivered subscribers were existing CT readers, so never quote it as paid acquisition.
-- Manual (non-Stripe) revenue lines (sponsorships, MLA, affiliates): `MANUAL_REVENUE` in
-  `fetch_snapshot.py` is the single source (`dashboard.py` and `weekly_advisor.py` import it). The
-  goals table's "Total revenue" = Stripe gross + these lines. To publish an edit without waiting
-  for the throttled cron, rewrite `snapshot.json`'s `manual_revenue` with `manual_revenue_block()`.
-  A sponsor paying through Stripe must also go in `data_layer.SPONSORSHIP_CHARGE_IDS` (charge id), which
-  every Stripe revenue metric skips, or the money is counted twice (manual line + Stripe "Other"/gross).
+- Monetization table (dashboard `#monetization`; reworked 2026-12-29): Stripe lines for the selected period plus manual lines
+  that are absolute totals. `MANUAL_REVENUE` in `fetch_snapshot.py` is the single source of the manual lines (`dashboard.py` and
+  `weekly_advisor.py` import it); the goals table's "Total revenue" = Stripe + these lines (`frontend/lib/revenue.ts`). To publish
+  an edit without waiting for the throttled cron, rewrite `snapshot.json`'s `manual_revenue` with `manual_revenue_block()`.
+  A sponsor or affiliate partner paying through Stripe must also go in `data_layer.MANUAL_REVENUE_CHARGE_IDS` (charge id), which
+  every Stripe revenue metric skips, or the money is counted twice: Non-Trivial's $1,500 and Reconstellation's $500 were until that
+  day. Stripe categories (`_charge_bucket`, one loop `_bucketed_charges`): subscriptions, pdf, cognitive, `tips`, other. A tip is
+  told by its payment intent (the paid Checkout Sessions of `TIP_JAR_PAYMENT_LINK`), never by amount. The "Other" tooltip reads
+  `daily_window.other_revenue` (`stripe_other_revenue_daily`; `otherRevenueBreakdown` slices it for any range): each charge is
+  named by its Checkout Session's product through `OTHER_REVENUE_LABELS`, FIXED labels only, because a product name can hold
+  personal data (one payment link is named with a customer's email address) and the snapshot is public. A new product needs an
+  entry there or it shows under the unnamed label; a "Sponsor or affiliate payment" line in the tooltip is a charge to add to
+  `MANUAL_REVENUE_CHARGE_IDS`. How the manual lines were filled that day (Igor's rules): Content Sponsorships = flat fees + each
+  CPM deal's rate x beehiiv TOTAL opens of its sponsored editions ("we'll consider impressions as total opens"), capped per deal;
+  the rates and caps live in the Gmail threads with each sponsor and are kept out of this public repo (memory note
+  `project_sponsorship_outreach_2026_10` has the post ids and where to look). It is an estimate until the invoices go out
+  (80,000 Hours first week of January 2027, GWWC around Feb 1), so refresh it then. Beehiiv Ad Network = beehiiv's own ledger
+  (connector `list_ad_reports`, cross-checked with `get_earnings`): that money never reaches CT's Stripe account, beehiiv pays it
+  through a Stripe Express account under its own platform. Affiliates holds Overcome's course commissions at Igor's figure
+  (6 x EUR 600), which the emails did not confirm on 2026-12-29.
 - `weekly_advisor.py`: Friday 11:00 UTC letter (results, the week's work, next week's
   priorities), filed in the inbox as unread. With no letter (Claude call failed) the email is
   "NO LETTER, numbers only" (reason + fix on top, raw numbers below) and the run exits 1; a

@@ -39,7 +39,7 @@ REVENUE_CATEGORIES = ("subscriptions", "pdf", "cognitive", "tips", "other")
 # contains. Product names can hold personal data (one is a customer's email address), so only
 # these fixed labels leave this module, never the name itself.
 OTHER_REVENUE_PARTNER = "Sponsor or affiliate payment (check that no manual line counts it too)"
-OTHER_REVENUE_UNNAMED = "Other one-off payments"
+OTHER_REVENUE_UNNAMED = "Custom payment links and payments with no product name"
 OTHER_REVENUE_LABELS: tuple[tuple[str, str], ...] = (
     ("one-time contribution", "Donations (one-time contribution link)"),
     ("clearer thinking supporter", "Clearer Thinking Supporter, one-time payments"),
