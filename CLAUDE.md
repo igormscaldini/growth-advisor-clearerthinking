@@ -595,7 +595,10 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   code" BEFORE "Unstuck" and the survey (a `*program:` call to a program that does not exist breaks them), and make Spencer
   its editor (his rule for every Unstuck program but the survey). The codes are not secret (the browser receives the list, this
   repo is public): they keep honest testers on track, and the check that stands is the join of the two exports, the tool's
-  `proofCode` for `tester` against the survey's `completionCode` for `testerCode`. Igor's copy of the list:
+  `proofCode` for `tester` against the survey's `completionCode` for `testerCode`. WHO BUILDS THE SURVEY (Igor, later on
+  2026-12-29): Travis builds the Positly survey and run himself and is given only the codes and the link format
+  (`?src=positly&tester=<the tester's id>`), so his program holds a second copy of the list: a change to `proofCodes` must
+  reach him too, and the code question in our own tester survey stays unpushed unless Igor asks. Igor's copy of the list:
   `~/Downloads/unstuck_completion_codes_2026-12-29.txt` (made from the subprogram's source; remake it if the list changes).
   GuidedTrack facts found that day (scratch programs, deleted): a duration cannot be compared with a number even after
   `.to("seconds")`, which returns a duration, but two datetimes can; `*html` strips `user-select` (in `<style>` and inline),
