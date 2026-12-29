@@ -243,7 +243,7 @@ def main() -> None:
         "flow": flow_daily if isinstance(flow_daily, list) else [],
     }
 
-    # Current beehiiv list size — a snapshot value (same across all windows). Used as the anchor
+    # Current beehiiv list size: a snapshot value (same across all windows). Used as the anchor
     # for the Total Subscribers curve, so custom ranges (which zero out per-window bh) still render.
     win_bh = win_kpi.get("bh") if isinstance(win_kpi.get("bh"), dict) else {}
     total_subscribers = int(win_bh.get("total_subscribers", 0) or 0)

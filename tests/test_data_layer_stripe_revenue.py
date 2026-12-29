@@ -201,13 +201,15 @@ def test_revenue_by_category_daily_matches_window_and_zero_fills(monkeypatch):
 def test_other_revenue_daily_names_each_charge_and_adds_up_to_other(monkeypatch):
     fake_stripe(monkeypatch, LEDGER, tip_sessions=TIP_SESSIONS, products=PRODUCTS)
     rows = dl.stripe_other_revenue_daily(date(2026, 9, 1), date(2026, 9, 4))
-    assert rows == [
+    expected = [
         # Sep 2: the two donations, 100 + 25
         {"date": "2026-09-02", "label": "Donations (one-time contribution link)", "amount": 125.0, "count": 2},
         # Sep 3: the deck net of its $10 refund, and the charge with no Checkout Session
         {"date": "2026-09-03", "label": "Life-Changing Questions Deck", "amount": 40.0, "count": 1},
         {"date": "2026-09-03", "label": dl.OTHER_REVENUE_UNNAMED, "amount": 15.0, "count": 1},
     ]
+    # oldest day first, labels in alphabetical order inside a day
+    assert rows == sorted(expected, key=lambda r: (r["date"], r["label"]))
     assert sum(r["amount"] for r in rows) == pytest.approx(TOTALS["other"])
     # tips, subscriptions, PDF and Cognitive sales never show up in the breakdown
     assert sum(r["count"] for r in rows) == 4
