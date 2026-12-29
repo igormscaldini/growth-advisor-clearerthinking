@@ -19,7 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 GT_MAIN = (ROOT / "guidedtrack" / "Unstuck.gt").read_text(encoding="utf-8")
 GT_OWL = (ROOT / "guidedtrack" / "Unstuck - owl.gt").read_text(encoding="utf-8")
 GT_SETUP = (ROOT / "guidedtrack" / "Unstuck - setup.gt").read_text()
-GT_FILES = {"Unstuck.gt": GT_MAIN, "Unstuck - owl.gt": GT_OWL, "Unstuck - setup.gt": GT_SETUP}
+GT_PROOF = (ROOT / "guidedtrack" / "Unstuck - tester code.gt").read_text(encoding="utf-8")
+GT_FILES = {"Unstuck.gt": GT_MAIN, "Unstuck - owl.gt": GT_OWL, "Unstuck - setup.gt": GT_SETUP,
+            "Unstuck - tester code.gt": GT_PROOF}
 NODE = shutil.which("node")
 IMG = "https://programs.clearerthinking.org/unstuck/img/"
 CALENDAR_API = "https://programs.clearerthinking.org/api/program-helpers/unstuck-calendar"
@@ -359,7 +361,7 @@ def test_a_second_ai_suggestion_is_told_what_was_already_shown():
 
 def test_declining_the_ai_never_empties_the_step_box():
     """Persona test 2026-11-30: "I'll write my own", an error or the cap used to wipe a saved next step."""
-    assert gt_children(GT_MAIN, "I'll write my own") == [">> actionDefault = aiPrevDefault"]
+    assert gt_children(GT_MAIN, "I'll write my own") == [">> actionDefault = aiPrevDefault", ">> proofAi = 1"]
     for state in ("*if: aiState = 2", "*if: aiState = 3"):
         assert block_under(GT_MAIN, state)[0] == ">> actionDefault = aiPrevDefault", state
     assert ">> nextNote = \"\"" not in gt_children(GT_MAIN, "Use that step now")
@@ -1026,9 +1028,10 @@ def test_share_box_shows_its_link_copies_it_alone_and_closes_with_the_page():
     box = TEMPLATE[TEMPLATE.index('id="ut-share"'):TEMPLATE.index("{% include 'guidedtrack.liquid' %}")]
     assert box.index('id="ut-share-text"') < box.index('id="ut-share-url"') < box.index('id="ut-share-copy"')
     assert '$("ut-share-url").textContent = PAGE.replace(' in COMMUNITY_JS
-    copy = COMMUNITY_JS[COMMUNITY_JS.index("function copyShare()"):COMMUNITY_JS.index("// ---------------------------------------------------------------- wiring")]
-    assert 'var value = shareUrl("copy");' in copy and "shareText()" not in copy
-    assert "navigator.clipboard.writeText(value)" in copy
+    copy = COMMUNITY_JS[COMMUNITY_JS.index("function copyShare()"):COMMUNITY_JS.index("// ---------------------------------------------------------------- completion code")]
+    assert 'copyText(shareUrl("copy"), ' in copy and "shareText()" not in copy
+    helper = COMMUNITY_JS[COMMUNITY_JS.index("function copyText(value, done)"):COMMUNITY_JS.index("function copyShare()")]
+    assert "navigator.clipboard.writeText(value).then(done, " in helper
     for sentence in re.findall(r'return "([^"]+)";', COMMUNITY_JS[COMMUNITY_JS.index("function shareText()"):COMMUNITY_JS.index("function shareUrl(")]):
         assert sentence.endswith("Free to try:"), sentence
     key = COMMUNITY_JS[COMMUNITY_JS.index("function pageKey()"):COMMUNITY_JS.index("var lastPage")]
@@ -1426,3 +1429,171 @@ def test_a_blank_line_between_paragraphs(name):
 def test_paragraphs_on_the_page_are_a_blank_line_apart():
     rule = STYLE[STYLE.index(".program_container .main .text p,\n.program_container .main p {"):]
     assert "margin: 16px 0;" in rule[:rule.index("}")]
+
+
+# ---------------------------------------------------------------- completion code for testers (Igor 2026-12-29)
+CODE_CALL = "*program: Unstuck - tester code"
+CODE_LETTERS = "BCDFGHJKMNPQRSTVWXYZ"  # capitals without vowels (no accidental words) and without L
+CODE_DIGITS = "23456789"               # no 0 or 1
+
+
+def code_problems(codes):
+    """What is wrong with a list of completion codes: nothing when it holds 100 different codes of 8
+    characters, each made only of CODE_LETTERS and CODE_DIGITS and holding some of both."""
+    problems = []
+    if len(codes) != 100:
+        problems.append(f"{len(codes)} codes, not 100")
+    if len(set(codes)) != len(codes):
+        problems.append("a code is listed twice")
+    for code in codes:
+        letters = sum(ch in CODE_LETTERS for ch in code)
+        digits = sum(ch in CODE_DIGITS for ch in code)
+        if len(code) != 8 or letters + digits != len(code):
+            problems.append(f"{code}: not 8 characters from the allowed set")
+        elif letters == 0 or digits == 0:
+            problems.append(f"{code}: letters and numbers are both needed")
+    return problems
+
+
+def test_code_checker_on_hand_made_lists():
+    good = [f"{CODE_LETTERS[i // 20]}{CODE_LETTERS[i % 20]}DF2345" for i in range(100)]  # 100 different, by construction
+    assert len(set(good)) == 100 and code_problems(good) == []
+    assert code_problems(good[:99]) == ["99 codes, not 100"]
+    assert code_problems(good[:99] + [good[0]]) == ["a code is listed twice"]
+    assert code_problems(good[:99] + ["BCDF234"]) == ["BCDF234: not 8 characters from the allowed set"]
+    assert code_problems(good[:99] + ["BCDF2340"]) == ["BCDF2340: not 8 characters from the allowed set"]  # a zero
+    assert code_problems(good[:99] + ["BCDE2345"]) == ["BCDE2345: not 8 characters from the allowed set"]  # a vowel
+    assert code_problems(good[:99] + ["bcdf2345"]) == ["bcdf2345: not 8 characters from the allowed set"]  # lowercase
+    assert code_problems(good[:99] + ["BCDFGHJK"]) == ["BCDFGHJK: letters and numbers are both needed"]
+    assert code_problems(good[:99] + ["23456789"]) == ["23456789: letters and numbers are both needed"]
+
+
+def test_there_are_100_valid_codes_in_one_place():
+    """The tool picks from this list and the survey checks against it: one list, in the subprogram."""
+    assert code_problems(gt_collection(GT_PROOF, "proofCodes")) == []
+    survey = (ROOT / "guidedtrack" / "Unstuck - tester survey.gt").read_text(encoding="utf-8")
+    for name, text in (("Unstuck.gt", GT_MAIN), ("the survey", survey)):
+        assert ">> proofCodes" not in text, f"a second list of codes in {name}"
+        for code in gt_collection(GT_PROOF, "proofCodes")[:5]:
+            assert code not in text, f"a code copied into {name}"
+
+
+def test_only_people_from_a_study_link_get_the_card():
+    """Everything but the list sits under *if: tester (the variable the study link's ?tester= makes), so
+    the tool shows nothing new to anyone else, and the survey, which has no such variable, gets the list only."""
+    top = [content for indent, content in gt_lines(GT_PROOF) if indent == 0]
+    assert len(top) == 2 and top[0].startswith(">> proofCodes = [") and top[1] == "*if: tester"
+    shown = block_under(GT_PROOF, "*if: tester")
+    assert shown.count("*html") == 4, "the style block and the three cards"
+    assert "*question" not in " ".join(shown) and "*button" not in " ".join(shown), "no page break: it is called mid-page"
+
+
+def test_the_code_needs_a_full_round_and_an_ai_suggestion():
+    inside = block_under(GT_PROOF, "*if: tester")
+    done = inside.index("*if: proofRound = 1 and proofAiOk = 1")
+    assert inside[done + 1] == ">> proofDone = 1" and inside[done - 1] == ">> proofDone = 0"
+    ai = inside.index("*if: proofAi = 1 or proofAiTried = 1 or proofNeedsAi = 0")
+    assert inside[ai + 1] == ">> proofAiOk = 1" and inside[ai - 1] == ">> proofAiOk = 0"
+    # the AI item is dropped only while the AI is switched off for everyone
+    assert block_under(GT_PROOF, "*if: aiEnabled = 0") == [">> proofNeedsAi = 0"]
+    assert inside[inside.index("*if: aiEnabled") - 1] == ">> proofNeedsAi = 1"
+    # flags a run does not have yet (0 is truthy in GuidedTrack: the defaults never overwrite a 1)
+    for flag in ("proofRound", "proofAi", "proofAiTried"):
+        assert block_under(GT_PROOF, f"*if: not {flag}") == [f">> {flag} = 0"]
+
+
+def test_a_code_is_picked_once_and_kept():
+    """Picked only when both items are done and no code is held yet, so a reload, a new task or a Reset
+    shows the same one; the time is saved with it."""
+    picked = block_under(GT_PROOF, "*if: not proofCode")
+    assert picked == [">> proofCodes.shuffle", ">> proofCode = proofCodes[1]", ">> proofAt = calendar::now"]
+    assert "*if: not proofCode" in children_at(gt_lines(GT_PROOF), gt_lines(GT_PROOF).index((1, "*if: proofDone = 1")))
+    assert GT_PROOF.count(">> proofCode =") == 1 and ">> proofCode" not in GT_MAIN
+    reset = block_under(GT_MAIN, "Yes, reset everything")
+    assert reset and not any("proof" in line for line in reset), "a Reset keeps the code and what earned it"
+    new_task = section(GT_MAIN, "*save: taskName\n", "-- CAUSE")
+    assert "proof" not in new_task
+
+
+def test_the_card_says_what_is_missing_then_shows_the_code():
+    todo = block_under(GT_PROOF, "*if: proofNeedsAi = 1")
+    assert "<p>{proofRoundMark} One full 10-minute round</p>" in todo
+    assert "<p>{proofAiMark} One AI suggestion: press Suggest with AI on the screen where you choose your step</p>" in todo
+    marks = [line for line in block_under(GT_PROOF, "*if: proofDone = 0") if not line.startswith("<") and line != "*html"]
+    assert marks == ['>> proofRoundMark = "○"', "*if: proofRound = 1", '>> proofRoundMark = "✓"',
+                     '>> proofAiMark = "○"', "*if: proofAiOk = 1", '>> proofAiMark = "✓"',
+                     "*if: proofNeedsAi = 1", "*if: proofNeedsAi = 0"]
+    no_ai = block_under(GT_PROOF, "*if: proofNeedsAi = 0")
+    assert "<p>Your code appears here once you've finished one full 10-minute round.</p>" in no_ai
+    # only one of the two states is drawn: the second "proofDone = 1" block (the first picks the code) is the last thing in the file
+    lines = gt_lines(GT_PROOF)
+    assert (1, "*if: proofDone = 0") in lines and lines.count((1, "*if: proofDone = 1")) == 2
+    done = [content for _, content in lines[max(i for i, line in enumerate(lines) if line == (1, "*if: proofDone = 1")) + 1:]]
+    assert done[0] == "*html" and done.count("*html") == 1
+    assert '<p class="ut-proof-code">{proofCode}</p>' in done
+    assert "<p>Copy this code and paste it into the survey.</p>" in done
+
+
+def test_a_round_counts_only_when_its_ten_minutes_passed_on_the_clock():
+    """Set on "Time's up", whatever is answered there, and only when the timer's end time is behind (five
+    seconds of slack). GuidedTrack cannot compare durations, so two points in time are compared."""
+    page = section(GT_MAIN, "*label: timeUp", "*question: Time's up. How did it go?")
+    assert ">> proofNow = calendar::now + 5.seconds\n*if: proofNow > timerEnds\n\t>> proofRound = 1\n" in page
+    assert GT_MAIN.count(">> proofRound = 1") == 1 and ">> proofRound = 0" not in GT_MAIN
+    assert page.index("<style>") < page.index(">> proofNow"), "the page still starts with content (no back arrow)"
+    assert not any("proof" in line for line in block_under(GT_MAIN, "*question: Time's up. How did it go?"))
+    assert ".to(" not in "\n".join(content for _, content in gt_lines(GT_MAIN)), "a duration cannot be compared"
+
+
+def test_an_ai_suggestion_counts_once_it_is_answered_and_a_failed_request_is_not_held_against_the_tester():
+    assert ">> proofAi = 1" in gt_children(GT_MAIN, "Use this step")
+    assert ">> proofAi = 1" in gt_children(GT_MAIN, "I'll write my own")
+    assert GT_MAIN.count(">> proofAi = 1") == 2
+    for state in ("*if: aiState = 2", "*if: aiState = 3"):
+        assert block_under(GT_MAIN, state)[1] == ">> proofAiTried = 1", state
+    assert GT_MAIN.count(">> proofAiTried = 1") == 2
+    # the program only ever sets these flags: the subprogram gives them their defaults, so nothing here reads one that a run may lack
+    for _, content in gt_lines(GT_MAIN):
+        if "proof" in content and content != CODE_CALL:
+            assert content.startswith((">> proofRound = 1", ">> proofAi = 1", ">> proofAiTried = 1", ">> proofNow = ", "*if: proofNow > timerEnds")), content
+
+
+def test_the_card_is_on_the_four_screens_a_tester_lands_on():
+    """The first screen, the step screen, the screen after a finished round and the last screen: wherever
+    the second item gets done, the next screen is one of these. Never in a menu item (NO LOOP IN A MENU
+    ITEM: a *program there can freeze the tab) and never on a countdown page."""
+    lines = gt_lines(GT_MAIN)
+    calls = [i for i, line in enumerate(lines) if line[1] == CODE_CALL]
+    assert len(calls) == 4 and all(lines[i][0] == 0 for i in calls)
+    first = section(GT_MAIN, "*label: newTask", "*save: taskName")
+    assert first.index("<p class=\"unstuck-sub\">") < first.index(CODE_CALL) < first.index("*question: What are you procrastinating on?")
+    assert first.index("*html") < first.index(CODE_CALL), "the first screen still starts with content"
+    step = section(GT_MAIN, "*label: askAction", "*question: {actionQuestion}")
+    assert step.index("*program: Unstuck - owl") < step.index(CODE_CALL) < step.index("Task: {taskName}")
+    after_round = section(GT_MAIN, "*label: roundDone", "-- PLAN THE NEXT ROUND")
+    assert after_round.index("{progressLine}") < after_round.index(CODE_CALL)
+    last = section(GT_MAIN, "*label: doneForToday", "*header: That's all for today.")
+    assert last.index("*program: Unstuck - owl") < last.index(CODE_CALL)
+    nav = section(GT_MAIN, "*navigation", "*if: not fast")
+    assert CODE_CALL not in nav
+    for page_start, page_end in (("*label: startTimer", "*label: timeUp"), ("*label: confirmStep", "*label: startTimer")):
+        assert CODE_CALL not in section(GT_MAIN, page_start, page_end)
+
+
+def test_the_page_makes_the_code_easy_to_copy():
+    """GuidedTrack strips scripts, inputs and user-select from a program, and on screens up to 768px its
+    own stylesheet switches text selection off inside a program. So the page adds a "Copy code" button
+    under the code and a rule, stronger than GuidedTrack's, that lets a click or a tap select it whole."""
+    assert "user-select" not in "\n".join(content for _, content in gt_lines(GT_PROOF)), "GuidedTrack would strip it"
+    assert "<input" not in GT_PROOF and "<script" not in GT_PROOF
+    assert "-webkit-user-select: all !important; user-select: all !important;" in css_rule(".ut-body .program_container .main .ut-proof-code")
+    add = COMMUNITY_JS[COMMUNITY_JS.index("function addCopyCode()"):COMMUNITY_JS.index("function copyCode(e)")]
+    assert 'document.querySelectorAll(".program_container .main .ut-proof-code")' in add
+    assert 'button.type = "button";' in add and 'button.textContent = "Copy code";' in add
+    assert 'if (next && next.className === "ut-proof-copy") continue;' in add, "one button per code, however often the page changes"
+    copy = COMMUNITY_JS[COMMUNITY_JS.index("function copyCode(e)"):COMMUNITY_JS.index("// ---------------------------------------------------------------- wiring")]
+    assert "copyText(button.previousElementSibling.textContent.trim(), " in copy and 'button.textContent = "Copied";' in copy
+    assert "pursue(); addCopyCode(); });" in COMMUNITY_JS, "on every change of the program's page"
+    assert "syncMenu();\n  addCopyCode();\n" in COMMUNITY_JS, "and once at the start"
+    assert ".ut-proof-copy {" in STYLE
+

@@ -25,6 +25,11 @@
 --    swaps the file extension and asks for an .mp3 and an .ogg version of the URL, so
 --    the file has to be an .mp3 (an .m4a or .wav is never requested).
 -- 5. Add ?fast=1 to the run link to shorten every timer and the AI daily cap for testing.
+-- 6. The completion code for people asked to test the tool (Igor 2026-12-29) is the subprogram
+--    "Unstuck - tester code": it holds the valid codes and draws a card only for people who came by a
+--    study link (?tester=...). This program sets its flags, proofRound on "Time's up" and proofAi /
+--    proofAiTried on the AI suggestion page, and calls it on the first screen, the step screen, the
+--    screen after a finished round and the last screen.
 --
 -- GUIDEDTRACK GOTCHAS BAKED IN HERE
 -- - 0 and "" are truthy in *if; flags are tested with "= 1".
@@ -55,7 +60,8 @@
 --   left (a negative countdown moves on at once).
 -- - .encode("URL") leaves & # + = ? untouched (like encodeURI), so text sent in a query
 --   string is fixed up by hand (urlFixes).
--- - Durations cannot be compared (left < 1.seconds is always false); compare numbers.
+-- - Durations cannot be compared (left < 1.seconds is always false); compare numbers, or two points
+--   in time (calendar::now + 5.seconds > timerEnds works).
 -- - Text lines written one under the other share ONE paragraph (a <br> between them); a blank
 --   line between two text lines makes two paragraphs. DESIGN RULE (Igor 2026-12-24): always leave
 --   a blank line between paragraphs, so every line of prose that follows another gets one.
@@ -574,6 +580,9 @@
 	<p class="unstuck-brand">Unstuck</p>
 	<p class="unstuck-sub">Research-backed techniques to help you overcome procrastination, 10 minutes at a time</p>
 
+-- TESTER CODE: nothing is shown unless the person came by a study link (see "Unstuck - tester code").
+*program: Unstuck - tester code
+
 *question: What are you procrastinating on?
 	*tip: Briefly explain the task. If you're not sure, something general is enough: a work task, a chore or errand, a hard conversation, something creative, studying, admin or paperwork.
 	*type: text
@@ -982,6 +991,9 @@
 
 *program: Unstuck - owl
 
+-- TESTER CODE: nothing is shown unless the person came by a study link (see "Unstuck - tester code").
+*program: Unstuck - tester code
+
 Task: {taskName}
 
 *if: stepsCount > 0
@@ -1070,13 +1082,18 @@ Task: {taskName}
 *if: aiState = 1
 	*question: ✨ {aiSuggestion}
 		*tip: This suggestion comes from an AI model. You can edit it on the next screen. If your task description was broad, this is a best guess.
+		-- TESTER CODE: proofAi = 1, a suggestion was shown and answered (see "Unstuck - tester code").
 		Use this step
 			>> actionDefault = aiSuggestion
+			>> proofAi = 1
 		I'll write my own
 			>> actionDefault = aiPrevDefault
+			>> proofAi = 1
 
+-- TESTER CODE: proofAiTried = 1 in the two blocks below, the person asked and the AI could not answer.
 *if: aiState = 2
 	>> actionDefault = aiPrevDefault
+	>> proofAiTried = 1
 	*if: aiErrorCode = 429
 		Lots of AI suggestions were asked for in a short time, so they are paused for now. Try again later, or just describe the step yourself.
 	*if: aiErrorCode = 503
@@ -1089,6 +1106,7 @@ Task: {taskName}
 
 *if: aiState = 3
 	>> actionDefault = aiPrevDefault
+	>> proofAiTried = 1
 	You've used today's AI suggestions. Describe the step yourself, it works just as well.
 	*button: OK
 
@@ -1161,6 +1179,9 @@ Try one of these:
 	<div class="ut-anchor"></div>
 
 *program: Unstuck - owl
+
+-- TESTER CODE: nothing is shown unless the person came by a study link (see "Unstuck - tester code").
+*program: Unstuck - tester code
 
 *header: That's all for today. Nice work showing up.
 *if: not (nextNote = "")
@@ -1288,6 +1309,17 @@ This round: {action}
 *audio: https://programs.clearerthinking.org/unstuck/chime.mp3
 	*start: yes
 
+-- TESTER CODE: proofRound = 1, one full round (see "Unstuck - tester code"). It is set here, whatever
+-- the person answers below, and only when the timer's whole length has gone by on the clock: this page
+-- can also be reached by the jump at the top of the program (A RELOADED COUNTDOWN), and a code must not
+-- depend on that jump never coming early. Five seconds of slack for a countdown that ends a moment
+-- before its end time. Two points in time are compared, which GuidedTrack can do (a duration cannot
+-- be compared, not even after .to("seconds"); checked in a scratch program, 2026-12-29). A reload runs
+-- these lines again, which changes nothing.
+>> proofNow = calendar::now + 5.seconds
+*if: proofNow > timerEnds
+	>> proofRound = 1
+
 Task: {taskName}
 
 This round: {action}
@@ -1390,6 +1422,9 @@ This round: {action}
 {roundMessage}
 
 {progressLine}
+
+-- TESTER CODE: nothing is shown unless the person came by a study link (see "Unstuck - tester code").
+*program: Unstuck - tester code
 
 ---------------------------------------------------------------------------------
 -- PLAN THE NEXT ROUND (once a day, after a finished round): an implementation intention,

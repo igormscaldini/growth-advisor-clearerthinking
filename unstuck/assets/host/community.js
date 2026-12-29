@@ -18,7 +18,11 @@
      kept in localStorage so it survives a reload.
    - "Reminder emails" is listed only when the reminder server says email is set up (one request per
      page load).
-   - Pages opened with ?fast=1 (testing) use the server's separate test space. */
+   - Pages opened with ?fast=1 (testing) use the server's separate test space.
+   - People who came by a study link get a completion code from the program ("Unstuck - tester code") to
+     paste into the survey. GuidedTrack strips scripts and the user-select property from a program, so
+     the easy ways to copy the code are added by the page: the "Copy code" button here, and in the
+     stylesheet a click that selects the whole code. */
 (function () {
   "use strict";
   var API = "https://unstuck-suggest-api.vercel.app";
@@ -157,7 +161,7 @@
   new MutationObserver(function () {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(function () { queued = false; readPass(); closeBoxesOnNewPage(); syncMenu(); pursue(); });
+    requestAnimationFrame(function () { queued = false; readPass(); closeBoxesOnNewPage(); syncMenu(); pursue(); addCopyCode(); });
   }).observe(document.body, { childList: true, subtree: true });
 
   // ---------------------------------------------------------------- share
@@ -191,12 +195,36 @@
     $("ut-share-copy").textContent = "Copy link";
     show(box, true);
   }
-  // "Copy link" copies the link alone (it used to copy the whole sentence with it).
-  function copyShare() {
-    var value = shareUrl("copy");
-    var done = function () { $("ut-share-copy").textContent = "Copied"; };
+  // Puts a text on the clipboard, then calls done. Where the browser refuses, a box shows the text to
+  // copy by hand.
+  function copyText(value, done) {
     if (navigator.clipboard) navigator.clipboard.writeText(value).then(done, function () { window.prompt("Copy this:", value); });
     else window.prompt("Copy this:", value);
+  }
+  // "Copy link" copies the link alone (it used to copy the whole sentence with it).
+  function copyShare() {
+    copyText(shareUrl("copy"), function () { $("ut-share-copy").textContent = "Copied"; });
+  }
+
+  // ---------------------------------------------------------------- completion code (study testers)
+  // The program draws the code in an element with the class ut-proof-code; a "Copy code" button goes
+  // right under each one that has none yet (the program draws the card again on every page).
+  function addCopyCode() {
+    var codes = document.querySelectorAll(".program_container .main .ut-proof-code");
+    for (var i = 0; i < codes.length; i++) {
+      var next = codes[i].nextElementSibling;
+      if (next && next.className === "ut-proof-copy") continue;
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "ut-proof-copy";
+      button.textContent = "Copy code";
+      button.addEventListener("click", copyCode);
+      codes[i].parentNode.insertBefore(button, codes[i].nextSibling);
+    }
+  }
+  function copyCode(e) {
+    var button = e.currentTarget;
+    copyText(button.previousElementSibling.textContent.trim(), function () { button.textContent = "Copied"; });
   }
 
   // ---------------------------------------------------------------- wiring
@@ -217,6 +245,7 @@
 
   readPass();
   syncMenu();
+  addCopyCode();
   // Is email set up on the reminder server? (The same answer the scoreboard request used to carry.)
   fetch(API + "/api/board" + (TEST ? "?test=1" : ""))
     .then(function (r) { return r.json(); })

@@ -568,6 +568,26 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   dropped (Igor: distracting). GT strips `data-` attributes from *html, so values reach the page as text in hidden spans.
   The Vercel CLI's default scope is sparkwave-team: pass `--scope igormscaldini-gmailcoms-projects` for this project's
   integrations (a stray free Upstash "unstuck-board" was created on the team by mistake; removal needs Igor).
+  Completion code for testers (Igor, 2026-12-29; BUILT AND TESTED, NOT LIVE until he says push): the subprogram
+  `guidedtrack/Unstuck - tester code.gt` (not on GuidedTrack yet) holds the ONE list of 100 valid codes (`proofCodes`) and draws
+  a card only for a run with a `tester` variable (the study link's `?tester=`; GuidedTrack sets URL parameters on a run that
+  already exists too, so a late `?tester=` works). `Unstuck.gt` only sets flags: `proofRound` on "Time's up" (any answer, and only
+  when `calendar::now + 5.seconds > timerEnds`), `proofAi` on either answer to an AI suggestion, `proofAiTried` when the AI could
+  not answer; it calls the card on the first, step, round-done and last screens. The code (`proofCode`, `proofAt`) is picked once
+  and survives a reload, a new task and Reset. The survey asks for it in section 3b (`completionCode`, `codeWrongTries`, no way
+  round it) and calls the same subprogram for the list. Copying: GuidedTrack lets nothing in a program copy or select text, so
+  the page does it (`community.js` `addCopyCode`, a rule in `style.css`); that page change is the team repo branch
+  `feature/2026-12-29/unstuck-completion-code-copy` (local commit, not pushed). DEPLOY ORDER: create and push "Unstuck - tester
+  code" BEFORE "Unstuck" and the survey (a `*program:` call to a program that does not exist breaks them), and make Spencer
+  its editor (his rule for every Unstuck program but the survey). The codes are not secret (the browser receives the list, this
+  repo is public): they keep honest testers on track, and the check that stands is the join of the two exports, the tool's
+  `proofCode` for `tester` against the survey's `completionCode` for `testerCode`. Igor's copy of the list:
+  `~/Downloads/unstuck_completion_codes_2026-12-29.txt` (made from the subprogram's source; remake it if the list changes).
+  GuidedTrack facts found that day (scratch programs, deleted): a duration cannot be compared with a number even after
+  `.to("seconds")`, which returns a duration, but two datetimes can; `*html` strips `user-select` (in `<style>` and inline),
+  `<input>`, `<textarea>`, `<label>` and `contenteditable`; guidedtrack.css sets `user-select: none !important` on
+  `.program_container *` up to 768px wide; `POST /programs` answers without the new id (look the program up by name); a
+  checkbox question's Next is `li.submit`.
   Design (2026-11-30, CT Visual Design Guidelines: Avenir/Inter, blue #0885f8, gold, orange, dark accent #233b47, cream #f9f1e3):
   `unstuck/assets/` is the single source: `owl-1..7.svg` and `cause-<key>.svg` are the original prototype's hand-coded drawings
   (Igor, 2026-11-30; the Recraft sheets in `src/` and `assets/split_sheets.py` are retired history: never run that script, it

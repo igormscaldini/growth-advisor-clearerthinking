@@ -403,6 +403,20 @@ a[href*="guidedtrack.com"].powered_by, .powered_by { opacity: .75; }
 .ut-share-links a:hover, .ut-share-links button:hover { background: var(--ct-blue-tint); color: var(--ct-blue); }
 .ut-share-links #ut-share-copy { background: var(--ct-blue); color: #fff; }
 
+/* The completion code that study testers paste into the survey (program "Unstuck - tester code", which
+   styles the card itself). GuidedTrack strips user-select from a program's own styles, and its own
+   stylesheet switches text selection off inside a program on screens up to 768px wide
+   (.program_container * { user-select: none !important }), so on a phone the code could not be selected
+   at all. This rule outranks that one: a click or a tap selects the whole code. community.js adds the
+   "Copy code" button under the code. */
+.ut-body .program_container .main .ut-proof-code { -webkit-user-select: all !important; user-select: all !important; }
+.ut-body .program_container .main .ut-proof-copy {
+  font: 600 15px var(--ut-font); color: #fff; background: var(--ct-blue); border: 0; border-radius: 9px;
+  padding: 9px 20px; margin: 0 0 12px; cursor: pointer;
+}
+.ut-body .program_container .main .ut-proof-copy:hover,
+.ut-body .program_container .main .ut-proof-copy:focus-visible { background: var(--ct-blue-dark); outline: none; }
+
 @media (max-width: 600px) {
   .ut-tools { top: 6px; right: 6px; }
 }

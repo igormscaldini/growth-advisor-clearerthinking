@@ -20,6 +20,14 @@
 -- countdown question's one answer is hidden by the page's style block. To drop the wait, delete that
 -- question (the page with the Continue button then follows at once).
 --
+-- THE COMPLETION CODE (Igor 2026-12-29): the tool shows each tester a code once they have sat out one
+-- full round and asked for one AI suggestion, and section 3b lets them go on only with a valid one.
+-- The valid codes live in ONE place, the tool's subprogram "Unstuck - tester code" (its header says
+-- what earns a code and what the tool saves), which this survey calls for the list (proofCodes) and
+-- for nothing else: it draws its card only for a run that has a "tester" variable, and this survey has
+-- none. Saved here: completionCode (what was pasted, as typed) and codeWrongTries (how many pasted
+-- codes were refused). Capital letters and spaces around the code do not matter.
+--
 -- TEST RUNS: add ?fast=1 to the run URL for a 5-second wait and a link to the tool's own test mode.
 --
 -- SCALES: numbers are saved, 1 = lowest. partScale: 3 very useful, 2 somewhat, 1 not useful,
@@ -150,9 +158,10 @@ What to do:
 
 *list
 	Type the task you chose and follow the steps.
+	When Unstuck asks for one tiny step, press Suggest with AI at least once. You can use its idea or write your own.
 	Do at least one full round. A round is 10 minutes of working on your task while the tool's timer runs.
 	After the round, press More at the top right of the tool, choose Track your progress and look at that screen. Do a second round if you like.
-	Then come back to this tab.
+	Copy the completion code Unstuck shows you, then come back to this tab. The code appears once you've finished one full round and asked for one AI suggestion.
 
 *html
 	<p style="margin: 22px 0;"><a href="{toolLink}" target="_blank" rel="noopener" style="display: inline-block; padding: 13px 24px; border-radius: 8px; background: #0885f8; color: #ffffff; font-size: 17px; font-weight: 600; text-decoration: none;">Open Unstuck in a new tab</a></p>
@@ -174,6 +183,39 @@ If you're still in a round, finish it first. This page waits for you.
 	<p><a href="{toolLink}" target="_blank" rel="noopener">Open Unstuck again</a></p>
 
 *button: I've tried Unstuck. Continue
+
+--------------------------------------------------------------------------------
+-- 3b. THE COMPLETION CODE. Nobody goes on without a code from the list in "Unstuck - tester code".
+-- The subprogram is called after the question, not at the top of the survey, so a run that began
+-- before this section existed has the list too. The lines after the question run again when that
+-- page is reloaded, so the count of refused codes is kept by the "Try again" answer, which runs once.
+--------------------------------------------------------------------------------
+*if: not codeWrongTries
+	>> codeWrongTries = 0
+
+*label: askCode
+
+*html
+	<p><a href="{toolLink}" target="_blank" rel="noopener">Open Unstuck again</a></p>
+
+*question: Paste your completion code from Unstuck.
+	*tip: It's the 8 letters and numbers Unstuck shows once you've finished one full round and asked for one AI suggestion. No code yet? Open Unstuck again: it lists what's still missing.
+	*type: text
+	*save: completionCode
+
+*program: Unstuck - tester code
+>> codeTyped = completionCode.clean
+>> codeTyped = codeTyped.uppercase
+>> codeValid = 0
+*if: codeTyped in proofCodes
+	>> codeValid = 1
+*if: codeValid = 0
+
+	*question: That code doesn't match.
+		*tip: Check that you pasted the whole code: 8 letters and numbers, nothing else. If Unstuck isn't showing a code yet, it lists what's still missing.
+		Try again
+			>> codeWrongTries = codeWrongTries + 1
+			*goto: askCode
 
 --------------------------------------------------------------------------------
 -- 4. THE SESSION
