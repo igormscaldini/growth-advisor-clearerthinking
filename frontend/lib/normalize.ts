@@ -55,7 +55,7 @@ function emptyFor(key: keyof RangeSlice, error: string): unknown {
     case "kw_pos":
       return { daily: [], avg_position: null, clicks: 0, impressions: 0, keyword: "" };
     case "revenue_cat":
-      return { subscriptions: 0, pdf: 0, cognitive: 0, other: 0 };
+      return { subscriptions: 0, pdf: 0, cognitive: 0, tips: 0, other: 0 };
     case "flow":
       return undefined;
     default:
@@ -80,6 +80,8 @@ export function normalizeSlice(slice: RangeSlice, label: string, errors: Record<
       out[key] = emptyFor(key, "missing");
     }
   }
+  // A snapshot fetched before the tip jar line existed (2026-12-29) has no `tips`.
+  out.revenue_cat = { tips: 0, ...(out.revenue_cat as object) };
   return out as unknown as RangeSlice;
 }
 
@@ -98,6 +100,7 @@ export function normalizeSnapshot(snapshot: Snapshot): Snapshot {
     channel: Array.isArray(dw.channel) ? dw.channel : [],
     campaign: Array.isArray(dw.campaign) ? dw.campaign : [],
     revenue_category: Array.isArray(dw.revenue_category) ? dw.revenue_category : [],
+    other_revenue: Array.isArray(dw.other_revenue) ? dw.other_revenue : undefined,
     funnel_by_page: Array.isArray(dw.funnel_by_page) ? dw.funnel_by_page : [],
     flow: Array.isArray(dw.flow) ? dw.flow : undefined,
   };

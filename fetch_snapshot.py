@@ -60,6 +60,7 @@ from data_layer import (  # noqa: E402
     stripe_mrr_history,
     stripe_new_subscribers_daily,
     stripe_new_subscribers_monthly,
+    stripe_other_revenue_daily,
     stripe_revenue_by_category,
     stripe_revenue_by_category_daily,
 )
@@ -76,21 +77,43 @@ PERSONALITY_AMOUNTS = (900,)
 # weekly_advisor.py import these. After editing, the snapshot cron picks the change up on its
 # next run; to publish immediately, rewrite the manual_revenue block in snapshot.json via
 # manual_revenue_block() and push.
-# A sponsor that pays through Stripe must also be listed in data_layer.SPONSORSHIP_CHARGE_IDS,
-# or the payment is counted twice (here and in the Stripe "Other" bucket / gross revenue).
-# Beehiiv Ad Network = 2026 year to date from beehiiv's Monetize > Ad Network earnings:
-# the paid-out total plus placements that ran but are still awaiting payout.
-MANUAL_REVENUE_LAST_UPDATED = "2026-11-20"
+# A sponsor or an affiliate partner that pays through Stripe must also be listed in
+# data_layer.MANUAL_REVENUE_CHARGE_IDS, or the payment is counted twice (here and in the Stripe
+# "Other" line / gross revenue).
+MANUAL_REVENUE_LAST_UPDATED = "2026-12-29"
 MANUAL_REVENUE: dict[str, list[tuple[str, float]]] = {
     "MLA": [("ACE", 2_500.00), ("FarmKind", 2_500.00), ("Hive", 2_500.00)],
-    "Affiliates": [("Kitted Decks", 350.00), ("Reconstellation", 500.00)],
-    # One line for every newsletter, podcast and YouTube sponsorship deal: the deals listed per
-    # sponsor until 2026-11-13 (80,000 Hours $4,200 + $5,000, Game Over $3,000, Non-Trivial $1,500,
-    # Settled $1,500, ACE podcast $800 = $16,000) plus Igor's round figure of ~$35,000 for the
-    # giving-season deals booked since (2026-11-13). Change the one number when deals close.
-    "Content Sponsorships": [("Deals to Oct 16 $16,000 + giving-season deals approx. $35,000", 51_000.00)],
-    # 2026-11-13: 12 placements paid (Mar 27 to Sep 28) + 3 approved for the Nov 20 payout (Oct 6, 14, 21).
-    "Beehiiv Ad Network": [("Beehiiv, paid out", 1_305.41), ("Beehiiv, pending payout", 592.02)],
+    # Overcome: commission on the courses promoted to our readers. Igor's figure of 2026-12-29:
+    # 6 sales x EUR 600 = EUR 3,600, converted at that day's ECB reference rate (1 EUR = 1.0662 USD).
+    # Not invoiced or paid yet.
+    "Affiliates": [
+        ("Kitted Decks", 350.00),
+        ("Reconstellation", 500.00),
+        ("Overcome courses, 6 x EUR 600 at 1.0662 USD per EUR", 3_838.32),
+    ],
+    # One line for every newsletter, podcast and YouTube sponsorship deal of 2026 (Igor, 2026-11-13:
+    # no row per sponsor), in three parts since 2026-12-29:
+    # 1. the deals from before the giving season: two 80,000 Hours newsletter placements $4,200,
+    #    Game Over $3,000, ACE podcast $800;
+    # 2. the two flat fees of October and November, $1,500 each, both paid through Stripe;
+    # 3. the giving-season deals billed after the fact per 1,000 impressions, for the six sponsored
+    #    editions sent Nov 14 to Dec 24: each deal's rate x beehiiv TOTAL opens of its edition
+    #    (Igor's definition of an impression, 2026-12-29; sends of one edition summed), held to the
+    #    deal's cap, with the opens as read on 2026-12-29. None of these is invoiced yet, opens keep
+    #    growing for a few weeks, and podcast downloads and YouTube views are not counted.
+    # This replaced the round "$16,000 + approx. $35,000" of 2026-11-13, which counted three deals
+    # ($8,000) in both figures and included a sponsor week that has not run yet.
+    "Content Sponsorships": [
+        ("Deals before the giving season", 8_000.00),
+        ("Flat fees, Oct and Nov", 3_000.00),
+        ("Six giving-season editions at their CPM on total opens, read 2026-12-29", 25_108.24),
+    ],
+    # Beehiiv Ad Network = 2026 year to date from beehiiv's own ledger (Monetize > Ad Network): the
+    # paid-out total plus placements that ran but still await payout. The money moves through a
+    # Stripe Express account that belongs to beehiiv's platform, so our own Stripe account never
+    # shows it. 2026-12-29: 18 placements paid (Mar 27 to Nov 25) + 3 awaiting the Jan 20 payout
+    # (Dec 2, 16 and 23).
+    "Beehiiv Ad Network": [("Beehiiv, paid out", 2_168.93), ("Beehiiv, pending payout", 347.28)],
 }
 
 
@@ -188,10 +211,12 @@ def main() -> None:
         f_ch = ex.submit(_safe, ga4_modules_finished_by_channel_daily, win_start, win_end)
         f_cm = ex.submit(_safe, ga4_modules_finished_by_campaign_daily, win_start, win_end)
         f_rc = ex.submit(_safe, stripe_revenue_by_category_daily, win_start, win_end)
+        f_or = ex.submit(_safe, stripe_other_revenue_daily, win_start, win_end)
         f_fp = ex.submit(_safe, ga4_funnel_by_page_daily, win_start, win_end)
         ch_res = f_ch.result()
         cm_res = f_cm.result()
         rc_res = f_rc.result()
+        or_res = f_or.result()
         fp_res = f_fp.result()
     # Flow tab: exact per-preset blocks (one set of multi-range queries, 8 requests) and daily rows for
     # custom ranges (8 more). Each is a light date x first-user-channel report with the page rules as
@@ -211,6 +236,9 @@ def main() -> None:
         "channel": ch_res if isinstance(ch_res, list) else [],
         "campaign": cm_res if isinstance(cm_res, list) else [],
         "revenue_category": rc_res if isinstance(rc_res, list) else [],
+        # What the "Other" line is made of, per day and label. Left out when Stripe failed, so the
+        # dashboard says the breakdown is missing instead of showing an empty one.
+        **({"other_revenue": or_res} if isinstance(or_res, list) else {}),
         "funnel_by_page": fp_res if isinstance(fp_res, list) else [],
         "flow": flow_daily if isinstance(flow_daily, list) else [],
     }

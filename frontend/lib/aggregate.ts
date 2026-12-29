@@ -117,12 +117,13 @@ function buildSlice(snapshot: Snapshot, start: string, end: string): RangeSlice 
     .sort((a, b) => b.count - a.count);
 
   // --- Aggregate revenue by category ---
-  const cat = { subscriptions: 0, pdf: 0, cognitive: 0, other: 0 };
+  const cat = { subscriptions: 0, pdf: 0, cognitive: 0, tips: 0, other: 0 };
   for (const row of daily90.revenue_category) {
     if (!inRange(row.date, start, end)) continue;
     cat.subscriptions += row.subscriptions;
     cat.pdf += row.pdf;
     cat.cognitive += row.cognitive;
+    cat.tips += row.tips || 0;
     cat.other += row.other;
   }
 
@@ -238,6 +239,6 @@ function zeroOutForNoComparison(slice: RangeSlice): RangeSlice {
     new_stripe_subs: { total: 0, daily: [], error: null },
     ads: { ...slice.ads, spend_usd: 0, impressions: 0, clicks: 0, conversions: 0, daily: [] },
     kw_pos: { ...slice.kw_pos, avg_position: null, clicks: 0, impressions: 0, daily: [] },
-    revenue_cat: { subscriptions: 0, pdf: 0, cognitive: 0, other: 0 },
+    revenue_cat: { subscriptions: 0, pdf: 0, cognitive: 0, tips: 0, other: 0 },
   };
 }

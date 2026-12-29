@@ -15,35 +15,61 @@ load_dotenv()
 
 CACHE_TTL = 600  # 10 minutes
 
-# One-off Stripe charges that are sponsorship payments. The same money is already booked in
-# fetch_snapshot.MANUAL_REVENUE ("Content Sponsorships"), so every Stripe revenue metric
-# skips these charges to avoid counting it twice. Add the charge id (Stripe dashboard >
-# Payments) whenever a sponsor pays through Stripe.
-SPONSORSHIP_CHARGE_IDS: dict[str, str] = {
+# Stripe charges whose money is already booked in a manual line of fetch_snapshot.MANUAL_REVENUE
+# (a sponsor or an affiliate partner who paid through Stripe), so every Stripe revenue metric
+# skips them to avoid counting the money twice. Add the charge id (Stripe dashboard > Payments)
+# whenever such a payment arrives: until then it sits in the "Other" line, where the dashboard's
+# breakdown names it OTHER_REVENUE_PARTNER.
+MANUAL_REVENUE_CHARGE_IDS: dict[str, str] = {
     "ch_3UDUoQAoBs2tgN9p0mf60Ez6": "Game Over (Jesse), $1,500 on 2026-09-08",
     "ch_3USNTQAoBs2tgN9p0boNJlxb": "Settled (Ann Don Bosco), $1,500 on 2026-10-19 (newsletter sponsorship, manual line already counts it)",
+    "ch_3UcmEpAoBs2tgN9p0ZcDupga": "Non-Trivial, $1,500 on 2026-11-17 (newsletter sponsorship of Nov 5, in Content Sponsorships)",
+    "py_3UkETmAoBs2tgN9p1OO3WOz9": "Reconstellation, $500 on 2026-12-08 (affiliate commission, in Affiliates)",
 }
 
-REVENUE_CATEGORIES = ("subscriptions", "pdf", "cognitive", "other")
+# The tip jar (wix/tip_jar_web.html, newsletter_snippets/tip_jar_newsletter.html) is one Stripe
+# Payment Link, buy.stripe.com/cNibJ00w343p1jTgX1ak00E. A tip is recognised by its payment intent
+# (stripe_tip_jar_intents), never by its amount: a $9 tip would otherwise count as a PDF sale.
+TIP_JAR_PAYMENT_LINK = "plink_1UnRz3AoBs2tgN9pF6QjibLt"
+
+REVENUE_CATEGORIES = ("subscriptions", "pdf", "cognitive", "tips", "other")
+
+# What the "other" category is made of (the dashboard's tooltip on that line). A charge is named
+# by the product of its Checkout Session: the first rule whose lowercase text the product name
+# contains. Product names can hold personal data (one is a customer's email address), so only
+# these fixed labels leave this module, never the name itself.
+OTHER_REVENUE_PARTNER = "Sponsor or affiliate payment (check that no manual line counts it too)"
+OTHER_REVENUE_UNNAMED = "Other one-off payments"
+OTHER_REVENUE_LABELS: tuple[tuple[str, str], ...] = (
+    ("one-time contribution", "Donations (one-time contribution link)"),
+    ("clearer thinking supporter", "Clearer Thinking Supporter, one-time payments"),
+    ("life-changing questions", "Life-Changing Questions Deck"),
+    ("principles poster", "Personalised principles poster"),
+    ("sponsor", OTHER_REVENUE_PARTNER),
+    ("affiliate", OTHER_REVENUE_PARTNER),
+)
 
 
-def _charge_bucket(ch) -> Optional[tuple[str, int]]:
+def _charge_bucket(ch, tip_intents: frozenset = frozenset()) -> Optional[tuple[str, int]]:
     """(revenue category, net cents) for one Stripe charge, or None when it must not count.
 
-    Skipped: charges that did not succeed, fully refunded ones, and sponsorship payments
-    (SPONSORSHIP_CHARGE_IDS). Categories:
+    Skipped: charges that did not succeed, fully refunded ones, and payments a manual revenue
+    line already counts (MANUAL_REVENUE_CHARGE_IDS). Categories, first match wins:
+    - tips: the charge's payment intent is one of `tip_intents` (stripe_tip_jar_intents), any amount
     - subscriptions: the charge came from an invoice OR its description starts with "Subscription"
     - pdf: $9.00 charges (Personality Test PDF)
     - cognitive: $35.00 or $17.50 charges (Cognitive Assessment)
     - other: everything else
     Net of refunds (amount - amount_refunded).
     """
-    if getattr(ch, "status", None) != "succeeded" or getattr(ch, "id", None) in SPONSORSHIP_CHARGE_IDS:
+    if getattr(ch, "status", None) != "succeeded" or getattr(ch, "id", None) in MANUAL_REVENUE_CHARGE_IDS:
         return None
     amount = ch.amount or 0
     net = amount - (getattr(ch, "amount_refunded", 0) or 0)
     if net <= 0:
         return None
+    if getattr(ch, "payment_intent", None) in tip_intents:
+        return "tips", net
     desc = (getattr(ch, "description", "") or "").lower().strip()
     if getattr(ch, "invoice", None) or desc.startswith("subscription"):
         return "subscriptions", net
@@ -314,13 +340,13 @@ def stripe_metrics(start: date, end: date) -> dict:
     start_ts = _date_to_ts(start)
     end_ts = _date_to_ts(end) + 86400
 
-    # Total revenue from all successful charges (both subscription + one-time), minus
-    # sponsorship payments, which the manual revenue lines already count.
+    # Total revenue from all successful charges (both subscription + one-time), minus the
+    # sponsor and affiliate payments that the manual revenue lines already count.
     gross = 0
     refunded = 0
     daily_total: dict[str, int] = defaultdict(int)
     for ch in s.Charge.list(created={"gte": start_ts, "lt": end_ts}, limit=100).auto_paging_iter():
-        if ch.status != "succeeded" or ch.id in SPONSORSHIP_CHARGE_IDS:
+        if ch.status != "succeeded" or ch.id in MANUAL_REVENUE_CHARGE_IDS:
             continue
         amt = ch.amount or 0
         refund = getattr(ch, "amount_refunded", 0) or 0
@@ -815,6 +841,37 @@ def ga4_modules_finished_by_campaign_daily(start: date, end: date) -> list[dict]
 
 
 @st.cache_data(ttl=CACHE_TTL, show_spinner=False)
+def stripe_tip_jar_intents() -> frozenset:
+    """Payment intents of every paid tip: the completed Checkout Sessions of TIP_JAR_PAYMENT_LINK."""
+    from stripe_client import get_client
+
+    s = get_client()
+    sessions = s.checkout.Session.list(payment_link=TIP_JAR_PAYMENT_LINK, status="complete", limit=100)
+    return frozenset(
+        se.payment_intent for se in sessions.auto_paging_iter()
+        if se.payment_intent and se.payment_status == "paid"
+    )
+
+
+def _bucketed_charges(s, start: date, end: date):
+    """(charge, revenue category, net cents) for every charge created in [start, end] (UTC days) that
+    counts as revenue: the one loop behind the category totals, their daily series and the breakdown
+    of "other" (rules in _charge_bucket)."""
+    tips = stripe_tip_jar_intents()
+    charges = s.Charge.list(
+        created={"gte": _date_to_ts(start), "lt": _date_to_ts(end) + 86400}, limit=100, expand=["data.invoice"]
+    )
+    for ch in charges.auto_paging_iter():
+        hit = _charge_bucket(ch, tips)
+        if hit is not None:
+            yield ch, hit[0], hit[1]
+
+
+def _charge_day(ch) -> str:
+    return datetime.fromtimestamp(ch.created, tz=timezone.utc).date().isoformat()
+
+
+@st.cache_data(ttl=CACHE_TTL, show_spinner=False)
 def stripe_revenue_by_category_daily(start: date, end: date) -> list[dict]:
     """Daily revenue (USD) per category (see _charge_bucket), net of refunds.
 
@@ -822,20 +879,9 @@ def stripe_revenue_by_category_daily(start: date, end: date) -> list[dict]:
     """
     from stripe_client import get_client
 
-    s = get_client()
-    start_ts = _date_to_ts(start)
-    end_ts = _date_to_ts(end) + 86400
-
     daily: dict[str, dict[str, float]] = defaultdict(lambda: dict.fromkeys(REVENUE_CATEGORIES, 0.0))
-    for ch in s.Charge.list(
-        created={"gte": start_ts, "lt": end_ts}, limit=100, expand=["data.invoice"]
-    ).auto_paging_iter():
-        hit = _charge_bucket(ch)
-        if hit is None:
-            continue
-        category, net = hit
-        d_iso = datetime.fromtimestamp(ch.created, tz=timezone.utc).date().isoformat()
-        daily[d_iso][category] += net / 100
+    for ch, category, net in _bucketed_charges(get_client(), start, end):
+        daily[_charge_day(ch)][category] += net / 100
 
     # Zero-fill the range so the client gets a complete daily series
     out = []
@@ -903,24 +949,60 @@ def stripe_charges_daily_by_amounts(
 @st.cache_data(ttl=CACHE_TTL, show_spinner=False)
 def stripe_revenue_by_category(start: date, end: date) -> dict:
     """Single-pass bucketing of successful charge revenue (USD) in [start, end] into
-    subscriptions / pdf / cognitive / other (rules in _charge_bucket), net of refunds and
-    without sponsorship payments (SPONSORSHIP_CHARGE_IDS)."""
+    subscriptions / pdf / cognitive / tips / other (rules in _charge_bucket), net of refunds and
+    without the payments a manual revenue line already counts (MANUAL_REVENUE_CHARGE_IDS)."""
+    from stripe_client import get_client
+
+    cents = dict.fromkeys(REVENUE_CATEGORIES, 0)
+    for _ch, category, net in _bucketed_charges(get_client(), start, end):
+        cents[category] += net
+    return {category: c / 100 for category, c in cents.items()}
+
+
+def _other_revenue_label(product_names: list[str]) -> str:
+    """The fixed label of an "other" charge, from the product names of its Checkout Session."""
+    text = " | ".join(product_names).lower()
+    for needle, label in OTHER_REVENUE_LABELS:
+        if needle in text:
+            return label
+    return OTHER_REVENUE_UNNAMED
+
+
+def _charge_product_names(s, ch) -> list[str]:
+    """Product names on the Checkout Session(s) that produced this charge; [] when it has none."""
+    intent = getattr(ch, "payment_intent", None)
+    if not intent:
+        return []
+    names = []
+    for se in s.checkout.Session.list(payment_intent=intent, limit=5).auto_paging_iter():
+        for item in s.checkout.Session.list_line_items(se.id, limit=20).auto_paging_iter():
+            names.append(getattr(item, "description", "") or "")
+    return names
+
+
+@st.cache_data(ttl=CACHE_TTL, show_spinner=False)
+def stripe_other_revenue_daily(start: date, end: date) -> list[dict]:
+    """What the "other" category of stripe_revenue_by_category is made of: one row per day and
+    label, [{"date", "label", "amount" (USD, net of refunds), "count"}], oldest first. Days without
+    such a charge have no row; the amounts add up to the "other" total of the same range.
+
+    Two extra Stripe calls per "other" charge (its Checkout Session and line items); there are a few
+    dozen of those a year.
+    """
     from stripe_client import get_client
 
     s = get_client()
-    start_ts = _date_to_ts(start)
-    end_ts = _date_to_ts(end) + 86400
-
-    cents = dict.fromkeys(REVENUE_CATEGORIES, 0)
-    for ch in s.Charge.list(
-        created={"gte": start_ts, "lt": end_ts}, limit=100, expand=["data.invoice"]
-    ).auto_paging_iter():
-        hit = _charge_bucket(ch)
-        if hit is None:
+    cents: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])
+    for ch, category, net in _bucketed_charges(s, start, end):
+        if category != "other":
             continue
-        category, net = hit
-        cents[category] += net
-    return {category: c / 100 for category, c in cents.items()}
+        cell = cents[(_charge_day(ch), _other_revenue_label(_charge_product_names(s, ch)))]
+        cell[0] += net
+        cell[1] += 1
+    return [
+        {"date": day, "label": label, "amount": c / 100, "count": n}
+        for (day, label), (c, n) in sorted(cents.items())
+    ]
 
 
 @st.cache_data(ttl=CACHE_TTL, show_spinner=False)

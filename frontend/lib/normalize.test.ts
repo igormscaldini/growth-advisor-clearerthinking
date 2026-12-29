@@ -19,7 +19,7 @@ const broken = {
   modules_by_channel: { error: "504 Deadline Exceeded" },
   modules_by_campaign: { error: "429 Resource has been exhausted" },
   kw_pos: { daily: [], avg_position: 3, clicks: 1, impressions: 2, keyword: "personality test" },
-  revenue_cat: { subscriptions: 5, pdf: 0, cognitive: 0, other: 0 },
+  revenue_cat: { subscriptions: 5, pdf: 0, cognitive: 0, tips: 0, other: 0 },
 } as unknown as RangeSlice;
 
 test("isErrorBlock only matches the {error} shape _safe writes", () => {
@@ -54,6 +54,14 @@ test("normalizeSlice leaves a clean slice unchanged", () => {
   const clean = { ...broken, ga4: { users: 9, sessions: 9, pageviews: 9, modules_started: 1, modules_finished: 1 }, ga4_daily: [], modules_by_channel: [], modules_by_campaign: [] } as RangeSlice;
   assert.deepEqual(normalizeSlice(clean, "7d.current", errors), clean);
   assert.deepEqual(errors, {});
+});
+
+test("a slice fetched before the tip jar line existed gets tips = 0, and real tips are kept", () => {
+  const errors: Record<string, string> = {};
+  const old = { ...broken, revenue_cat: { subscriptions: 5, pdf: 9, cognitive: 0, other: 1 } } as unknown as RangeSlice;
+  assert.deepEqual(normalizeSlice(old, "7d.current", errors).revenue_cat, { subscriptions: 5, pdf: 9, cognitive: 0, tips: 0, other: 1 });
+  const withTips = { ...broken, revenue_cat: { subscriptions: 5, pdf: 9, cognitive: 0, tips: 30, other: 1 } } as unknown as RangeSlice;
+  assert.equal(normalizeSlice(withTips, "7d.current", errors).revenue_cat.tips, 30);
 });
 
 test("normalizeSnapshot walks every period and the daily window", () => {

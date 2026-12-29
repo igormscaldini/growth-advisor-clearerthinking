@@ -80,7 +80,17 @@ export interface RevenueByCategory {
   subscriptions: number;
   pdf: number;
   cognitive: number;
+  /** Tip jar (one Stripe payment link). Snapshots fetched before 2026-12-29 lack it: normalize.ts fills 0. */
+  tips: number;
   other: number;
+}
+
+/** One day's "other" Stripe revenue under one fixed label (data_layer.stripe_other_revenue_daily). */
+export interface OtherRevenueRow {
+  date: string;
+  label: string;
+  amount: number;
+  count: number;
 }
 
 import type { FlowBlock, FlowDailyRow } from "./flow";
@@ -166,7 +176,9 @@ export interface Snapshot {
     kpi: RangeSlice;
     channel: { date: string; channel: string; count: number }[];
     campaign: { date: string; campaign: string; count: number }[];
-    revenue_category: { date: string; subscriptions: number; pdf: number; cognitive: number; other: number }[];
+    revenue_category: { date: string; subscriptions: number; pdf: number; cognitive: number; tips?: number; other: number }[];
+    /** What the "Other" line is made of, per day and label (since 2026-12-29; absent when Stripe failed). */
+    other_revenue?: OtherRevenueRow[];
     /** Daily Flow rows for custom ranges (since 2026-11-13). */
     flow?: FlowDailyRow[];
     funnel_by_page: {
