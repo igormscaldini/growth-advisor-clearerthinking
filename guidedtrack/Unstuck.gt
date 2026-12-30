@@ -26,8 +26,9 @@
 --    the file has to be an .mp3 (an .m4a or .wav is never requested).
 -- 5. Add ?fast=1 to the run link to shorten every timer and the AI daily cap for testing.
 -- 6. The completion code for people asked to test the tool (Igor 2026-12-29) is the subprogram
---    "Unstuck - tester code": it holds the valid codes and draws a card only for people who came by a
---    study link (?tester=...). This program sets its flags, proofRound on "Time's up" and proofAi /
+--    "Unstuck - tester code": it holds the valid codes and shows one to anyone who has earned it, and
+--    nothing before that (no ID in the link, Igor 2026-12-30; its switch proofOn must go to 0 before
+--    the public launch). This program sets its flags, proofRound on "Time's up" and proofAi /
 --    proofAiTried on the AI suggestion page, and calls it on the first screen, the step screen, the
 --    screen after a finished round and the last screen.
 --
@@ -580,7 +581,7 @@
 	<p class="unstuck-brand">Unstuck</p>
 	<p class="unstuck-sub">Research-backed techniques to help you overcome procrastination, 10 minutes at a time</p>
 
--- TESTER CODE: nothing is shown unless the person came by a study link (see "Unstuck - tester code").
+-- TESTER CODE: nothing is shown until the person has earned the code (see "Unstuck - tester code").
 *program: Unstuck - tester code
 
 *question: What are you procrastinating on?
@@ -991,7 +992,7 @@
 
 *program: Unstuck - owl
 
--- TESTER CODE: nothing is shown unless the person came by a study link (see "Unstuck - tester code").
+-- TESTER CODE: nothing is shown until the person has earned the code (see "Unstuck - tester code").
 *program: Unstuck - tester code
 
 Task: {taskName}
@@ -1180,7 +1181,7 @@ Try one of these:
 
 *program: Unstuck - owl
 
--- TESTER CODE: nothing is shown unless the person came by a study link (see "Unstuck - tester code").
+-- TESTER CODE: nothing is shown until the person has earned the code (see "Unstuck - tester code").
 *program: Unstuck - tester code
 
 *header: That's all for today. Nice work showing up.
@@ -1423,7 +1424,7 @@ This round: {action}
 
 {progressLine}
 
--- TESTER CODE: nothing is shown unless the person came by a study link (see "Unstuck - tester code").
+-- TESTER CODE: nothing is shown until the person has earned the code (see "Unstuck - tester code").
 *program: Unstuck - tester code
 
 ---------------------------------------------------------------------------------

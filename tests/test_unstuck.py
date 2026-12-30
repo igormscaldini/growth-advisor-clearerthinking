@@ -1468,35 +1468,35 @@ def test_code_checker_on_hand_made_lists():
     assert code_problems(good[:99] + ["23456789"]) == ["23456789: letters and numbers are both needed"]
 
 
-def test_there_are_100_valid_codes_in_one_place():
-    """The tool picks from this list and the survey checks against it: one list, in the subprogram."""
+def test_there_are_100_valid_codes_and_the_tool_holds_them_once():
+    """The tool picks from this list. The study's survey is Travis's own program and holds a copy
+    (Igor 2026-12-30), so nothing here can check that one."""
     assert code_problems(gt_collection(GT_PROOF, "proofCodes")) == []
-    survey = (ROOT / "guidedtrack" / "Unstuck - tester survey.gt").read_text(encoding="utf-8")
-    for name, text in (("Unstuck.gt", GT_MAIN), ("the survey", survey)):
-        assert ">> proofCodes" not in text, f"a second list of codes in {name}"
-        for code in gt_collection(GT_PROOF, "proofCodes")[:5]:
-            assert code not in text, f"a code copied into {name}"
+    assert GT_PROOF.count(">> proofCodes = [") == 1 and ">> proofCodes" not in GT_MAIN
+    for code in gt_collection(GT_PROOF, "proofCodes")[:5]:
+        assert code not in GT_MAIN, "a code copied into Unstuck.gt"
 
 
-def test_only_people_from_a_study_link_get_the_card():
-    """Everything but the list sits under *if: tester (the variable the study link's ?tester= makes), so
-    the tool shows nothing new to anyone else, and the survey, which has no such variable, gets the list only."""
+def test_no_link_parameter_decides_who_gets_a_code():
+    """Igor 2026-12-30: no ID in the URL. Anyone who earns the code sees it, and one switch hides it from
+    everybody (for the public launch)."""
+    for _, content in gt_lines(GT_PROOF) + gt_lines(GT_MAIN):
+        assert not re.search(r"\btester\b", content.replace(CODE_CALL, "")), content
     top = [content for indent, content in gt_lines(GT_PROOF) if indent == 0]
-    assert len(top) == 2 and top[0].startswith(">> proofCodes = [") and top[1] == "*if: tester"
-    shown = block_under(GT_PROOF, "*if: tester")
-    assert shown.count("*html") == 4, "the style block and the three cards"
-    assert "*question" not in " ".join(shown) and "*button" not in " ".join(shown), "no page break: it is called mid-page"
+    assert top[0].startswith(">> proofCodes = [") and top[1] == ">> proofOn = 1"
+    assert "*if: proofOn = 1 and proofRound = 1 and proofAiOk = 1" in top
+    assert sum("proofOn" in content for _, content in gt_lines(GT_PROOF)) == 2, "set once, read once"
 
 
 def test_the_code_needs_a_full_round_and_an_ai_suggestion():
-    inside = block_under(GT_PROOF, "*if: tester")
-    done = inside.index("*if: proofRound = 1 and proofAiOk = 1")
-    assert inside[done + 1] == ">> proofDone = 1" and inside[done - 1] == ">> proofDone = 0"
-    ai = inside.index("*if: proofAi = 1 or proofAiTried = 1 or proofNeedsAi = 0")
-    assert inside[ai + 1] == ">> proofAiOk = 1" and inside[ai - 1] == ">> proofAiOk = 0"
+    top = [content for indent, content in gt_lines(GT_PROOF) if indent == 0]
+    done = top.index("*if: proofOn = 1 and proofRound = 1 and proofAiOk = 1")
+    assert top[done - 1] == ">> proofDone = 0" and block_under(GT_PROOF, top[done]) == [">> proofDone = 1"]
+    ai = top.index("*if: proofAi = 1 or proofAiTried = 1 or proofNeedsAi = 0")
+    assert top[ai - 1] == ">> proofAiOk = 0" and block_under(GT_PROOF, top[ai]) == [">> proofAiOk = 1"]
     # the AI item is dropped only while the AI is switched off for everyone
     assert block_under(GT_PROOF, "*if: aiEnabled = 0") == [">> proofNeedsAi = 0"]
-    assert inside[inside.index("*if: aiEnabled") - 1] == ">> proofNeedsAi = 1"
+    assert top[top.index("*if: aiEnabled") - 1] == ">> proofNeedsAi = 1"
     # flags a run does not have yet (0 is truthy in GuidedTrack: the defaults never overwrite a 1)
     for flag in ("proofRound", "proofAi", "proofAiTried"):
         assert block_under(GT_PROOF, f"*if: not {flag}") == [f">> {flag} = 0"]
@@ -1507,7 +1507,7 @@ def test_a_code_is_picked_once_and_kept():
     shows the same one; the time is saved with it."""
     picked = block_under(GT_PROOF, "*if: not proofCode")
     assert picked == [">> proofCodes.shuffle", ">> proofCode = proofCodes[1]", ">> proofAt = calendar::now"]
-    assert "*if: not proofCode" in children_at(gt_lines(GT_PROOF), gt_lines(GT_PROOF).index((1, "*if: proofDone = 1")))
+    assert "*if: not proofCode" in children_at(gt_lines(GT_PROOF), gt_lines(GT_PROOF).index((0, "*if: proofDone = 1")))
     assert GT_PROOF.count(">> proofCode =") == 1 and ">> proofCode" not in GT_MAIN
     reset = block_under(GT_MAIN, "Yes, reset everything")
     assert reset and not any("proof" in line for line in reset), "a Reset keeps the code and what earned it"
@@ -1515,23 +1515,19 @@ def test_a_code_is_picked_once_and_kept():
     assert "proof" not in new_task
 
 
-def test_the_card_says_what_is_missing_then_shows_the_code():
-    todo = block_under(GT_PROOF, "*if: proofNeedsAi = 1")
-    assert "<p>{proofRoundMark} One full 10-minute round</p>" in todo
-    assert "<p>{proofAiMark} One AI suggestion: press Suggest with AI on the screen where you choose your step</p>" in todo
-    marks = [line for line in block_under(GT_PROOF, "*if: proofDone = 0") if not line.startswith("<") and line != "*html"]
-    assert marks == ['>> proofRoundMark = "○"', "*if: proofRound = 1", '>> proofRoundMark = "✓"',
-                     '>> proofAiMark = "○"', "*if: proofAiOk = 1", '>> proofAiMark = "✓"',
-                     "*if: proofNeedsAi = 1", "*if: proofNeedsAi = 0"]
-    no_ai = block_under(GT_PROOF, "*if: proofNeedsAi = 0")
-    assert "<p>Your code appears here once you've finished one full 10-minute round.</p>" in no_ai
-    # only one of the two states is drawn: the second "proofDone = 1" block (the first picks the code) is the last thing in the file
+def test_nothing_is_shown_until_the_code_is_earned():
+    """Everything a person can see sits under the one "proofDone = 1" block, the last thing in the file:
+    the style, then the card with the code. No page break, because it is called mid-page."""
     lines = gt_lines(GT_PROOF)
-    assert (1, "*if: proofDone = 0") in lines and lines.count((1, "*if: proofDone = 1")) == 2
-    done = [content for _, content in lines[max(i for i, line in enumerate(lines) if line == (1, "*if: proofDone = 1")) + 1:]]
-    assert done[0] == "*html" and done.count("*html") == 1
-    assert '<p class="ut-proof-code">{proofCode}</p>' in done
-    assert "<p>Copy this code and paste it into the survey.</p>" in done
+    assert lines.count((0, "*if: proofDone = 1")) == 1 and not any("proofDone = 0" in content and content.startswith("*if") for _, content in lines)
+    shown = [content for _, content in lines[lines.index((0, "*if: proofDone = 1")) + 1:]]
+    outside = [content for _, content in lines[:lines.index((0, "*if: proofDone = 1"))]]
+    assert "*html" not in outside and not any(content.startswith("<") for content in outside)
+    assert shown.count("*html") == 2, "the style block, then the card"
+    assert "*question" not in " ".join(shown) and "*button" not in " ".join(shown)
+    card = shown[len(shown) - shown[::-1].index("*html"):]
+    assert card == ['<div class="ut-proof">', '<p class="ut-proof-title">Your completion code</p>',
+                    '<p class="ut-proof-code">{proofCode}</p>', "<p>Copy this code and paste it into the survey.</p>", "</div>"]
 
 
 def test_a_round_counts_only_when_its_ten_minutes_passed_on_the_clock():
@@ -1558,9 +1554,9 @@ def test_an_ai_suggestion_counts_once_it_is_answered_and_a_failed_request_is_not
             assert content.startswith((">> proofRound = 1", ">> proofAi = 1", ">> proofAiTried = 1", ">> proofNow = ", "*if: proofNow > timerEnds")), content
 
 
-def test_the_card_is_on_the_four_screens_a_tester_lands_on():
+def test_the_code_is_on_the_four_screens_a_tester_lands_on():
     """The first screen, the step screen, the screen after a finished round and the last screen: wherever
-    the second item gets done, the next screen is one of these. Never in a menu item (NO LOOP IN A MENU
+    the second item gets done, one of these is the next screen or the one after. Never in a menu item (NO LOOP IN A MENU
     ITEM: a *program there can freeze the tab) and never on a countdown page."""
     lines = gt_lines(GT_MAIN)
     calls = [i for i, line in enumerate(lines) if line[1] == CODE_CALL]

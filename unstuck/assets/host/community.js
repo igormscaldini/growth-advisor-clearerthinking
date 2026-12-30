@@ -19,8 +19,8 @@
    - "Reminder emails" is listed only when the reminder server says email is set up (one request per
      page load).
    - Pages opened with ?fast=1 (testing) use the server's separate test space.
-   - People who came by a study link get a completion code from the program ("Unstuck - tester code") to
-     paste into the survey. GuidedTrack strips scripts and the user-select property from a program, so
+   - Once a person has done a full round and asked for an AI suggestion, the program shows a completion
+     code ("Unstuck - tester code") for the testers' survey. GuidedTrack strips scripts and the user-select property from a program, so
      the easy ways to copy the code are added by the page: the "Copy code" button here, and in the
      stylesheet a click that selects the whole code. */
 (function () {

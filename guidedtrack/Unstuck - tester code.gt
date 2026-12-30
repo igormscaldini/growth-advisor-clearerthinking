@@ -1,24 +1,24 @@
 --------------------------------------------------------------------------------
 -- NAME: Unstuck - tester code
--- Subprogram of "Unstuck" and of "Unstuck - tester survey" (Igor 2026-12-29). People who are asked to
+-- Subprogram of "Unstuck" (Igor 2026-12-29, simplified by him on 2026-12-30). People who are asked to
 -- test the tool must show they really used it: once they have, the tool shows a completion code, and
--- the survey moves on only when a valid code is pasted in.
+-- the study's survey (built by Travis, its own program) moves on only when a valid code is pasted in.
 --
--- THE CODES. proofCodes below is the ONE list of valid codes: the tool picks one of them at random and
--- the survey checks what was pasted against the same list, so the two can never disagree. 100 codes of
--- 8 characters, capital letters and digits, with no vowels (no accidental words) and no 0, 1, I, L or
--- O (nothing that reads two ways). To change them, edit the list here and push this program.
+-- THE CODES. proofCodes below is the list the tool picks from, at random. 100 codes of 8 characters,
+-- capital letters and digits, with no vowels (no accidental words) and no 0, 1, I, L or O (nothing
+-- that reads two ways). THE SURVEY HOLDS A COPY of this list to check what is pasted, so a change
+-- here must reach the survey too, or the tool hands out codes the survey refuses.
 -- NOT A SECRET: GuidedTrack runs in the visitor's browser and this file is in a public repository, so
--- someone who looks for the list can find it. The code keeps honest testers on track; the proof that
--- stands is the run data (see WHAT IS SAVED).
+-- someone who looks for the list can find it. The code keeps honest testers on track.
 --
--- WHO SEES THE CARD. Only people who came by a study link, which carries ?tester=... (GuidedTrack
--- makes a variable of it; the survey adds it to its link). Everyone else gets nothing from this
--- program, so the tool looks the same as before to them. The survey has no "tester" variable either:
--- it calls this program only for the list.
+-- WHO SEES THE CODE. Anyone who earns it: nothing in the link marks a tester (Igor 2026-12-30: no ID
+-- in the URL). Nothing at all is shown before that, so the tool looks the same as before until then,
+-- and the survey's instructions have to say what earns the code.
+-- THE SWITCH: proofOn = 1 shows the code. Set it to 0 and push this program to show nothing to
+-- anybody. TURN IT OFF BEFORE THE PUBLIC LAUNCH, or every visitor who earns a code is told to paste
+-- it into a survey they never saw.
 --
--- WHAT EARNS THE CODE. "Unstuck" sets the flags, for every run (so a person who adds ?tester later
--- has them already):
+-- WHAT EARNS THE CODE. "Unstuck" sets the flags:
 -- 1. proofRound = 1: one full round. Set on "Time's up", and only when the timer's whole length has
 --    gone by on the clock (not just in the flow). Any answer there counts: a tester who says "I got
 --    stuck" or "I didn't get started" has still sat a round out, and asking only them for ten more
@@ -27,17 +27,17 @@
 --    proofAiTried = 1 stands in for it when the person asked and the AI could not answer (an error or
 --    a limit): that is not theirs to fix. While the AI is switched off for everyone (aiEnabled = 0)
 --    the item is not asked for at all.
--- Until both are done the card lists them with a tick on the one that is. Then proofCode is picked
--- once and never changes: not on a reload, a new task or "Reset everything".
+-- Once both are done proofCode is picked, once, and never changes: not on a reload, a new task or
+-- "Reset everything".
 --
--- WHAT IS SAVED with the tool's run: proofRound, proofAi, proofAiTried, proofCode and proofAt (when
--- the code was first shown), next to tester. The survey saves the code pasted (completionCode) next to
--- its testerCode, which is the tool's tester. So a pasted code can be checked against the one that
--- tester was given, which catches a code passed from one person to another.
+-- WHAT IS SAVED with the run: proofRound, proofAi, proofAiTried, proofCode and proofAt (when the code
+-- was first shown).
 --
 -- NO PAGE BREAKS, so it can be called anywhere on a page. "Unstuck" calls it on the first screen, the
--- step screen, the screen after a finished round and the last screen: wherever the second of the two
--- items gets done, the next screen shows the code.
+-- step screen, the screen after a finished round and the last screen: both answers to an AI
+-- suggestion lead to the step screen, and every answer on "Time's up" leads to the step screen or
+-- the screen after a round (by way of one question for "I got stuck"), so the code is on the next
+-- screen or the one after.
 -- COPYING: GuidedTrack strips scripts, inputs and the user-select property from a program (checked in a
 -- scratch program, 2026-12-29), so nothing here can copy the code or select it at a click. The page
 -- does both: its script (unstuck/assets/host/community.js) puts a "Copy code" button under the element
@@ -48,66 +48,45 @@
 --------------------------------------------------------------------------------
 >> proofCodes = ["D674CKJC", "WMV53XHP", "CHW34DP2", "Q9JXBD7Y", "YRS35X2T", "NJN89XG2", "9MCSV5VJ", "PG9ZYY92", "XPKC7N3P", "525YWH75", "SDCG44JW", "BX79JY7J", "536P9V8Y", "X42RHXXW", "P248WPG3", "P3T9KRNN", "ZK5HBX2Y", "2Z46B62R", "ZZ7TY8XQ", "4F7Q9K4V", "BDZ4FW8J", "FG78WVWY", "2K2NTN3N", "9D52QQ69", "P7VZR47H", "DYSM5H96", "Z8YZ7TS6", "ZV5DKB3T", "XPF32V5T", "F6TMJD74", "JPXK62XJ", "N6SX87JF", "T6W4S8ZX", "3P64HV88", "YJWVP2M3", "J98GF87D", "ZFXH4Q6Z", "F7STBJ96", "CF9RM6ZH", "KG68ZWMG", "CF7BKBB9", "JZ29ZN43", "77CSZMQJ", "CKJ8DQ4Y", "YYJD2CR5", "G75Y2DR4", "3KMST8K9", "9VT8MQGN", "FK5ZRTC5", "8HW69X9B", "C873GXFX", "SZBN9JS3", "4SG8Y9ZW", "C3QC2T8S", "92T8VDBY", "RC6VQ2PQ", "FH64PXJX", "HR7CZT6F", "G2CNQCY8", "SMP39S3S", "KT6THVB4", "CPX7X7S6", "HT97TKPT", "56KT3Q27", "Y74MKZ5M", "RQ58PXS8", "KKS2FX2T", "Y5C546NM", "C4D275GW", "P6Y5KH2V", "T4J5QXQM", "F3J2MJG5", "KB9F6TMH", "M8856H9C", "478PNZBB", "J3J2XTZ6", "GDDMM49G", "V7S8HT5F", "5GRDSH8P", "NP8G49W7", "P9M2YRJV", "C9TTC69M", "MZ9DMPX8", "T8275P7B", "H39TDZ5C", "R53QS8H8", "4CY88DH5", "8X2MKKBH", "N9QZ6WGZ", "ZGMHN9J2", "RYKT7PQ4", "679NP4NV", "6ZT43QR5", "57RBNSS2", "S6K8N8PX", "7N4F6MNQ", "75R4J29R", "5DNZC67F", "377FYD9R", "W4JRJ9QV"]
 
-*if: tester
-	*if: not proofRound
-		>> proofRound = 0
-	*if: not proofAi
-		>> proofAi = 0
-	*if: not proofAiTried
-		>> proofAiTried = 0
-	>> proofNeedsAi = 1
-	*if: aiEnabled
-		*if: aiEnabled = 0
-			>> proofNeedsAi = 0
-	>> proofAiOk = 0
-	*if: proofAi = 1 or proofAiTried = 1 or proofNeedsAi = 0
-		>> proofAiOk = 1
-	>> proofDone = 0
-	*if: proofRound = 1 and proofAiOk = 1
-		>> proofDone = 1
-	*if: proofDone = 1
-		*if: not proofCode
-			>> proofCodes.shuffle
-			>> proofCode = proofCodes[1]
-			>> proofAt = calendar::now
+>> proofOn = 1
+
+*if: not proofRound
+	>> proofRound = 0
+*if: not proofAi
+	>> proofAi = 0
+*if: not proofAiTried
+	>> proofAiTried = 0
+>> proofNeedsAi = 1
+*if: aiEnabled
+	*if: aiEnabled = 0
+		>> proofNeedsAi = 0
+>> proofAiOk = 0
+*if: proofAi = 1 or proofAiTried = 1 or proofNeedsAi = 0
+	>> proofAiOk = 1
+>> proofDone = 0
+*if: proofOn = 1 and proofRound = 1 and proofAiOk = 1
+	>> proofDone = 1
+
+*if: proofDone = 1
+	*if: not proofCode
+		>> proofCodes.shuffle
+		>> proofCode = proofCodes[1]
+		>> proofAt = calendar::now
 
 	*html
 		<style>
-			.program_container .main .ut-proof { background: #fff; border: 1.5px dashed #c4c4c4; border-radius: 14px; padding: 12px 16px 8px; margin: 0 0 18px; text-align: left; }
+			.program_container .main .ut-proof { background: #eaf3fe; border: 2px solid #0885f8; border-radius: 14px; padding: 16px 16px 10px; margin: 0 0 18px; text-align: center; }
 			.program_container .main .ut-proof p { font-size: 14px !important; line-height: 1.45 !important; color: #5a5a5a !important; margin: 0 0 6px !important; }
 			.program_container .main .ut-proof p.ut-proof-title { font-weight: 700 !important; color: #233b47 !important; }
-			.program_container .main .ut-proof.ut-proof-done { background: #eaf3fe; border: 2px solid #0885f8; padding: 16px 16px 10px; text-align: center; }
 			.program_container .main .ut-proof p.ut-proof-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important; font-size: 30px !important; font-weight: 700 !important; letter-spacing: 0.14em; line-height: 1.2 !important; color: #233b47 !important; background: #fff; border-radius: 10px; padding: 12px 8px; margin: 8px auto 10px !important; max-width: 320px; }
 			@media (max-width: 420px) { .program_container .main .ut-proof p.ut-proof-code { font-size: 25px !important; letter-spacing: 0.1em; } }
 		</style>
 
-	-- Separate blocks on purpose: GuidedTrack does not fill in {variables} inside an *html block that
+	-- A separate block on purpose: GuidedTrack does not fill in {variables} inside an *html block that
 	-- also contains a <style> tag.
-	*if: proofDone = 0
-		>> proofRoundMark = "○"
-		*if: proofRound = 1
-			>> proofRoundMark = "✓"
-		>> proofAiMark = "○"
-		*if: proofAiOk = 1
-			>> proofAiMark = "✓"
-		*if: proofNeedsAi = 1
-			*html
-				<div class="ut-proof">
-					<p class="ut-proof-title">Completion code for the survey</p>
-					<p>Your code appears here once both are done:</p>
-					<p>{proofRoundMark} One full 10-minute round</p>
-					<p>{proofAiMark} One AI suggestion: press Suggest with AI on the screen where you choose your step</p>
-				</div>
-		*if: proofNeedsAi = 0
-			*html
-				<div class="ut-proof">
-					<p class="ut-proof-title">Completion code for the survey</p>
-					<p>Your code appears here once you've finished one full 10-minute round.</p>
-				</div>
-	*if: proofDone = 1
-		*html
-			<div class="ut-proof ut-proof-done">
-				<p class="ut-proof-title">Your completion code</p>
-				<p class="ut-proof-code">{proofCode}</p>
-				<p>Copy this code and paste it into the survey.</p>
-			</div>
+	*html
+		<div class="ut-proof">
+			<p class="ut-proof-title">Your completion code</p>
+			<p class="ut-proof-code">{proofCode}</p>
+			<p>Copy this code and paste it into the survey.</p>
+		</div>
