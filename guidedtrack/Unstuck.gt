@@ -29,9 +29,11 @@
 --    "Unstuck - tester code": it holds the valid codes and shows one to anyone who has earned it, and
 --    nothing before that (no ID in the link, Igor 2026-12-30; its switch proofOn must go to 0 before
 --    the public launch). This program only sets proofAi / proofAiTried on the AI suggestion page
---    and calls it on the first screen, the step screen, the screen after a finished round and the
---    last screen. The full round is worked out by the subprogram from timerEnds (set at startTimer:
---    never clear it), not from a flag set on "Time's up", which a quick reload would lose.
+--    and calls it on the first screen, the step screen, "Time's up", the screen after a finished
+--    round and the last screen. "Time's up" is where most testers earn it (the AI is asked for a
+--    step before the round), so the code has to be there, before any answer. The full round is
+--    worked out by the subprogram from timerEnds (set at startTimer: never clear it), not from a
+--    flag set on "Time's up", which a quick reload would lose.
 --
 -- GUIDEDTRACK GOTCHAS BAKED IN HERE
 -- - 0 and "" are truthy in *if; flags are tested with "= 1".
@@ -1314,6 +1316,13 @@ This round: {action}
 Task: {taskName}
 
 This round: {action}
+
+-- TESTER CODE: nothing is shown until the person has earned the code (see "Unstuck - tester code").
+-- A tester who asked the AI for the step has earned it the moment this screen appears, so it is shown
+-- here, before any answer: without it Igor's own test run stopped on this screen with no code
+-- (2026-12-31). The call sits below the page's first content, so the page still restarts at the
+-- style block and keeps "no back arrow". Nothing of this program's is set here.
+*program: Unstuck - tester code
 
 *question: Time's up. How did it go?
 	*back: no

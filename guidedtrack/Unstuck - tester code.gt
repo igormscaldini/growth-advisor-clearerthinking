@@ -18,6 +18,11 @@
 -- anybody. TURN IT OFF BEFORE THE PUBLIC LAUNCH, or every visitor who earns a code is told to paste
 -- it into a survey they never saw.
 --
+-- WHERE IT IS SHOWN. "Unstuck" calls this program on the first screen, the step screen, "Time's up",
+-- the screen after a finished round and the last screen. "Time's up" matters most: a tester who took
+-- the AI's step before the round has earned the code when that screen appears, and must not have to
+-- answer it to see the code (the first live version left it out, and Igor's own test stopped there).
+--
 -- WHAT EARNS THE CODE.
 -- 1. proofRound = 1: one full round. Worked out HERE, from the end time of the last timer the person
 --    started (timerEnds, which "Unstuck" sets before each countdown): a round counts once that time

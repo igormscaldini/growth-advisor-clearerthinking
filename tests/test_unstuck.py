@@ -1543,11 +1543,13 @@ def test_a_round_counts_once_the_timer_s_end_time_is_behind_on_the_clock():
 def test_the_round_does_not_hang_on_a_flag_set_on_time_s_up():
     """Found on the live page, 2026-12-31: GuidedTrack saves variables a few seconds late, so a reload
     right after "Time's up" is answered brings back the countdown page's variables. A flag set on
-    "Time's up" was lost that way, and the code with it. So "Unstuck" sets nothing there, and the end
-    time the subprogram reads is set once, before the countdown page starts, and never cleared."""
+    "Time's up" was lost that way, and the code with it. So "Unstuck" sets nothing there (it only calls
+    the code program), and the end time the subprogram reads is set once, before the countdown page
+    starts, and never cleared."""
     assert all("proofRound" not in content and "proofNow" not in content for _, content in gt_lines(GT_MAIN))
     time_up = section(GT_MAIN, "*label: timeUp", "*question: Time's up. How did it go?")
-    assert not any(content.startswith(("*if", "*program", "*for", "*service", ">>")) for _, content in gt_lines(time_up)), "the page is content only, as before the code"
+    logic = [content for _, content in gt_lines(time_up) if content.startswith(("*if", "*program", "*for", "*service", ">>"))]
+    assert logic == [CODE_CALL], "nothing is set on this page: its one call shows the code"
     assert not any("proof" in line for line in block_under(GT_MAIN, "*question: Time's up. How did it go?"))
     assert GT_MAIN.count(">> timerEnds =") == 1
     start = section(GT_MAIN, "*label: startTimer", "*question: Go do it.")
@@ -1567,13 +1569,13 @@ def test_an_ai_suggestion_counts_once_it_is_answered_and_a_failed_request_is_not
             assert content in (">> proofAi = 1", ">> proofAiTried = 1"), content
 
 
-def test_the_code_is_on_the_four_screens_a_tester_lands_on():
-    """The first screen, the step screen, the screen after a finished round and the last screen: wherever
-    the second item gets done, one of these is the next screen or the one after. Never in a menu item (NO LOOP IN A MENU
-    ITEM: a *program there can freeze the tab) and never on a countdown page."""
+def test_the_code_is_on_the_five_screens_a_tester_lands_on():
+    """The first screen, the step screen, "Time's up", the screen after a finished round and the last
+    screen: wherever the second item gets done, the code is on that screen or the next. Never in a menu
+    item (NO LOOP IN A MENU ITEM: a *program there can freeze the tab) and never on a countdown page."""
     lines = gt_lines(GT_MAIN)
     calls = [i for i, line in enumerate(lines) if line[1] == CODE_CALL]
-    assert len(calls) == 4 and all(lines[i][0] == 0 for i in calls)
+    assert len(calls) == 5 and all(lines[i][0] == 0 for i in calls)
     first = section(GT_MAIN, "*label: newTask", "*save: taskName")
     assert first.index("<p class=\"unstuck-sub\">") < first.index(CODE_CALL) < first.index("*question: What are you procrastinating on?")
     assert first.index("*html") < first.index(CODE_CALL), "the first screen still starts with content"
@@ -1585,6 +1587,20 @@ def test_the_code_is_on_the_four_screens_a_tester_lands_on():
     assert last.index("*program: Unstuck - owl") < last.index(CODE_CALL)
     nav = section(GT_MAIN, "*navigation", "*if: not fast")
     assert CODE_CALL not in nav
+
+
+def test_the_code_is_on_time_s_up_before_any_answer():
+    """Igor's own test run, 2026-12-31: he took the AI's step, sat the round out and stopped on "Time's
+    up" with no code, because the code was only on the screens after it. Both items are done when that
+    screen appears, so the code is shown there, above the question. The call comes after the page's
+    first content (the style block), so the page still restarts there and keeps "no back arrow"."""
+    time_up = section(GT_MAIN, "*label: timeUp", "*question: Time's up. How did it go?")
+    assert time_up.index("*html") < time_up.index("This round: {action}") < time_up.index(CODE_CALL)
+    first_node = next(content for _, content in gt_lines(time_up) if not content.startswith("*label"))
+    assert first_node == "*html", "the page starts with content, not with the call"
+
+
+def test_the_code_is_never_on_a_countdown_page():
     for page_start, page_end in (("*label: startTimer", "*label: timeUp"), ("*label: confirmStep", "*label: startTimer")):
         assert CODE_CALL not in section(GT_MAIN, page_start, page_end)
 
