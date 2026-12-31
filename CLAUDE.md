@@ -582,24 +582,37 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   dropped (Igor: distracting). GT strips `data-` attributes from *html, so values reach the page as text in hidden spans.
   The Vercel CLI's default scope is sparkwave-team: pass `--scope igormscaldini-gmailcoms-projects` for this project's
   integrations (a stray free Upstash "unstuck-board" was created on the team by mistake; removal needs Igor).
-  Completion code for testers (Igor, 2026-12-29, simplified by him on 2026-12-30; BUILT AND TESTED, NOT LIVE until he
-  says push): the subprogram `guidedtrack/Unstuck - tester code.gt` (not on GuidedTrack yet) holds the list of 100 valid
-  codes (`proofCodes`) and shows one to ANYONE who has earned it, and nothing before that. No link parameter marks a tester:
+  Completion code for testers (Igor, 2026-12-29, simplified by him on 2026-12-30; LIVE since 2026-12-31 on his "deploy
+  those changes"): the subprogram `guidedtrack/Unstuck - tester code.gt` (GT 39637, key `4s5ffff`, Spencer is its editor)
+  holds the list of 100 valid codes (`proofCodes`) and shows one to ANYONE who has earned it (a full round plus an AI
+  suggestion), and nothing before that. No link parameter marks a tester:
   Igor removed the `?tester=` ID on 2026-12-30 ("get rid of this ID in the URL"), and with it the checklist card and any
   matching of codes to people. Its switch `proofOn` (1 = show) MUST GO TO 0 BEFORE THE PUBLIC LAUNCH, or every visitor who
-  earns a code is told to paste it into a survey. `Unstuck.gt` only sets flags: `proofRound` on "Time's up" (any answer, and
-  only when `calendar::now + 5.seconds > timerEnds`), `proofAi` on either answer to an AI suggestion, `proofAiTried` when the
-  AI could not answer; it calls the subprogram on the first, step, round-done and last screens. The code (`proofCode`,
+  earns a code is told to paste it into a survey. THE ROUND IS WORKED OUT BY THE SUBPROGRAM from `timerEnds` (set once at
+  `startTimer`: never clear it), as `calendar::now + 5.seconds > timerEnds`, and NOT from a flag set on "Time's up": the
+  first live version did that and lost the code when the page was reloaded right after "Time's up" (fixed the same day,
+  see the late-save fact below). `Unstuck.gt` only sets `proofAi` on either answer to an AI suggestion and `proofAiTried`
+  when the AI could not answer; it calls the subprogram on the first, step, round-done and last screens, and its "Time's
+  up" page stays content only (tests guard both). The code (`proofCode`,
   `proofAt`) is picked once and survives a reload, a new task and Reset. THE SURVEY IS TRAVIS'S: he builds the Positly survey
   and run himself and was given the codes, so his program holds a second copy of the list (a change to `proofCodes` must
   reach him), and our own tester survey (GT 39575) has no code question. Copying: GuidedTrack lets nothing in a program copy
-  or select text, so the page does it (`community.js` `addCopyCode`, a rule in `style.css`); that page change is the team
-  repo branch `feature/2026-12-29/unstuck-completion-code-copy` (local commit, not pushed). DEPLOY ORDER: create and push
-  "Unstuck - tester code" BEFORE "Unstuck" (a `*program:` call to a program that does not exist breaks it), and make
-  Spencer its editor (his rule for every Unstuck program but the survey). The codes are not secret (the browser receives
+  or select text, so the page does it (`community.js` `addCopyCode`, a rule in `style.css`); that page change went live
+  with team PR #27 (squash-merged 2026-12-31 on his word). DEPLOY ORDER for a change to both programs: push "Unstuck -
+  tester code" BEFORE "Unstuck" (a `*program:` call to a program that does not exist breaks it); Spencer is an editor of
+  every Unstuck program but the survey (his rule). The codes are not secret (the browser receives
   the list, this repo is public): they keep honest testers on track, nothing more. Igor's copy of the list:
   `~/Downloads/unstuck_completion_codes_2026-12-29.txt` (made from the subprogram's source; remake it if the list changes).
-  GuidedTrack facts found that day (scratch programs, deleted): a duration cannot be compared with a number even after
+  LATE SAVE (measured 2026-12-31 on the live page, the bare run link and a scratch copy): GuidedTrack saves a run's
+  variables a few seconds after an answer. A reload within about 3 seconds of answering brings back the variables of the
+  page before (lost at 0.3 s, mixed at 2.7 to 4 s, kept at 8 s) while the position stays on the new page, which then
+  re-runs from its restart node. So anything set by an answer, or on the page it leads to, can be undone by a quick reload:
+  derive state from values saved earlier where it matters, as the code does. It also undoes existing answers: measured
+  on the live page, "I've finished the whole task" then a reload 0.3 s later shows "Round 1 on this task: done" instead
+  of "That task is done" (kept at 8 s). The round count, time and owl stay right, because the round-done block re-runs
+  from the same rolled-back values. Not fixed, told to Igor 2026-12-31, his call. A browser test of a reload must reload
+  within a second to catch this.
+  GuidedTrack facts found on 2026-12-29 (scratch programs, deleted): a duration cannot be compared with a number even after
   `.to("seconds")`, which returns a duration, but two datetimes can; `*html` strips `user-select` (in `<style>` and inline),
   `<input>`, `<textarea>`, `<label>` and `contenteditable`; guidedtrack.css sets `user-select: none !important` on
   `.program_container *` up to 768px wide; `POST /programs` answers without the new id (look the program up by name); a
