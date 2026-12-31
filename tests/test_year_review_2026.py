@@ -1,0 +1,450 @@
+"""Tests for reports/year_review_2026_src/analysis.py: hand-worked cases for every rule, then two
+realistic synthetic subscriber lists in the shape of a real beehiiv walk (one built so that no source
+differs, one built so that one source opens half as often), and an independent recount."""
+import importlib.util
+import random
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+SRC = Path(__file__).resolve().parents[1] / "reports" / "year_review_2026_src"
+spec = importlib.util.spec_from_file_location("year_review_2026_analysis", SRC / "analysis.py")
+A = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(A)
+R = A.rules
+
+
+def ts(month, day, hour=12):
+    return int(datetime(2026, month, day, hour, tzinfo=timezone.utc).timestamp())
+
+
+# ---------- sponsorships ----------
+
+def test_billable_by_hand():
+    assert A.billable(25, 200_000) == 5000.00            # 200 thousands x $25
+    assert A.billable(25, 200_000, cap=4000) == 4000.00  # held to the cap
+    assert A.billable(18, 177_256, cap=3500) == 3190.61  # 177.256 x 18 = 3,190.608, under the cap
+    assert A.billable(20, 0) == 0.0
+    with pytest.raises(ValueError):
+        A.billable(25, -1)
+
+
+def test_non_email_views_leaves_out_every_email_session():
+    rows = [
+        {"source": "clearerthinking.beehiiv.com", "medium": "newsletter", "views": 492},  # our email
+        {"source": "newsletter", "medium": "email", "views": 13},                         # our email, tagged
+        {"source": "smartrdaily", "medium": "newsletter", "views": 60},                   # someone else's email
+        {"source": "mail.google.com", "medium": "referral", "views": 3},                  # webmail click
+        {"source": "(direct)", "medium": "(none)", "views": 174},
+        {"source": "google", "medium": "organic", "views": 20},
+        {"source": "refind.com", "medium": "referral", "views": 5},
+    ]
+    assert A.non_email_views(rows) == 174 + 20 + 5
+    assert A.non_email_views([]) == 0
+
+
+def test_deal_capped_per_week_by_hand():
+    deal = {"sponsor": "X", "rate_cpm": 25, "week_cap": 5000, "deal_cap": None, "weeks": [
+        {"label": "w1", "newsletter": 230_000, "blog": 200, "youtube": 5_000},   # 235,200 -> 5,880 -> cap 5,000
+        {"label": "w2", "newsletter": 150_000, "podcast": 4_000, "estimated": ["podcast"]},  # 154,000 -> 3,850
+    ]}
+    out = A.deal_estimate(deal)
+    assert [w["amount"] for w in out["weeks"]] == [5000.00, 3850.00]
+    assert out["amount"] == 8850.00
+    assert out["uncapped"] == 5880.00 + 3850.00
+    assert out["capped"] is True
+    assert out["impressions"] == 235_200 + 154_000
+    assert out["by_channel"] == {"newsletter": 380_000, "blog": 200, "podcast": 4_000, "youtube": 5_000}
+    assert out["weeks"][1]["estimated"] == ["podcast"]
+    # the same deal with a cap on the whole agreement as well: 8,850 held to 8,000
+    assert A.deal_estimate({**deal, "deal_cap": 8000})["amount"] == 8000.00
+
+
+def test_deal_capped_as_a_whole_by_hand():
+    deal = {"sponsor": "Y", "rate_cpm": 20, "week_cap": None, "deal_cap": 5000, "weeks": [
+        {"label": "a", "newsletter": 225_000},   # 4,500
+        {"label": "b", "podcast": 40_000},       # 800 -> total 5,300, held to 5,000
+    ]}
+    out = A.deal_estimate(deal)
+    assert [w["amount"] for w in out["weeks"]] == [4500.00, 800.00]   # weeks shown uncapped
+    assert out["amount"] == 5000.00 and out["uncapped"] == 5300.00 and out["capped"] is True
+    uncapped = A.deal_estimate({**deal, "deal_cap": None})
+    assert uncapped["amount"] == 5300.00 and uncapped["capped"] is False
+
+
+TERMS = {"podcast_estimate_per_episode": 3000, "deals": [{
+    "sponsor": "Z", "rate_cpm": 10, "week_cap": 1500, "deal_cap": None, "weeks": [
+        {"label": "first", "posts": ["p1", "p2"], "blog_slug": "one", "youtube": "v1",
+         "podcast": {"downloads": 2500}},
+        {"label": "second", "posts": ["p3"], "blog_slug": "two", "podcast": {"downloads": None},
+         "newsletter_estimate_from_week": "first", "blog_estimate_from_week": "first"},
+        {"label": "podcast only", "posts": [], "podcast": {"downloads": None}},
+    ]}]}
+OPENS = {"p1": 40_000, "p2": 60_000, "p3": 7_000}
+VIEWS = {"one": [{"source": "google", "medium": "organic", "views": 300},
+                 {"source": "clearerthinking.beehiiv.com", "medium": "newsletter", "views": 900}],
+         "two": [{"source": "(direct)", "medium": "(none)", "views": 40}]}
+
+
+def test_week_impressions_by_hand():
+    first = A.week_impressions(TERMS["deals"][0]["weeks"][0], OPENS, VIEWS, {"v1": 12_000}, 3000, {})
+    assert first == {"label": "first", "estimated": [], "newsletter": 100_000, "blog": 300, "podcast": 2500, "youtube": 12_000}
+    second = A.week_impressions(TERMS["deals"][0]["weeks"][1], OPENS, VIEWS, {}, 3000, {"first": first})
+    assert second["newsletter"] == 100_000 and second["newsletter_so_far"] == 7_000   # the earlier week stands in
+    assert second["blog"] == 300 and second["blog_so_far"] == 40
+    assert second["podcast"] == 3000 and second["youtube"] == 0
+    assert second["estimated"] == ["newsletter", "blog", "podcast"]
+    third = A.week_impressions(TERMS["deals"][0]["weeks"][2], OPENS, VIEWS, {}, 3000, {})
+    assert (third["newsletter"], third["blog"], third["podcast"], third["estimated"]) == (0, 0, 3000, ["podcast"])
+
+
+def test_estimate_deals_by_hand():
+    (deal,) = A.estimate_deals(TERMS, OPENS, VIEWS, {"v1": 12_000})
+    # first: 100,000 + 300 + 2,500 + 12,000 = 114,800 -> $1,148; second: 100,000 + 300 + 3,000 = 103,300 -> $1,033;
+    # podcast only: 3,000 -> $30. No week reaches the $1,500 cap.
+    assert [w["impressions"] for w in deal["weeks"]] == [114_800, 103_300, 3_000]
+    assert [w["amount"] for w in deal["weeks"]] == [1148.00, 1033.00, 30.00]
+    assert deal["amount"] == 2211.00 and deal["capped"] is False
+    capped = A.estimate_deals({**TERMS, "deals": [{**TERMS["deals"][0], "week_cap": 1100}]}, OPENS, VIEWS, {"v1": 12_000})[0]
+    assert [w["amount"] for w in capped["weeks"]] == [1100.00, 1033.00, 30.00] and capped["capped"] is True
+
+
+# ---------- revenue ----------
+
+def test_revenue_lines_by_hand():
+    stripe = {"subscriptions": 40_000.0, "pdf": 3_000.0, "cognitive": 5_000.0, "tips": 30.0, "other": 970.0}
+    lines = A.revenue_lines(stripe, navigator_share=0.8, manual={"Content sponsorships": 40_000.0, "MLA": 11_000.0})
+    by = {r["line"]: r for r in lines}
+    assert by["CT+ Navigator (coaching)"]["amount"] == 32_000.00
+    assert by["CT+ Explorer and Supporter"]["amount"] == 8_000.00
+    assert by["Other Stripe (donations, deck, tips)"]["amount"] == 1_000.00
+    total = sum(r["amount"] for r in lines)
+    assert total == 100_000.00                      # 40k + 3k + 5k + 1k + 40k + 11k
+    assert by["Content sponsorships"]["share"] == 0.4
+    assert lines[0]["amount"] >= lines[1]["amount"] >= lines[-1]["amount"]
+    assert sum(r["share"] for r in lines) == pytest.approx(1.0, abs=1e-3)
+    with pytest.raises(ValueError):
+        A.revenue_lines(stripe, 1.2, {})
+
+
+def test_group_lines_by_hand_and_refuses_to_drop_a_line():
+    lines = [{"line": "a", "amount": 60.0}, {"line": "b", "amount": 30.0}, {"line": "c", "amount": 10.0}]
+    groups = A.group_lines(lines, {"big": ["a"], "rest": ["b", "c"]})
+    assert groups == [{"group": "big", "amount": 60.0, "share": 0.6}, {"group": "rest", "amount": 40.0, "share": 0.4}]
+    with pytest.raises(ValueError):
+        A.group_lines(lines, {"big": ["a"], "rest": ["b"]})
+
+
+def test_month_end_values_by_hand():
+    history = [{"date": "2026-01-01", "mrr": 10.0}, {"date": "2026-01-31", "mrr": 20.0},
+               {"date": "2026-02-01", "mrr": 25.0}, {"date": "2026-02-28", "mrr": 15.0}, {"date": "2026-03-01", "mrr": 40.0}]
+    assert A.month_end_values(history) == [10.0, 20.0, 15.0, 40.0]   # Jan 1, end of Jan, end of Feb, latest day of Mar
+    assert A.month_end_values([]) == []
+
+
+def test_navigator_share_by_hand():
+    products = [{"product": "Clearer Thinking Plus - Navigator", "revenue": 600.0},
+                {"product": "Clearer Thinking Plus - Navigator (4 Monthly Coaching Sessions)", "revenue": 200.0},
+                {"product": "Clearer Thinking Plus - Explorer", "revenue": 150.0},
+                {"product": "Clearer Thinking Supporter", "revenue": 50.0}]
+    assert A.navigator_share(products) == 0.8
+    assert A.navigator_share([]) == 0.0
+
+
+# ---------- goals ----------
+
+def test_goal_targets_reads_the_numbered_headlines():
+    text = """# Goals
+
+## Targets
+
+1. **$120,000 gross revenue**
+   - Source: Stripe, 5,000 charges
+2. **100 active Stripe subscribers**
+3. **#1 Google ranking for the keyword "personality test"**
+4. **100,000 average unique opens per campaign**
+5. **$5,000 MRR** _(provisional)_
+"""
+    assert [n for _, n in A.goal_targets(text)] == [120_000.0, 100.0, 1.0, 100_000.0, 5_000.0]
+    assert A.goal_targets(text)[2][0].startswith("#1 Google ranking")
+    assert A.goal_targets("no targets here") == []
+
+
+def test_goal_targets_of_the_real_goals_file():
+    targets = [n for _, n in A.goal_targets((A.ROOT / "GOALS.md").read_text())]
+    assert len(targets) == 5 and all(t and t > 0 for t in targets)
+
+
+def test_goal_row_by_hand():
+    assert A.goal_row("Revenue", 120_000, 108_000, "$") == {
+        "goal": "Revenue", "target": 120_000, "actual": 108_000, "unit": "$", "progress": 0.9, "met": False}
+    assert A.goal_row("MRR", 5_000, 5_205.6)["met"] is True
+    rank = A.goal_row("Rank", 1, 4, lower_is_better=True)
+    assert rank["progress"] == 0.25 and rank["met"] is False
+    assert A.goal_row("Rank", 1, 1, lower_is_better=True)["met"] is True
+
+
+# ---------- subscribers: hand-worked ----------
+
+NOW = ts(12, 31)
+
+
+def rec(i, source, status="active", received=10, opened=0, created=None):
+    return {"id": f"s{i}", "status": status, "created": created or ts(6, 1), "source": source,
+            "received": received, "opened": opened}
+
+
+def test_by_source_first_hand_worked_list():
+    recs = [
+        rec(1, A.TOOLS, opened=5),                       # reader (50%)
+        rec(2, A.TOOLS, opened=3),                       # reader (exactly 30%)
+        rec(3, A.TOOLS, opened=2),                       # opens, under 30%
+        rec(4, A.TOOLS, opened=0),                       # never opened
+        rec(5, A.TOOLS, status="inactive", opened=4),    # left; stats still count in the open rate
+        rec(6, A.TOOLS, status="invalid"),               # never a subscriber: ignored
+        rec(7, A.STUDY, received=3, opened=3),           # too few emails to judge: not a reader, not in the rate
+        rec(8, A.STUDY, opened=1),
+        rec(9, None, opened=9),                          # December 2025 backlog: not 2026 intake
+    ]
+    rows = {r["source"]: r for r in A.by_source(recs, NOW)}
+    tools, study = rows[A.TOOLS], rows[A.STUDY]
+    assert tools["signups"] == 5 and study["signups"] == 2
+    assert tools["share"] == round(5 / 7, 4)
+    assert tools["active"] == 4 and tools["still_pct"] == 0.8
+    assert tools["open_rate"] == round(14 / 50, 4)            # (5+3+2+0+4) / (5 x 10)
+    assert tools["settled"] == 5
+    assert tools["readers_per_100"] == 40.0                   # 2 of 5
+    assert tools["never_opened_per_100"] == 20.0              # 1 of 5
+    assert tools["left_per_100"] == 20.0                      # 1 of 5
+    assert study["open_rate"] == 0.1                          # only the one with 10 emails: 1 / 10
+    assert study["readers_per_100"] == 0.0 and study["still_pct"] == 1.0 and study["left_per_100"] == 0.0
+    assert A.all_sources(list(rows.values())) == {"signups": 7, "active": 6, "still_pct": round(6 / 7, 4),
+                                                  "settled": 7, "readers": 2, "readers_per_100": 28.6}
+
+
+def test_by_source_second_hand_worked_list_deleted_and_too_new_records():
+    now = [rec(1, A.ADS, opened=10), rec(2, A.ADS, status="inactive", received=2, opened=0),
+           rec(5, A.ADS, opened=9, created=ts(12, 10)),      # 21 days old: counted, not yet judged
+           rec(6, A.ADS, opened=6, created=NOW - 60 * A.DAY)]  # exactly 60 days old: judged
+    old = [rec(1, A.ADS, opened=8), rec(3, A.ADS, opened=0), rec(4, A.PARTNERS, opened=6)]
+    merged = A.add_deleted(now, old)
+    assert [(r["id"], r["status"]) for r in merged] == [("s1", "active"), ("s2", "inactive"), ("s5", "active"),
+                                                        ("s6", "active"), ("s3", A.GONE), ("s4", A.GONE)]
+    assert merged[0]["opened"] == 10                          # the newer record wins
+    rows = {r["source"]: r for r in A.by_source(merged, NOW)}
+    ads = rows[A.ADS]
+    assert ads["signups"] == 5 and ads["active"] == 3
+    assert ads["still_pct"] == 0.6
+    assert ads["open_rate"] == round(25 / 40, 4)              # (10 + 9 + 6 + 0) / 40; the 2-email record is left out
+    assert ads["settled"] == 4                                # s5 is too new
+    assert ads["readers_per_100"] == 50.0                     # s1 and s6 of 4
+    assert ads["left_per_100"] == 50.0                        # s2 (left) and s3 (deleted) of 4
+    assert rows[A.PARTNERS]["still_pct"] == 0.0 and rows[A.PARTNERS]["open_rate"] == 0.6
+    assert A.by_source([], NOW) == []
+    only_new = A.by_source([rec(1, A.ADS, opened=5, created=ts(12, 20))], NOW)[0]
+    assert only_new["settled"] == 0 and only_new["readers_per_100"] is None
+
+
+def test_by_month_by_hand():
+    recs = [rec(1, A.TOOLS, created=ts(3, 31, 23)), rec(2, A.TOOLS, created=ts(4, 1, 0)), rec(3, A.STUDY, created=ts(4, 2)),
+            rec(4, A.TOOLS, status="pending", created=ts(4, 3)), rec(5, None, created=ts(1, 1, 1))]
+    assert A.by_month(recs) == {"2026-03": {A.TOOLS: 1}, "2026-04": {A.TOOLS: 1, A.STUDY: 1}}
+
+
+# ---------- subscribers: realistic synthetic walks ----------
+
+def raw_row(i, kind, rng, open_probability):
+    """A row shaped like beehiiv_walk.slim's output, for one of four kinds of sign-up."""
+    created = ts(rng.choice([5, 6, 7, 8, 9]), rng.randint(1, 28))
+    received = rng.randint(4, 40)
+    opened = sum(rng.random() < open_probability for _ in range(received))
+    row = {"id": f"sub_{i}", "status": "active" if rng.random() < 0.8 else "inactive", "created": created,
+           "utm_source": "direct", "utm_medium": "", "utm_channel": "api", "utm_campaign": "",
+           "referring_site": "", "subscription_tier": "free", "st": [received, received, opened, 0], "cf": {}}
+    if kind == "study":
+        row["cf"] = {R.TOOLS_FIELD: "Who Attracts You|Ultimate Personality Test", R.MEDIA_FIELD: "(none),(none)",
+                     R.DATING_FIELD: True}
+    elif kind == "tools":
+        row["cf"] = {R.TOOLS_FIELD: "Ultimate Personality Test", R.MEDIA_FIELD: "(none)"}
+    elif kind == "ads":
+        row["cf"] = {R.TOOLS_FIELD: "How Rational Are You, Really?", R.MEDIA_FIELD: "cpc"}
+        row["utm_medium"] = "cpc"
+    elif kind == "leaf":
+        row["utm_channel"] = "import"
+        row["cf"] = {R.LEAF_FIELD: True}
+    return row
+
+
+def synthetic_walk(rates: dict, n_each: int = 1500, seed: int = 7) -> list:
+    rng = random.Random(seed)
+    rows = [raw_row(f"{kind}{i}", kind, rng, p) for kind, p in rates.items() for i in range(n_each)]
+    rng.shuffle(rows)
+    return rows
+
+
+def test_realistic_rows_land_in_the_right_source():
+    rows = synthetic_walk({"study": 0.3, "tools": 0.3, "ads": 0.3, "leaf": 0.3}, n_each=50)
+    counts = {}
+    for row in rows:
+        kind = row["id"].split("_")[1].rstrip("0123456789")
+        counts.setdefault(kind, set()).add(A.source_of(row))
+    assert counts == {"study": {A.STUDY}, "tools": {A.TOOLS}, "ads": {A.ADS}, "leaf": {A.PARTNERS}}
+
+
+def test_null_walk_shows_no_difference_between_sources():
+    rows = synthetic_walk({"study": 0.3, "tools": 0.3, "ads": 0.3, "leaf": 0.3})
+    out = A.by_source([A.compact(r) for r in rows], NOW)
+    rates = [r["open_rate"] for r in out]
+    assert len(out) == 4 and all(r["signups"] == 1500 for r in out)
+    assert max(rates) - min(rates) < 0.02            # every source built at 30%
+    assert all(abs(r - 0.30) < 0.015 for r in rates)
+    assert max(r["still_pct"] for r in out) - min(r["still_pct"] for r in out) < 0.06
+
+
+def test_positive_walk_finds_the_source_built_to_open_half_as_often():
+    rows = synthetic_walk({"study": 0.15, "tools": 0.30, "ads": 0.30, "leaf": 0.30})
+    out = {r["source"]: r for r in A.by_source([A.compact(r) for r in rows], NOW)}
+    assert out[A.STUDY]["open_rate"] == pytest.approx(0.15, abs=0.015)
+    assert out[A.TOOLS]["open_rate"] == pytest.approx(0.30, abs=0.015)
+    assert out[A.STUDY]["open_rate"] / out[A.TOOLS]["open_rate"] == pytest.approx(0.5, abs=0.06)
+    assert out[A.STUDY]["readers_per_100"] < out[A.TOOLS]["readers_per_100"] / 2
+
+
+def test_independent_recount_agrees_on_a_realistic_walk():
+    """The simplest other way to get the same table: one pass with plain dicts over the raw rows,
+    written without the module's helpers."""
+    rows = synthetic_walk({"study": 0.2, "tools": 0.35, "ads": 0.25, "leaf": 0.4}, n_each=700, seed=11)
+    kind_to_source = {"study": A.STUDY, "tools": A.TOOLS, "ads": A.ADS, "leaf": A.PARTNERS}
+    recount = {}
+    for row in rows:
+        source = kind_to_source[row["id"].split("_")[1].rstrip("0123456789")]
+        c = recount.setdefault(source, {"n": 0, "active": 0, "received": 0, "opened": 0})
+        c["n"] += 1
+        c["active"] += row["status"] == "active"
+        c["received"] += row["st"][1]
+        c["opened"] += row["st"][2]
+    for r in A.by_source([A.compact(x) for x in rows], NOW):
+        c = recount[r["source"]]
+        assert r["signups"] == c["n"]
+        assert r["still_pct"] == round(c["active"] / c["n"], 4)
+        assert r["open_rate"] == round(c["opened"] / c["received"], 4)
+
+
+# ---------- the walk's month windows ----------
+
+def test_month_bounds_by_hand():
+    spec = importlib.util.spec_from_file_location("year_review_2026_fetch_subscriptions", SRC / "fetch_subscriptions.py")
+    walk = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(walk)
+    utc = lambda *a: int(datetime(*a, tzinfo=timezone.utc).timestamp())  # noqa: E731
+    now = utc(2026, 12, 31, 20)
+    assert walk.month_bounds(2026, 2, now) == (utc(2026, 2, 1), utc(2026, 3, 1) - 1)        # a whole month, to its last second
+    assert walk.month_bounds(2026, 12, now) == (utc(2026, 12, 1), now)                      # the running month stops at now
+    assert walk.month_bounds(2026, 12, utc(2027, 3, 1)) == (utc(2026, 12, 1), utc(2027, 1, 1) - 1)   # December rolls into the next year
+    assert walk.month_bounds(2026, 6, utc(2026, 5, 20)) is None                             # a month that has not begun
+
+
+# ---------- the deck builder's pure helpers ----------
+
+def load_deck_lib():
+    spec = importlib.util.spec_from_file_location("year_review_2026_deck_lib", SRC / "deck_lib.py")
+    lib = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lib)
+    return lib
+
+
+def test_parse_bold_by_hand():
+    L = load_deck_lib()
+    assert L.parse_bold("a **b** c") == ("a b c", [(2, 3)])
+    assert L.parse_bold("**Revenue** reached **$106.7k**.") == ("Revenue reached $106.7k.", [(0, 7), (16, 23)])
+    assert L.parse_bold("no marks") == ("no marks", [])
+    assert L.parse_bold("") == ("", [])
+
+
+def test_text_fit_by_hand():
+    L = load_deck_lib()
+    # 16pt regular: 0.52 x 16 = 8.32pt a glyph, so a 4 in (288pt) column holds 34 characters a line
+    assert L.lines_needed("x" * 34, 4, 16) == 1
+    assert L.lines_needed("x" * 35, 4, 16) == 2
+    assert L.lines_needed("one\ntwo\nthree", 4, 16) == 3
+    # two lines of 16pt at 1.2 line height = 38.4pt = 0.533 in; plus one 8pt paragraph gap
+    assert L.height_needed("x" * 35, 4, 16) == pytest.approx(38.4 / 72)
+    assert L.height_needed("a\nb", 4, 16, space_below_pt=8) == pytest.approx((38.4 + 8) / 72)
+
+
+def test_chart_geometry_by_hand():
+    L = load_deck_lib()
+    assert L.bar_lengths([40, 20, 10], 4.0) == [4.0, 2.0, 1.0]
+    assert L.bar_lengths([0, 0], 4.0) == [0.0, 0.0] and L.bar_lengths([], 4.0) == []
+    with pytest.raises(ValueError):
+        L.bar_lengths([1, -1], 4.0)
+    # the tallest column (10 + 30 = 40) takes the full 2 in; the other (5 + 5) a quarter of it
+    assert L.stack_heights([[10, 30], [5, 5]], 2.0) == [[0.5, 1.5], [0.25, 0.25]]
+    assert L.emu(1) == 914400 and L.rgb("#FF8000") == {"red": 1.0, "green": 128 / 255, "blue": 0.0}
+
+
+def test_deck_requests_and_warnings():
+    L = load_deck_lib()
+    deck = L.Deck()
+    deck.slide("slide_one", notes="say this")
+    deck.text("slide_one", "title_one", 0.5, 0.4, 9, 0.5, "A **bold** word", size=28)
+    kinds = [next(iter(r)) for r in deck.requests]
+    assert kinds[:2] == ["createSlide", "updatePageProperties"] and "createShape" in kinds and "insertText" in kinds
+    insert = next(r["insertText"] for r in deck.requests if "insertText" in r)
+    assert insert["text"] == "A bold word"                                   # the marks never reach the slide
+    spans = [r["updateTextStyle"]["textRange"] for r in deck.requests
+             if "updateTextStyle" in r and r["updateTextStyle"]["textRange"]["type"] == "FIXED_RANGE"]
+    assert spans == [{"type": "FIXED_RANGE", "startIndex": 2, "endIndex": 6}]
+    box = next(r["createShape"] for r in deck.requests if "createShape" in r)["elementProperties"]
+    assert box["transform"]["translateX"] == L.emu(0.4) and box["size"]["width"]["magnitude"] == L.emu(9.2)   # one inset wider
+    assert deck.warnings == [] and deck.notes == {"slide_one": "say this"}
+    deck.text("slide_one", "too_long", 0.5, 2, 2, 0.3, "word " * 40, size=16)   # far too much text for the box
+    deck.box("slide_one", "off_page", 9.5, 5.0, 1.0, 1.0, "#000000")
+    assert len(deck.warnings) == 2 and "too_long" in deck.warnings[0] and "off_page" in deck.warnings[1]
+    with pytest.raises(ValueError):
+        deck.text("slide_one", "title_one", 0, 0, 1, 1, "same id again")
+
+
+def test_bullets_are_styled_after_they_are_created():
+    """Slides resets a list's spacing and indents when bullets are created, so the paragraph style
+    has to come after createParagraphBullets (seen on the rendered deck, 2026-12-31)."""
+    L = load_deck_lib()
+    deck = L.Deck()
+    deck.slide("slide")
+    deck.text("slide", "bullet_list", 1, 1, 4, 2, "one\ntwo", size=16, bullets=True, space_below=8)
+    kinds = [next(iter(r)) for r in deck.requests]
+    assert kinds.index("createParagraphBullets") < kinds.index("updateParagraphStyle")
+    style = next(r["updateParagraphStyle"] for r in deck.requests if "updateParagraphStyle" in r)
+    assert style["style"]["spacingMode"] == "NEVER_COLLAPSE" and style["style"]["spaceBelow"]["magnitude"] == 8
+    # 16pt: the bullet hangs 0.55 em (8.8pt) left of the first-line indent, the text starts 1.3 em (20.8pt) in
+    assert style["style"]["indentFirstLine"]["magnitude"] == pytest.approx(8.8)
+    assert style["style"]["indentStart"]["magnitude"] == pytest.approx(20.8)
+    assert "indentStart" in style["fields"] and "spacingMode" in style["fields"]
+    # a column 4 in wide loses the 1.3 em indent: (288 - 20.8) / 8.32 = 32 characters a line
+    assert L.lines_needed("x" * 32, 4, 16, indent_in=L.bullet_indent(16)) == 1
+    assert L.lines_needed("x" * 33, 4, 16, indent_in=L.bullet_indent(16)) == 2
+    plain = L.Deck()
+    plain.slide("slide")
+    plain.text("slide", "paragraph", 1, 1, 4, 2, "one", size=16)
+    assert "createParagraphBullets" not in [next(iter(r)) for r in plain.requests]
+    assert "indentStart" not in next(r["updateParagraphStyle"] for r in plain.requests if "updateParagraphStyle" in r)["fields"]
+
+
+def test_table_highlight_and_line_chart_labels():
+    L = load_deck_lib()
+    deck = L.Deck()
+    deck.slide("slide")
+    deck.table("slide", "table", 0.5, 1, [3, 2, 2], [["a", "b", "c"], ["d", "1", "2"], ["e", "3", "4"]], highlight_rows=(2,))
+    inner = [r["updateTableBorderProperties"] for r in deck.requests
+             if "updateTableBorderProperties" in r and r["updateTableBorderProperties"]["borderPosition"] == "INNER_VERTICAL"]
+    assert len(inner) == 1 and inner[0]["tableRange"]["location"]["rowIndex"] == 2      # no white rules across the tint
+    assert inner[0]["tableBorderProperties"]["tableBorderFill"]["solidFill"]["color"]["rgbColor"] == L.rgb("#EAF3FE")
+    # three points 1 in apart from x = 2: the label of the first sits to its LEFT and ends 0.1 in before the point
+    deck.line_chart("slide", "chart", 2, 1, 2, 3, [1, 2, 4], {0: ("$1k", "left"), 2: ("$4k", "right")})
+    shapes = {r["createShape"]["objectId"]: r["createShape"]["elementProperties"] for r in deck.requests if "createShape" in r}
+    left = shapes["chart_lab0"]
+    right_edge = left["transform"]["translateX"] + left["size"]["width"]["magnitude"]
+    assert right_edge == pytest.approx(L.emu(2 - 0.1 + L.INSET), abs=2)
+    assert shapes["chart_lab2"]["transform"]["translateX"] == pytest.approx(L.emu(4 + 0.1 - L.INSET), abs=2)
+    assert deck.warnings == []
