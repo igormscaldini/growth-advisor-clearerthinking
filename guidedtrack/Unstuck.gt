@@ -28,9 +28,10 @@
 -- 6. The completion code for people asked to test the tool (Igor 2026-12-29) is the subprogram
 --    "Unstuck - tester code": it holds the valid codes and shows one to anyone who has earned it, and
 --    nothing before that (no ID in the link, Igor 2026-12-30; its switch proofOn must go to 0 before
---    the public launch). This program sets its flags, proofRound on "Time's up" and proofAi /
---    proofAiTried on the AI suggestion page, and calls it on the first screen, the step screen, the
---    screen after a finished round and the last screen.
+--    the public launch). This program only sets proofAi / proofAiTried on the AI suggestion page
+--    and calls it on the first screen, the step screen, the screen after a finished round and the
+--    last screen. The full round is worked out by the subprogram from timerEnds (set at startTimer:
+--    never clear it), not from a flag set on "Time's up", which a quick reload would lose.
 --
 -- GUIDEDTRACK GOTCHAS BAKED IN HERE
 -- - 0 and "" are truthy in *if; flags are tested with "= 1".
@@ -1309,17 +1310,6 @@ This round: {action}
 	</style>
 *audio: https://programs.clearerthinking.org/unstuck/chime.mp3
 	*start: yes
-
--- TESTER CODE: proofRound = 1, one full round (see "Unstuck - tester code"). It is set here, whatever
--- the person answers below, and only when the timer's whole length has gone by on the clock: this page
--- can also be reached by the jump at the top of the program (A RELOADED COUNTDOWN), and a code must not
--- depend on that jump never coming early. Five seconds of slack for a countdown that ends a moment
--- before its end time. Two points in time are compared, which GuidedTrack can do (a duration cannot
--- be compared, not even after .to("seconds"); checked in a scratch program, 2026-12-29). A reload runs
--- these lines again, which changes nothing.
->> proofNow = calendar::now + 5.seconds
-*if: proofNow > timerEnds
-	>> proofRound = 1
 
 Task: {taskName}
 

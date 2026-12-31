@@ -18,17 +18,30 @@
 -- anybody. TURN IT OFF BEFORE THE PUBLIC LAUNCH, or every visitor who earns a code is told to paste
 -- it into a survey they never saw.
 --
--- WHAT EARNS THE CODE. "Unstuck" sets the flags:
--- 1. proofRound = 1: one full round. Set on "Time's up", and only when the timer's whole length has
---    gone by on the clock (not just in the flow). Any answer there counts: a tester who says "I got
---    stuck" or "I didn't get started" has still sat a round out, and asking only them for ten more
---    minutes would teach testers to press "I've finished this step".
--- 2. proofAi = 1: one AI suggestion, shown and answered ("Use this step" or "I'll write my own").
---    proofAiTried = 1 stands in for it when the person asked and the AI could not answer (an error or
---    a limit): that is not theirs to fix. While the AI is switched off for everyone (aiEnabled = 0)
---    the item is not asked for at all.
--- Once both are done proofCode is picked, once, and never changes: not on a reload, a new task or
--- "Reset everything".
+-- WHAT EARNS THE CODE.
+-- 1. proofRound = 1: one full round. Worked out HERE, from the end time of the last timer the person
+--    started (timerEnds, which "Unstuck" sets before each countdown): a round counts once that time
+--    is behind on the clock, with five seconds of slack for a countdown that ends a moment early.
+--    Every way out of a countdown leads to "Time's up", and whatever is answered there counts: a
+--    tester who says "I got stuck" or "I didn't get started" has still sat a round out, and asking
+--    only them for ten more minutes would teach testers to press "I've finished this step".
+--    WHY NOT A FLAG SET ON "TIME'S UP" (that was the first version, live for an hour on 2026-12-31):
+--    GuidedTrack saves a run's variables a few seconds late. A reload within a few seconds of
+--    answering "Time's up" brings back the variables of the countdown page, so the flag was gone
+--    and so was the code, on every screen, until another full round (measured on the live page, on
+--    the bare run link and on a copy: lost after 0.3 seconds, kept after 8). timerEnds is set before
+--    the countdown starts, so it has been saved for the whole round by the time it is needed.
+--    Two points in time are compared, which GuidedTrack can do (a duration cannot be compared, not
+--    even after .to("seconds"); checked in a scratch program, 2026-12-29).
+-- 2. proofAi = 1: one AI suggestion, shown and answered ("Use this step" or "I'll write my own";
+--    "Unstuck" sets it). proofAiTried = 1 stands in for it when the person asked and the AI could not
+--    answer (an error or a limit): that is not theirs to fix. While the AI is switched off for
+--    everyone (aiEnabled = 0) the item is not asked for at all. This flag is normally set long
+--    before the round ends; only a person who asks the AI AFTER their round and reloads within
+--    seconds can lose it, and asking again brings the code back.
+-- Once both are done proofCode is picked, once, and kept through a reload, a new task and "Reset
+-- everything". The one exception is the reload within seconds described above: the code picked a
+-- moment before was not saved yet, so another of the 100 is picked. Every one of them is valid.
 --
 -- WHAT IS SAVED with the run: proofRound, proofAi, proofAiTried, proofCode and proofAt (when the code
 -- was first shown).
@@ -52,6 +65,10 @@
 
 *if: not proofRound
 	>> proofRound = 0
+*if: timerEnds
+	>> proofNow = calendar::now + 5.seconds
+	*if: proofNow > timerEnds
+		>> proofRound = 1
 *if: not proofAi
 	>> proofAi = 0
 *if: not proofAiTried

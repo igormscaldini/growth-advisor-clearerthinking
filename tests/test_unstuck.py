@@ -1530,15 +1530,28 @@ def test_nothing_is_shown_until_the_code_is_earned():
                     '<p class="ut-proof-code">{proofCode}</p>', "<p>Copy this code and paste it into the survey.</p>", "</div>"]
 
 
-def test_a_round_counts_only_when_its_ten_minutes_passed_on_the_clock():
-    """Set on "Time's up", whatever is answered there, and only when the timer's end time is behind (five
-    seconds of slack). GuidedTrack cannot compare durations, so two points in time are compared."""
-    page = section(GT_MAIN, "*label: timeUp", "*question: Time's up. How did it go?")
-    assert ">> proofNow = calendar::now + 5.seconds\n*if: proofNow > timerEnds\n\t>> proofRound = 1\n" in page
-    assert GT_MAIN.count(">> proofRound = 1") == 1 and ">> proofRound = 0" not in GT_MAIN
-    assert page.index("<style>") < page.index(">> proofNow"), "the page still starts with content (no back arrow)"
+def test_a_round_counts_once_the_timer_s_end_time_is_behind_on_the_clock():
+    """The subprogram works the round out from timerEnds (five seconds of slack), wherever it is called.
+    GuidedTrack cannot compare durations, so two points in time are compared."""
+    assert block_under(GT_PROOF, "*if: timerEnds") == [">> proofNow = calendar::now + 5.seconds", "*if: proofNow > timerEnds", ">> proofRound = 1"]
+    top = [content for indent, content in gt_lines(GT_PROOF) if indent == 0]
+    assert top.index("*if: not proofRound") < top.index("*if: timerEnds") < top.index("*if: proofOn = 1 and proofRound = 1 and proofAiOk = 1")
+    assert GT_PROOF.count(">> proofRound = 1") == 1
+    assert ".to(" not in "\n".join(content for _, content in gt_lines(GT_PROOF) + gt_lines(GT_MAIN)), "a duration cannot be compared"
+
+
+def test_the_round_does_not_hang_on_a_flag_set_on_time_s_up():
+    """Found on the live page, 2026-12-31: GuidedTrack saves variables a few seconds late, so a reload
+    right after "Time's up" is answered brings back the countdown page's variables. A flag set on
+    "Time's up" was lost that way, and the code with it. So "Unstuck" sets nothing there, and the end
+    time the subprogram reads is set once, before the countdown page starts, and never cleared."""
+    assert all("proofRound" not in content and "proofNow" not in content for _, content in gt_lines(GT_MAIN))
+    time_up = section(GT_MAIN, "*label: timeUp", "*question: Time's up. How did it go?")
+    assert not any(content.startswith(("*if", "*program", "*for", "*service", ">>")) for _, content in gt_lines(time_up)), "the page is content only, as before the code"
     assert not any("proof" in line for line in block_under(GT_MAIN, "*question: Time's up. How did it go?"))
-    assert ".to(" not in "\n".join(content for _, content in gt_lines(GT_MAIN)), "a duration cannot be compared"
+    assert GT_MAIN.count(">> timerEnds =") == 1
+    start = section(GT_MAIN, "*label: startTimer", "*question: Go do it.")
+    assert start.index(">> timerEnds = calendar::now + timerLength") < start.index('<div class="ut-anchor"></div>'), "saved before the countdown page's restart point"
 
 
 def test_an_ai_suggestion_counts_once_it_is_answered_and_a_failed_request_is_not_held_against_the_tester():
@@ -1551,7 +1564,7 @@ def test_an_ai_suggestion_counts_once_it_is_answered_and_a_failed_request_is_not
     # the program only ever sets these flags: the subprogram gives them their defaults, so nothing here reads one that a run may lack
     for _, content in gt_lines(GT_MAIN):
         if "proof" in content and content != CODE_CALL:
-            assert content.startswith((">> proofRound = 1", ">> proofAi = 1", ">> proofAiTried = 1", ">> proofNow = ", "*if: proofNow > timerEnds")), content
+            assert content in (">> proofAi = 1", ">> proofAiTried = 1"), content
 
 
 def test_the_code_is_on_the_four_screens_a_tester_lands_on():
