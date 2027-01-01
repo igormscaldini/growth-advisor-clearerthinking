@@ -1,12 +1,15 @@
 """2026 year review: the numbers behind the deck "Clearer Thinking: 2026 results and 2027 goals".
 
-    .venv/bin/python reports/year_review_2026_src/analysis.py
+    .venv/bin/python reports/year_review_2026_src/analysis.py [--tools-only]
+
+--tools-only recounts the table of sign-ups per tool and writes it into the two files below, leaving
+every other number as it was (a full run re-reads the live dashboard snapshot, which moves by the hour).
 
 Reads the raw pulls in data/ (gitignored: the sponsor terms are private and the subscriber walk is
 large; fetch_data.py and fetch_subscriptions.py write them) and writes two files:
 
 - datapoints.json, beside this file: aggregates that are safe in this public repo (revenue by line,
-  results against goals, subscribers by source). No sponsor's rate, cap or amount.
+  results against goals, subscribers by source and by tool). No sponsor's rate, cap or amount.
 - data/deck_numbers.json: the same plus the per-deal sponsorship table, revenue by month in its four
   parts and the three costs (ads, coaching fees, perks), for the deck only.
 
@@ -18,6 +21,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
+import sys
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -318,6 +323,121 @@ def by_month(recs: list) -> dict:
     return {month: dict(counts) for month, counts in sorted(out.items())}
 
 
+# ---------- sign-ups by tool ----------
+
+# Public names of the tools that can reach the table, by tool_key. Any other tool is shown in title case.
+TOOL_NAMES = {
+    "who attracts you": "Who Attracts You study",
+    "ultimate personality test": "Ultimate Personality Test",
+    "how rational are you really": "How Rational Are You, Really?",
+    "philosophical beliefs": "Philosophical Beliefs",
+    "unique traits test": "Unique Traits Test",
+    "intrinsic values test": "Intrinsic Values Test",
+    "value of your time calculator": "Value of Your Time Calculator",
+    "gender continuum test": "Gender Continuum Test",
+    "artificial intelligence quiz": "Artificial Intelligence Quiz",
+    "biosafety quiz": "Biosafety Quiz",
+    "worlds biggest problems quiz": "World's Biggest Problems Quiz",
+    "imposter syndrome": "Imposter Syndrome Test",
+}
+# A partner tag names a tool by its page address, which for this one is not the name the tool writes.
+TOOL_ALIASES = {"can you guess which charities work": "charity effectiveness"}
+
+
+def tool_key(name: str) -> str:
+    """One spelling per tool: lower case, no punctuation, no leading "the". The tools list writes
+    "the ultimate personality test", some records "ultimate personality test", and a partner tag
+    "worlds_biggest_problems_quiz" for "world's biggest problems quiz"."""
+    words = re.sub(r"[^a-z0-9 ]", "", str(name).lower().replace("_", " ").replace("-", " ")).split()
+    key = " ".join(words[1:] if words[:1] == ["the"] else words)
+    return TOOL_ALIASES.get(key, key)
+
+
+def old_tools(row: dict) -> list:
+    """The tools of the field written from March 10 to 31 (a list), lower case, blanks dropped."""
+    value = (row.get("cf") or {}).get(rules.OLD_TOOLS_FIELD)
+    names = value if isinstance(value, list) else [value] if isinstance(value, str) else []
+    return [t for t in (str(n).strip().lower() for n in names) if t not in rules.BLANK]
+
+
+def partner_tool(row: dict):
+    """The tool of a partner-branded page, read off the first MailList Accelerator tag
+    ("partner___tool_name"); None without a tag."""
+    tags = rules.tokens((row.get("cf") or {}).get(rules.MLA_FIELD), ",")
+    return tool_key(tags[0].split("___")[-1]) or None if tags else None
+
+
+# Joined through a partner's batch or beehiiv's recommendation network: a tool on the record came later.
+NOT_THROUGH_A_TOOL = (rules.LEAF, rules.RECOMMENDATIONS)
+
+
+def signup_tool(row: dict):
+    """The tool a subscriber signed up through, as a tool_key; None when the record does not say.
+
+    From March 31 the tools write an ordered list, whose first entry is the sign-up visit. From
+    March 10 to 31 they wrote the older field (a list too; its first entry is used). Before March 10
+    sign-ups reached beehiiv as batch uploads with no tool on them, so a tool on such a record comes
+    from a later visit and is not used. A study sign-up with no tool (its dating-app opt-in) belongs
+    to the study. A partner-branded sign-up has no tool of its own: its tag names it."""
+    if rules.bucket(row) in NOT_THROUGH_A_TOOL:
+        return None
+    when = rules.created(row)
+    if when >= rules.TOOLS_FROM:
+        tools = rules.tools_tried(row)
+        if tools:
+            return tool_key(tools[0]) or None
+        if rules.from_study(row):
+            return tool_key(rules.STUDY_TOOL)
+    elif when >= rules.API_FROM:
+        old = old_tools(row)
+        if old:
+            return tool_key(old[0]) or None
+    if rules.from_partner_ads(row):
+        return partner_tool(row)
+    return None
+
+
+def is_paid(row: dict) -> bool:
+    """The visit that created the subscriber came from an ad: ours (the first visit's medium) or a
+    partner-branded MailList Accelerator page. Everything else is organic, forms and uploaded lists
+    included. Read from the ad test itself, not from the bucket, which files a study sign-up that
+    came from an ad under the study."""
+    return rules.from_ads(row) or rules.from_partner_ads(row)
+
+
+def by_tool(rows, top: int = 10) -> dict:
+    """Sign-ups of the year per sign-up tool, split into paid and organic, from raw walk rows.
+
+    tools    the `top` tools with the most sign-ups, largest first (ties by name)
+    others   every other tool together, with how many tools that is
+    no_tool  sign-ups whose record names no sign-up tool, and the bucket each sits in
+    total    the three parts added up: every sign-up with a source, as in by_source
+    """
+    counts, no_tool, buckets = defaultdict(Counter), Counter(), Counter()
+    for row in rows:
+        if source_of(row) is None or not is_signup(row):
+            continue
+        side = "paid" if is_paid(row) else "organic"
+        tool = signup_tool(row)
+        if tool is None:
+            no_tool[side] += 1
+            buckets[rules.bucket(row)] += 1
+        else:
+            counts[tool][side] += 1
+
+    def line(c, **more):
+        return {**more, "paid": c["paid"], "organic": c["organic"], "signups": c["paid"] + c["organic"]}
+
+    ranked = sorted(counts.items(), key=lambda kv: (-(kv[1]["paid"] + kv[1]["organic"]), kv[0]))
+    rest = sum((c for _, c in ranked[top:]), Counter())
+    return {
+        "tools": [line(c, tool=key, label=TOOL_NAMES.get(key, key.title())) for key, c in ranked[:top]],
+        "others": line(rest, tools=len(ranked[top:])),
+        "no_tool": line(no_tool, by_bucket=dict(buckets.most_common())),
+        "total": line(sum(counts.values(), Counter()) + no_tool),
+    }
+
+
 # ---------- goals ----------
 
 # Igor, 2027-01-01, third and last instruction of the day: "For the open per campaigns in 2026, use the
@@ -542,11 +662,45 @@ def read_jsonl(path: Path) -> list:
         return [json.loads(line) for line in f]
 
 
+def load_rows(now_file: Path, old_file: Path) -> list:
+    """The raw rows of the 2026 walk, plus those of the Nov 27 walk that have been deleted since."""
+    return add_deleted(read_jsonl(now_file), read_jsonl(old_file) if old_file.exists() else [])
+
+
 def load_subscribers(now_file: Path, old_file: Path) -> list:
-    """The 2026 walk, plus the 2026 records of the Nov 27 walk that have been deleted since."""
-    now = [compact(r) for r in read_jsonl(now_file)]
-    old = [compact(r) for r in read_jsonl(old_file)] if old_file.exists() else []
-    return add_deleted(now, old)
+    return [compact(r) for r in load_rows(now_file, old_file)]
+
+
+WALK = DATA / "subscriptions_2026.jsonl"
+OUTPUTS = (HERE / "datapoints.json", DATA / "deck_numbers.json")   # public aggregates; the deck's private numbers
+
+
+def tool_block(raw: list) -> dict:
+    """by_tool plus the ad sign-ups of January to March that no record marks as ads (the Nov 18
+    report's estimate): they sit under "organic" in the table."""
+    estimate = sum(m["ads_untagged_est"] for m in read_json(RULES_FILE.parent / "datapoints.json")["months"])
+    return {**by_tool(raw), "untagged_ads_estimate": estimate}
+
+
+def refresh_tools_only() -> None:
+    """Recount the per-tool table and write it into the two existing output files, every other number
+    left as it was read. A full run re-reads the live dashboard snapshot, whose list size and rolling
+    opens move by the hour, and with them the wording of slides nobody asked to change."""
+    block = tool_block(load_rows(WALK, EARLIER_WALK))
+    for path in OUTPUTS:
+        numbers = read_json(path)
+        if block["total"]["signups"] != numbers["subscribers"]["all"]["signups"]:
+            raise SystemExit(f"the per-tool table does not add up to the sign-ups in {path.name}")
+        numbers["subscribers"]["by_tool"] = block
+        path.write_text(json.dumps(numbers, indent=1))
+    print_tools(block)
+
+
+def print_tools(table: dict) -> None:
+    rows = table["tools"] + [{"label": f"Other tools ({table['others']['tools']})", **table["others"]},
+                             {"label": "No tool on record", **table["no_tool"]}, {"label": "Total", **table["total"]}]
+    for r in rows:
+        print(f"  {r['label']:42s} paid {r['paid']:>8,} organic {r['organic']:>8,} all {r['signups']:>8,}")
 
 
 REVENUE_GROUPS = {
@@ -630,19 +784,24 @@ def main() -> None:
                  "engaged_subscribers": engaged["members"], "engaged_read": engaged["read"],
                  "engaged_goal_2027": engaged["goal_2027"]["target"]},
     }
-    walk = DATA / "subscriptions_2026.jsonl"
-    if walk.exists():
-        recs = load_subscribers(walk, EARLIER_WALK)
+    if WALK.exists():
+        raw = load_rows(WALK, EARLIER_WALK)
+        recs = [compact(r) for r in raw]
+        tools = tool_block(raw)
+        del raw
         as_of = read_json(DATA / "walk_meta.json")["walked_at"]
         rows = by_source(recs, as_of)
+        if tools["total"]["signups"] != sum(r["signups"] for r in rows):
+            raise SystemExit("the per-tool table does not add up to the sign-ups by source")
         judged = [r for r in recs if r["source"] is not None and is_signup(r) and r["received"] >= MIN_RECEIVED]
         public["subscribers"] = {"by_source": rows, "all": all_sources(rows), "by_month": by_month(recs),
                                  "open_rate_all": round(sum(r["opened"] for r in judged) / sum(r["received"] for r in judged), 4),
                                  "deleted_since_nov_27": sum(r["status"] == GONE for r in recs),
+                                 "by_tool": tools,
                                  "rules": {"min_received": MIN_RECEIVED, "reader_open_rate": READER_OPEN_RATE,
                                            "settled_days": SETTLED_DAYS}}
-    (HERE / "datapoints.json").write_text(json.dumps(public, indent=1))
-    (DATA / "deck_numbers.json").write_text(json.dumps(
+    OUTPUTS[0].write_text(json.dumps(public, indent=1))
+    OUTPUTS[1].write_text(json.dumps(
         {**public, "deals": deals, "terms_note": terms["note"], "months": months, "costs": costs,
          "mrr_change": {**bridge, "navigators": navigators}}, indent=1))
 
@@ -659,10 +818,12 @@ def main() -> None:
           f"{perks['maybe']['requests']} requests); total {costs['total']:,.0f}")
     for d in deals:
         print(f"  deal {d['sponsor']:14s} impressions {d['impressions']:>8,} uncapped {d['uncapped']:>9,.0f} billed {d['amount']:>9,.0f}")
+    if "subscribers" in public:
+        print_tools(public["subscribers"]["by_tool"])
     for r in public.get("subscribers", {}).get("by_source", []):
         print(f"  {r['label']:42s} {r['signups']:>8,} {r['share']:.1%} still {r['still_pct']:.0%} open {r['open_rate']:.1%} "
               f"readers/100 {r['readers_per_100']} never/100 {r['never_opened_per_100']} left/100 {r['left_per_100']}")
 
 
 if __name__ == "__main__":
-    main()
+    refresh_tools_only() if "--tools-only" in sys.argv[1:] else main()

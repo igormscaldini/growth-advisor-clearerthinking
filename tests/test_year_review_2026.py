@@ -367,6 +367,175 @@ def test_independent_recount_agrees_on_a_realistic_walk():
         assert r["open_rate"] == round(c["opened"] / c["received"], 4)
 
 
+# ---------- subscribers: sign-ups by tool, paid and organic ----------
+
+def tool_row(i, created, tools=None, old=None, media=None, medium="", mla=None, channel="api", status="active", **flags):
+    """A raw walk row with only the fields the per-tool count reads."""
+    cf = dict(flags)
+    for field, value in ((R.TOOLS_FIELD, tools), (R.OLD_TOOLS_FIELD, old), (R.MEDIA_FIELD, media), (R.MLA_FIELD, mla)):
+        if value is not None:
+            cf[field] = value
+    return {"id": f"sub_{i}", "status": status, "created": created, "utm_source": "direct", "utm_medium": medium,
+            "utm_channel": channel, "utm_campaign": "", "st": [5, 5, 1, 0], "cf": cf}
+
+
+def test_tool_key_by_hand():
+    assert A.tool_key("The Ultimate Personality Test") == A.tool_key("ultimate personality test") == "ultimate personality test"
+    assert A.tool_key("How Rational Are You, Really?") == A.tool_key("how_rational_are_you_really") == "how rational are you really"
+    assert A.tool_key("World's Biggest Problems Quiz") == A.tool_key("worlds_biggest_problems_quiz") == "worlds biggest problems quiz"
+    assert A.tool_key("Life-Changing Questions") == "life changing questions"
+    assert A.tool_key("can_you_guess_which_charities_work") == A.tool_key("Charity Effectiveness") == "charity effectiveness"
+    assert A.tool_key("Theory of Mind") == "theory of mind"          # only a whole leading "the" is dropped
+    assert A.tool_key(" ?? ") == ""
+
+
+def test_signup_tool_by_period():
+    upt = "ultimate personality test"
+    # from March 31: the first entry of the ordered list, whatever came after
+    assert A.signup_tool(tool_row(1, ts(4, 2), tools="The Ultimate Personality Test|Who Attracts You")) == upt
+    assert A.signup_tool(tool_row(2, ts(4, 2), tools="|Unique Traits Test")) == "unique traits test"     # leading-separator bug
+    # March 10 to 31: the older field, not the list a later visit wrote
+    assert A.signup_tool(tool_row(3, ts(3, 15), old=["unique traits test", "imposter syndrome"], tools="Who Attracts You")) == "unique traits test"
+    assert A.signup_tool(tool_row(4, ts(3, 15), tools="Who Attracts You")) is None
+    # before March 10: an uploaded sign-up, the tool on it is a later visit
+    assert A.signup_tool(tool_row(5, ts(2, 10), tools="The Ultimate Personality Test", old=["philosophical beliefs"], channel="import")) is None
+    # a partner-branded page names its tool in the tag, at any date; the first tag counts
+    assert A.signup_tool(tool_row(6, ts(1, 20), mla="bluedot_impact___artificial_intelligence_quiz")) == "artificial intelligence quiz"
+    assert A.signup_tool(tool_row(7, ts(9, 1), mla="ace___worlds_biggest_problems_quiz,farmkind___worlds_biggest_problems_quiz")) == "worlds biggest problems quiz"
+    # the study's opt-in with no tool belongs to the study
+    assert A.signup_tool(tool_row(8, ts(9, 1), **{R.DATING_FIELD: True})) == "who attracts you"
+    # a Leaf batch or a recommendation did not come through a tool, whatever was tried later
+    assert A.signup_tool(tool_row(9, ts(9, 1), tools="The Ultimate Personality Test", channel="import", **{R.LEAF_FIELD: True})) is None
+    assert A.signup_tool(tool_row(10, ts(9, 1), tools="The Ultimate Personality Test", channel="recommendation")) is None
+    # nothing on the record
+    assert A.signup_tool(tool_row(11, ts(9, 1))) is None
+
+
+def test_is_paid_by_hand():
+    assert A.is_paid(tool_row(1, ts(5, 1), tools="How Rational Are You, Really?", media="cpc,(none)"))
+    assert not A.is_paid(tool_row(2, ts(5, 1), tools="Unique Traits Test|How Rational Are You, Really?", media="(none),cpc"))  # came back through an ad
+    assert A.is_paid(tool_row(3, ts(3, 20), old=["how rational are you, really?"], medium="cpc"))          # beehiiv's own medium
+    assert not A.is_paid(tool_row(4, ts(3, 20), old=["how rational are you, really?"], media="cpc"))       # the media list did not exist yet
+    assert A.is_paid(tool_row(5, ts(1, 20), mla="bluedot_impact___biosafety_quiz"))                         # partner-branded page
+    assert not A.is_paid(tool_row(6, ts(5, 1), tools="Unique Traits Test", mla="hive___worlds_biggest_problems_quiz"))  # a reader who opted in later
+    study_from_ad = tool_row(7, ts(9, 1), tools="Who Attracts You", media="paid_social")
+    assert R.bucket(study_from_ad) == R.STUDY and A.is_paid(study_from_ad)                                  # the bucket hides it, the count does not
+    assert not A.is_paid(tool_row(8, ts(9, 1), channel="import", **{R.LEAF_FIELD: True}))
+
+
+def hand_worked_tool_rows():
+    return [
+        tool_row(1, ts(4, 2), tools="The Ultimate Personality Test"),
+        tool_row(2, ts(4, 3), tools="The Ultimate Personality Test|Who Attracts You"),
+        tool_row(3, ts(4, 4), tools="the ultimate personality test", status="inactive"),       # left since, still a sign-up
+        tool_row(4, ts(5, 1), tools="The Ultimate Personality Test", media="cpc"),             # paid
+        tool_row(5, ts(3, 20), old=["ultimate personality test"]),                             # older field, other spelling
+        tool_row(6, ts(6, 1), tools="How Rational Are You, Really?", media="cpc", medium="cpc"),
+        tool_row(7, ts(6, 2), tools="How Rational Are You, Really?", medium="paid_social"),
+        tool_row(8, ts(7, 1), tools="Philosophical Beliefs"),
+        tool_row(9, ts(7, 2), tools="Gender Continuum Test"),
+        tool_row(10, ts(1, 20), mla="bluedot_impact___artificial_intelligence_quiz"),         # paid, partner-branded
+        tool_row(11, ts(2, 10), channel="import"),                                             # uploaded before March 10
+        tool_row(12, ts(9, 1), channel="import", **{R.LEAF_FIELD: True}),                      # Leaf batch
+        tool_row(13, ts(4, 5), tools="The Ultimate Personality Test", status="invalid"),       # never a subscriber
+        tool_row(14, ts(1, 1, 1), channel="import"),                                           # December 2025 upload
+    ]
+
+
+def test_by_tool_by_hand():
+    out = A.by_tool(hand_worked_tool_rows(), top=2)
+    assert out["tools"] == [
+        {"tool": "ultimate personality test", "label": "Ultimate Personality Test", "paid": 1, "organic": 4, "signups": 5},
+        {"tool": "how rational are you really", "label": "How Rational Are You, Really?", "paid": 2, "organic": 0, "signups": 2},
+    ]
+    assert out["others"] == {"tools": 3, "paid": 1, "organic": 2, "signups": 3}
+    assert out["no_tool"] == {"by_bucket": {"tools": 1, "leaf": 1}, "paid": 0, "organic": 2, "signups": 2}
+    assert out["total"] == {"paid": 4, "organic": 8, "signups": 12}                # 5 + 2 + 3 + 2, rows 13 and 14 left out
+
+
+def test_by_tool_ties_go_by_name_and_a_short_list_has_no_others():
+    third = A.by_tool(hand_worked_tool_rows(), top=3)["tools"][2]
+    assert (third["tool"], third["label"], third["paid"]) == ("artificial intelligence quiz", "Artificial Intelligence Quiz", 1)
+    everything = A.by_tool(hand_worked_tool_rows(), top=10)
+    assert len(everything["tools"]) == 5 and everything["others"] == {"tools": 0, "paid": 0, "organic": 0, "signups": 0}
+    assert everything["tools"][3]["label"] == "Gender Continuum Test" and everything["tools"][4]["label"] == "Philosophical Beliefs"
+    assert A.by_tool([], top=10)["total"] == {"paid": 0, "organic": 0, "signups": 0}
+
+
+TOOL_SPELLINGS = {"upt": "The Ultimate Personality Test", "rationality": "How Rational Are You, Really?",
+                  "traits": "Unique Traits Test", "beliefs": "Philosophical Beliefs", "values": "Intrinsic Values Test"}
+
+
+def tool_walk(plan: dict, seed: int = 3) -> list:
+    """A walk shaped like the real one, with a planted number of paid and organic sign-ups per tool:
+    plan = {tool: (paid, organic)}. Readers also try other tools and come back through ads later,
+    some leave, and some addresses fail validation (those are not sign-ups)."""
+    rng = random.Random(seed)
+    rows = []
+    for tool, (paid, organic) in plan.items():
+        for i in range(paid + organic):
+            is_paid = i < paid
+            later = rng.sample(sorted(TOOL_SPELLINGS.values()), rng.randint(0, 2))
+            media = ["cpc" if is_paid else "(none)"] + [rng.choice(["(none)", "cpc", "email"]) for _ in later]
+            rows.append(tool_row(f"{tool}-{'paid' if is_paid else 'organic'}-{i}", ts(rng.randint(4, 12), rng.randint(1, 28)),
+                                 tools="|".join([TOOL_SPELLINGS[tool]] + later), media=",".join(media),
+                                 medium="cpc" if is_paid and rng.random() < 0.7 else "",
+                                 status=rng.choice(["active", "active", "active", "inactive"])))
+        rows += [tool_row(f"{tool}-failed-{i}", ts(6, 1), tools=TOOL_SPELLINGS[tool], media="cpc", status="invalid") for i in range(5)]
+    rows += [tool_row(f"leaf-{i}", ts(5, 12), channel="import", **{R.LEAF_FIELD: True}) for i in range(40)]
+    rng.shuffle(rows)
+    return rows
+
+
+def test_null_tool_walk_has_no_paid_sign_up():
+    """Built with no ad at the sign-up visit (later visits through ads are there to mislead)."""
+    plan = {"upt": (0, 900), "rationality": (0, 400), "traits": (0, 250), "beliefs": (0, 120), "values": (0, 60)}
+    out = A.by_tool(tool_walk(plan), top=3)
+    assert [(r["label"], r["paid"], r["organic"]) for r in out["tools"]] == [
+        ("Ultimate Personality Test", 0, 900), ("How Rational Are You, Really?", 0, 400), ("Unique Traits Test", 0, 250)]
+    assert out["others"] == {"tools": 2, "paid": 0, "organic": 180, "signups": 180}
+    assert out["no_tool"]["organic"] == 40 and out["total"] == {"paid": 0, "organic": 1770, "signups": 1770}
+
+
+def test_positive_tool_walk_recovers_the_planted_split():
+    plan = {"upt": (150, 750), "rationality": (420, 380), "traits": (60, 190), "beliefs": (0, 120), "values": (0, 60)}
+    out = A.by_tool(tool_walk(plan, seed=5), top=3)
+    assert [(r["label"], r["paid"], r["organic"]) for r in out["tools"]] == [
+        ("Ultimate Personality Test", 150, 750), ("How Rational Are You, Really?", 420, 380), ("Unique Traits Test", 60, 190)]
+    assert out["others"] == {"tools": 2, "paid": 0, "organic": 180, "signups": 180}
+    assert out["total"] == {"paid": 630, "organic": 1540, "signups": 2170}
+
+
+def test_independent_recount_of_the_tool_walk():
+    """The simplest other way: read each planted label back off the row's id, with plain dicts."""
+    plan = {"upt": (33, 410), "rationality": (207, 95), "traits": (0, 77), "beliefs": (12, 5), "values": (1, 0)}
+    rows = tool_walk(plan, seed=9)
+    recount = {}
+    for row in rows:
+        tool, side = row["id"].split("_")[1].split("-")[:2]
+        if tool != "leaf" and side != "failed":
+            recount.setdefault(A.tool_key(TOOL_SPELLINGS[tool]), {"paid": 0, "organic": 0})[side] += 1
+    out = A.by_tool(rows, top=5)
+    assert {r["tool"]: {"paid": r["paid"], "organic": r["organic"]} for r in out["tools"]} == recount
+    assert out["total"]["signups"] == sum(sum(v) for v in plan.values()) + 40
+
+
+def test_the_published_tool_table_adds_up():
+    import json
+    subscribers = json.loads((SRC / "datapoints.json").read_text())["subscribers"]
+    table = subscribers.get("by_tool")
+    if table is None:
+        pytest.skip("datapoints.json was written before the per-tool table existed")
+    parts = table["tools"] + [table["others"], table["no_tool"]]
+    for side in ("paid", "organic", "signups"):
+        assert sum(r[side] for r in parts) == table["total"][side]
+    assert all(r["paid"] + r["organic"] == r["signups"] for r in parts + [table["total"]])
+    assert table["total"]["signups"] == subscribers["all"]["signups"]
+    assert len(table["tools"]) == 10
+    assert [r["signups"] for r in table["tools"]] == sorted((r["signups"] for r in table["tools"]), reverse=True)
+    assert sum(table["no_tool"]["by_bucket"].values()) == table["no_tool"]["signups"]
+
+
 # ---------- the walk's month windows ----------
 
 def test_month_bounds_by_hand():

@@ -23,12 +23,18 @@ who is likeliest never to open, or when a pooled open rate differs from datapoin
    Navigator-month.
 7. The perks of 2026, dated a second way: by each person's latest Stripe plan, ignoring the order of
    the rows. It cannot date a row with no Stripe match, so it must come out lower, and not far off.
+
+"tools" (added 2027-01-01) recounts the table of sign-ups per tool, paid and organic:
+
+8. Every record is read again with plain string handling, none of analysis.py's or the Nov 18
+   report's functions, and each cell must equal datapoints.json. Beside it, the WIDE reading of paid
+   (an ad at any visit, not only the first) shows how much the split depends on that rule.
 """
 from __future__ import annotations
 
 import json
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -165,7 +171,112 @@ def subscribers() -> None:
           "study and ads open rates within", TOLERANCE)
 
 
-CHECKS = {"subscribers": subscribers, "money": money}
+# ---------- 8. sign-ups per tool ----------
+
+EARLIER_WALK = HERE.parent / "net_growth_diagnosis_2026-11-27_src" / "data" / "subscriptions_now.jsonl"
+AD_MEDIA = ("cpc", "paid_social")
+EMPTY = ("", "(none)", "(not set)", "none")
+
+
+def _at(*when) -> float:
+    return datetime(*when, tzinfo=timezone.utc).timestamp()
+
+
+UPLOADED_DECEMBER = _at(2026, 1, 1, 2)   # the upload of December 2025 sign-ups: not 2026 intake
+TOOLS_WRITE = _at(2026, 3, 10)           # tools create the record themselves and write the older tools field
+MEDIA_LIST = _at(2026, 3, 27, 15)        # ... each visit's medium
+TOOLS_LIST = _at(2026, 3, 31, 10)        # ... the ordered list of tools
+
+
+def plain_name(name: str) -> str:
+    kept = "".join(ch if ch.isalnum() or ch == " " else " " if ch in "_-" else "" for ch in name.lower())
+    words = kept.split()
+    if words and words[0] == "the":
+        words = words[1:]
+    name = " ".join(words)
+    return "charity effectiveness" if name == "can you guess which charities work" else name
+
+
+def plain_reading(row: dict) -> tuple:
+    """(tool or None, paid on the first visit, paid at any visit) for one record, or None when the
+    record is not a 2026 sign-up."""
+    if row.get("status") in FAILED:
+        return None
+    cf, made, channel = row.get("cf") or {}, row["created"], (row.get("utm_channel") or "").lower()
+    if channel == "import" and made < UPLOADED_DECEMBER:
+        return None
+    listed = [t.strip().lower() for t in str(cf.get("Tools Tried (Pipe-Separated)") or "").split("|")]
+    listed = [t for t in listed if t not in EMPTY]
+    older = cf.get("Tools Tried (DEPRECATED)")
+    older = [str(t).strip().lower() for t in (older if isinstance(older, list) else [older] if older else [])]
+    older = [t for t in older if t not in EMPTY]
+    visits = [m.strip().lower() for m in str(cf.get("UTM Media (Comma-Separated)") or "").split(",")]
+    while visits and visits[0] == "":
+        visits.pop(0)
+    own_medium = (row.get("utm_medium") or "").strip().lower()
+    tags = [t.strip().lower() for t in str(cf.get("MLA Tags (Comma-Separated)") or "").split(",") if t.strip()]
+
+    ad_first = own_medium in AD_MEDIA or (made >= MEDIA_LIST and bool(visits) and visits[0] in AD_MEDIA)
+    partner_page = bool(tags) and not listed and not older
+    study = made >= TOOLS_LIST and (listed[0] == "who attracts you" if listed else bool(cf.get("Dating App Updates")))
+    paid = ad_first or partner_page
+    paid_wide = paid or own_medium in AD_MEDIA or any(m in AD_MEDIA for m in visits)
+
+    batch = not (study or paid) and ((channel == "import" and bool(cf.get("Leaf"))) or channel == "recommendation")
+    tool = None
+    if batch:
+        pass
+    elif made >= TOOLS_LIST and listed:
+        tool = listed[0]
+    elif study:
+        tool = "who attracts you"
+    elif TOOLS_WRITE <= made < TOOLS_LIST and older:
+        tool = older[0]
+    elif partner_page:
+        tool = tags[0].split("___")[-1]
+    return (plain_name(tool) or None) if tool else None, paid, paid_wide
+
+
+def tools() -> None:
+    main = json.loads(MAIN.read_text())["subscribers"]["by_tool"]
+    seen, table, wide = set(), defaultdict(Counter), Counter()
+    for path in (WALK, EARLIER_WALK):      # the second file adds the records deleted from beehiiv since Nov 27
+        with path.open() as handle:
+            for line in handle:
+                row = json.loads(line)
+                if row["id"] in seen:
+                    continue
+                seen.add(row["id"])
+                reading = plain_reading(row)
+                if reading is None:
+                    continue
+                tool, paid, paid_wide = reading
+                table[tool]["paid" if paid else "organic"] += 1
+                wide[tool] += paid_wide
+    named = {r["tool"]: r for r in main["tools"]}
+    rest, wide_rest = Counter(), 0
+    for tool, c in table.items():
+        if tool is not None and tool not in named:
+            rest.update(c)
+            wide_rest += wide[tool]
+    rows = [(r["label"], table[r["tool"]], r, wide[r["tool"]]) for r in main["tools"]]
+    rows += [("Other tools", rest, main["others"], wide_rest), ("No tool on record", table[None], main["no_tool"], wide[None])]
+    rows.append(("Total", sum(table.values(), Counter()), main["total"], sum(wide.values())))
+    print(f"{'':32s}{'paid':>9}{'organic':>10}   {'main paid':>9}{'organic':>10}   {'paid, any visit':>16}")
+    for label, mine, theirs, any_visit in rows:
+        print(f"{label:32s}{mine['paid']:>9,}{mine['organic']:>10,}   {theirs['paid']:>9,}{theirs['organic']:>10,}   {any_visit:>16,}")
+        assert (mine["paid"], mine["organic"]) == (theirs["paid"], theirs["organic"]), f"{label}: the recount differs"
+        assert any_visit >= mine["paid"]
+    assert len([t for t in table if t is not None and t not in named]) == main["others"]["tools"]
+    ranked = sorted((t for t in table if t is not None), key=lambda t: (-sum(table[t].values()), t))
+    assert ranked[:len(named)] == [r["tool"] for r in main["tools"]], "the recount ranks the tools differently"
+    total = rows[-1]
+    print(f"agrees on every cell and on the ranking. Paid on the sign-up visit: {total[1]['paid']:,} "
+          f"({total[1]['paid'] / sum(total[1].values()):.1%}); counting an ad at any later visit too: {total[3]:,} "
+          f"({total[3] / sum(total[1].values()):.1%}).")
+
+
+CHECKS = {"subscribers": subscribers, "money": money, "tools": tools}
 
 if __name__ == "__main__":
     for name in (sys.argv[1:] or list(CHECKS)):
