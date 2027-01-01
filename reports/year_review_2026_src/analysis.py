@@ -7,7 +7,8 @@ large; fetch_data.py and fetch_subscriptions.py write them) and writes two files
 
 - datapoints.json, beside this file: aggregates that are safe in this public repo (revenue by line,
   results against goals, subscribers by source). No sponsor's rate, cap or amount.
-- data/deck_numbers.json: the same plus the per-deal sponsorship table, for the deck only.
+- data/deck_numbers.json: the same plus the per-deal sponsorship table, revenue by month in its four
+  parts and the three costs (ads, coaching fees, perks), for the deck only.
 
 Every rule is a pure function here and is tested in tests/test_year_review_2026.py. The source of a
 subscriber comes from the rules of the Nov 18 report (subscribers_by_month_2026-11-18_src/analysis.py),
@@ -329,6 +330,190 @@ def opens_window(first: date, last: date, today: date, fresh_days: int = FRESH_D
     return {"today": anchor, "window_days": (anchor - first).days + 1, "fresh_days": (anchor - newest).days}
 
 
+# ---------- plans: what moved MRR ----------
+
+NOT_PLANS = ("incomplete", "incomplete_expired")                       # never paid
+TIERS = (("Navigator", "Navigator"), ("Explorer", "Explorer"), ("Plus - Supporter", "Supporter"))
+DAYS_PER_MONTH = 30.4                                                  # as in data_layer._to_monthly
+
+
+def days_between(first: str, last: str) -> int:
+    return (date.fromisoformat(last) - date.fromisoformat(first)).days
+
+
+def plan_tier(plan: dict) -> str:
+    name = " ".join(plan["products"])
+    return next((tier for mark, tier in TIERS if mark in name), "Earlier Supporter plan")
+
+
+def live(plan: dict, day: str) -> bool:
+    """Counted in MRR on `day` (ISO dates), by the dashboard's rule (data_layer.stripe_mrr_history):
+    from the day a plan starts through the day it ends, that last day included."""
+    return (plan["status"] not in NOT_PLANS and plan["created"] <= day
+            and (plan["ended_at"] is None or plan["ended_at"] >= day))
+
+
+def mrr_on(plans: list, day: str) -> float:
+    return round(sum(p["monthly"] for p in plans if live(p, day)), 2)
+
+
+def mrr_bridge(plans: list, start: str, end: str) -> dict:
+    """What moved MRR between two days: the plans live on `start` and gone by `end`, and the reverse.
+    A plan that started and ended in between is in neither, and changes nothing."""
+    def side(group):
+        tiers = {}
+        for p in group:
+            row = tiers.setdefault(plan_tier(p), {"plans": 0, "monthly": 0.0})
+            row["plans"], row["monthly"] = row["plans"] + 1, round(row["monthly"] + p["monthly"], 2)
+        return {"plans": len(group), "monthly": round(sum(p["monthly"] for p in group), 2), "by_tier": tiers}
+    lost = [p for p in plans if live(p, start) and not live(p, end)]
+    won = [p for p in plans if not live(p, start) and live(p, end)]
+    tenure = defaultdict(list)
+    for p in lost:
+        tenure[plan_tier(p)].append(days_between(p["created"], p["ended_at"]))
+    return {"start": start, "end": end, "mrr_start": mrr_on(plans, start), "mrr_end": mrr_on(plans, end),
+            "lost": {**side(lost), "reasons": dict(Counter(p.get("reason") or "none given" for p in lost)),
+                     "days_as_member": {tier: sorted(days) for tier, days in tenure.items()}},
+            "won": side(won)}
+
+
+def tier_flow(plans: list, tier: str, days: list) -> list:
+    """One tier between consecutive days: plans live at the start, joined (started after the first day,
+    up to the second), left (what the count needs to add up) and live at the end. Team test plans,
+    cancelled within a day of starting, are left out."""
+    mine = [p for p in plans if plan_tier(p) == tier and p["status"] not in NOT_PLANS
+            and not (p["ended_at"] and days_between(p["created"], p["ended_at"]) <= 1)]
+    rows = []
+    for first, last in zip(days, days[1:]):
+        start, end = sum(live(p, first) for p in mine), sum(live(p, last) for p in mine)
+        joined = sum(first < p["created"] <= last for p in mine)
+        rows.append({"to": last, "start": start, "joined": joined, "left": start + joined - end, "end": end,
+                     "mrr_end": mrr_on(plans, last)})
+    return rows
+
+
+def tier_months(plans: list, tier: str, first: str, last: str) -> float:
+    """Plan-months of one tier between two days, both included (a month = DAYS_PER_MONTH days)."""
+    total = 0
+    for p in plans:
+        if plan_tier(p) == tier and p["status"] not in NOT_PLANS:
+            total += max(0, days_between(max(p["created"], first), min(p["ended_at"] or last, last)) + 1)
+    return total / DAYS_PER_MONTH
+
+
+# ---------- costs: coaching fees and perks ----------
+
+def coaching_cost(ledger: dict, plans: list) -> dict:
+    """Fees owed to the coaching partner: the sessions it reported, plus an estimate for the period it
+    has not reported yet, at the sessions per Navigator-month of the reported periods. The low and high
+    estimates use the slowest and the busiest reported period."""
+    rate = ledger["rate_usd"]
+    windows = [(w["sessions"], tier_months(plans, "Navigator", w["from"], w["to"])) for w in ledger["navigator_sessions"]]
+    sessions, months = sum(s for s, _ in windows), sum(m for _, m in windows)
+    gap = tier_months(plans, "Navigator", ledger["estimate_from"], ledger["estimate_to"])
+    estimate = gap * sessions / months
+    by_window = [gap * s / m for s, m in windows]
+    trials = sum(t["sessions"] for t in ledger["trial_sessions"])
+    return {"reported_sessions": sessions, "trial_sessions": trials, "reported_usd": round((sessions + trials) * rate, 2),
+            "sessions_per_navigator_month": round(sessions / months, 3), "unreported_navigator_months": round(gap, 1),
+            "estimated_sessions": round(estimate), "estimated_usd": round(estimate * rate, 2),
+            "estimate_low_usd": round(min(by_window) * rate, 2), "estimate_high_usd": round(max(by_window) * rate, 2),
+            "total_usd": round((sessions + trials + estimate) * rate, 2)}
+
+
+def perk_bounds(rows: list) -> list:
+    """(earliest, latest) ISO date each perk request can have; None = no limit on that side.
+
+    The sheet is filled from the top and most rows carry no date. A row's own date is its form
+    timestamp or, failing that, the start of the person's Stripe plan nearest to the dates above it
+    (someone who came back has several). An own date older than the rows above means the person
+    subscribed long before asking, and is ignored. A request is then no older than the newest own
+    date at or above it, and no newer than the first own date at or below it."""
+    own, newest = [], None
+    for r in rows:
+        options = [r["finished"]] if r.get("finished") else (r.get("subscriptions") or [])
+        pick = min(options, key=lambda d: abs(days_between(newest or d, d))) if options else None
+        if pick and (newest is None or pick >= newest):
+            newest = pick
+            own.append(pick)
+        else:
+            own.append(None)
+    bounds, earliest, latest = [], None, None
+    later = []
+    for d in reversed(own):
+        latest = d or latest
+        later.append(latest)
+    for d, upper in zip(own, reversed(later)):
+        earliest = d or earliest
+        bounds.append((earliest, upper))
+    return bounds
+
+
+def perks_cost(rows: list, year: int) -> dict:
+    """Cost of the perks requested in `year`: "inside" = requests that can only be in that year,
+    "maybe" = undated requests between the last date of another year and the first date of this one
+    (or the other way round). The last rows of the sheet have nothing below them and take the year above."""
+    out = {key: {"requests": 0, "perks": 0.0, "shipping": 0.0} for key in ("inside", "maybe")}
+    money = lambda v: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0.0  # noqa: E731
+    for r, (low, high) in zip(rows, perk_bounds(rows)):
+        first, last = (low or "0000")[:4], (high or low or "9999")[:4]
+        key = "inside" if first == last == str(year) else "maybe" if first <= str(year) <= last else None
+        if key:
+            out[key]["requests"] += 1
+            out[key]["perks"] += sum(money(c) for c in r["costs"])
+            out[key]["shipping"] += money(r["shipment_cost"])
+    for part in out.values():
+        part["perks"], part["shipping"] = round(part["perks"], 2), round(part["shipping"], 2)
+        part["total"] = round(part["perks"] + part["shipping"], 2)
+    return out
+
+
+# ---------- revenue by month ----------
+
+SPONSOR_LINE = "Content sponsorships"
+MONTH_NUMBERS = {name: i + 1 for i, name in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split())}
+
+
+def week_month(label: str, year: int = 2026) -> str:
+    """"Nov 14" -> "2026-11". A January week is the tail of a deal of the year before (podcast reads
+    that air in January) and stays in its December."""
+    number = MONTH_NUMBERS[label[:3]]
+    return f"{year}-12" if number == 1 else f"{year}-{number:02d}"
+
+
+def revenue_by_month(stripe_monthly: dict, dated: dict, deals: list, line_totals: dict) -> list:
+    """Revenue per month in four parts: memberships (Stripe subscriptions), other Stripe sales,
+    sponsorships, and the other lines that never pass through Stripe.
+
+    dated = {line: [[month, dollars, why], ...]} for the hand-kept lines. A deal billed per impression
+    goes to the months of its sponsored weeks, in proportion to each week's amount. Every line in
+    line_totals has to add up to its total, or this raises: no dollar is placed twice or dropped."""
+    months = {m: {"memberships": v.get("subscriptions", 0.0), "other_stripe": sum(x for k, x in v.items() if k != "subscriptions"),
+                  "sponsorships": 0.0, "other": 0.0} for m, v in sorted(stripe_monthly.items())}
+    placed = defaultdict(float)
+
+    def add(line, month, dollars):
+        months[month]["sponsorships" if line == SPONSOR_LINE else "other"] += dollars
+        placed[line] += dollars
+    for line, rows in dated.items():
+        for month, dollars, *_ in rows:
+            add(line, month, dollars)
+    for deal in deals:
+        weeks = sum(w["amount"] for w in deal["weeks"])
+        for w in deal["weeks"]:
+            if weeks:
+                add(SPONSOR_LINE, week_month(w["label"]), w["amount"] * deal["amount"] / weeks)
+    for line, total in line_totals.items():
+        if abs(placed[line] - total) > 0.01:
+            raise ValueError(f"{line}: {placed[line]:,.2f} placed in months, {total:,.2f} in the total")
+    return [{"month": m, **{k: round(v, 2) for k, v in parts.items()}, "total": round(sum(parts.values()), 2)}
+            for m, parts in months.items()]
+
+
+MRR_FROM, MRR_TO = "2026-11-30", "2026-12-31"                            # the month-end peak and the year end
+NAVIGATOR_DAYS = ["2026-07-31", "2026-08-31", "2026-09-30", "2026-10-31", "2026-11-30", "2026-12-31"]
+
+
 def goal_targets(goals_md: str) -> list:
     """The numbered targets of GOALS.md, in order: [(headline text, first number in it)]."""
     out = []
@@ -406,6 +591,19 @@ def main() -> None:
         goal_row("Monthly recurring revenue", targets[4], stripe["current_mrr"], "$"),
     ]
 
+    # the three additions of 2027-01-01: revenue by month, what moved MRR in December, the three costs
+    plans = read_json(DATA / "plans.json")
+    by_line = {r["line"]: r["amount"] for r in lines}
+    dated = {k: v for k, v in read_json(DATA / "manual_dates.json").items() if k != "note"}
+    months = revenue_by_month(stripe["monthly_by_category"], dated, deals, {name: by_line[name] for name in dated})
+    bridge = mrr_bridge(plans, MRR_FROM, MRR_TO)
+    navigators = tier_flow(plans, "Navigator", NAVIGATOR_DAYS)
+    coaching = coaching_cost(read_json(DATA / "coaching_ledger.json"), plans)
+    perks = perks_cost(read_json(DATA / "perks.json")["rows"], 2026)
+    costs = {"ads": round(misc["ads"]["spend_usd"], 2), "coaching": coaching, "perks": perks,
+             "total": round(misc["ads"]["spend_usd"] + coaching["total_usd"] + perks["inside"]["total"], 2),
+             "navigator_revenue": by_line["CT+ Navigator (coaching)"]}
+
     public = {
         "as_of": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "revenue": {"total": total, "lines": lines, "groups": group_lines(lines, REVENUE_GROUPS),
@@ -419,6 +617,8 @@ def main() -> None:
         "sponsorships": {"total": sponsorships, "cpm_deals": round(sum(d["amount"] for d in deals), 2),
                          "impressions_by_channel": {c: sum(d["by_channel"][c] for d in deals) for c in CHANNELS}},
         "goals": goals,
+        "revenue_by_month": [{"month": r["month"], "total": r["total"]} for r in months],
+        "mrr_change": {**bridge, "navigators": navigators},
         "opens": {"avg_unique_opens": opens["avg_unique_opens"], "editions_count": opens["campaigns_count"],
                   "since": opens["since"], "until": opens["until"],
                   "editions": [{k: e[k] for k in ("date", "recipients", "unique_opens")} for e in opens["editions"]],
@@ -440,11 +640,20 @@ def main() -> None:
                                  "rules": {"min_received": MIN_RECEIVED, "reader_open_rate": READER_OPEN_RATE,
                                            "settled_days": SETTLED_DAYS}}
     (HERE / "datapoints.json").write_text(json.dumps(public, indent=1))
-    (DATA / "deck_numbers.json").write_text(json.dumps({**public, "deals": deals, "terms_note": terms["note"]}, indent=1))
+    (DATA / "deck_numbers.json").write_text(json.dumps(
+        {**public, "deals": deals, "terms_note": terms["note"], "months": months, "costs": costs}, indent=1))
 
     print(f"total revenue {total:,.0f} of {targets[0]:,.0f} ({total / targets[0]:.1%}); sponsorships {sponsorships:,.0f}")
     for r in public["revenue"]["groups"]:
         print(f"  {r['group']:55s} {r['amount']:>10,.0f}  {r['share']:.1%}")
+    print("  by month:", " ".join(f"{r['month'][5:]}:{r['total'] / 1000:.1f}k" for r in months))
+    print(f"  MRR {bridge['start']} {bridge['mrr_start']:,.0f} -> {bridge['end']} {bridge['mrr_end']:,.0f}: lost {bridge['lost']['plans']} plans "
+          f"({bridge['lost']['monthly']:,.0f}), won {bridge['won']['plans']} ({bridge['won']['monthly']:,.0f}); Navigators "
+          + " ".join(f"{r['to'][5:7]}: +{r['joined']} -{r['left']} = {r['end']}" for r in navigators))
+    print(f"  costs: ads {costs['ads']:,.0f}, coaching {coaching['total_usd']:,.0f} (reported {coaching['reported_usd']:,.0f}, estimated "
+          f"{coaching['estimated_usd']:,.0f}, range {coaching['estimate_low_usd']:,.0f} to {coaching['estimate_high_usd']:,.0f}), perks "
+          f"{perks['inside']['total']:,.0f} for {perks['inside']['requests']} requests (maybe {perks['maybe']['total']:,.0f} more, "
+          f"{perks['maybe']['requests']} requests); total {costs['total']:,.0f}")
     for d in deals:
         print(f"  deal {d['sponsor']:14s} impressions {d['impressions']:>8,} uncapped {d['uncapped']:>9,.0f} billed {d['amount']:>9,.0f}")
     for r in public.get("subscribers", {}).get("by_source", []):

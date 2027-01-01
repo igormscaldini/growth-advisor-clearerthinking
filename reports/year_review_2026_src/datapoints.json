@@ -1,5 +1,5 @@
 {
- "as_of": "2027-01-01 11:31 UTC",
+ "as_of": "2027-01-01 11:52 UTC",
  "revenue": {
   "total": 106653.17,
   "lines": [
@@ -213,6 +213,162 @@
    "met": true
   }
  ],
+ "revenue_by_month": [
+  {
+   "month": "2026-01",
+   "total": 1796.7
+  },
+  {
+   "month": "2026-02",
+   "total": 2802.12
+  },
+  {
+   "month": "2026-03",
+   "total": 3355.67
+  },
+  {
+   "month": "2026-04",
+   "total": 5187.28
+  },
+  {
+   "month": "2026-05",
+   "total": 6466.26
+  },
+  {
+   "month": "2026-06",
+   "total": 4577.3
+  },
+  {
+   "month": "2026-07",
+   "total": 4326.4
+  },
+  {
+   "month": "2026-08",
+   "total": 12414.4
+  },
+  {
+   "month": "2026-09",
+   "total": 6400.29
+  },
+  {
+   "month": "2026-10",
+   "total": 8251.62
+  },
+  {
+   "month": "2026-11",
+   "total": 23490.19
+  },
+  {
+   "month": "2026-12",
+   "total": 27584.94
+  }
+ ],
+ "mrr_change": {
+  "start": "2026-11-30",
+  "end": "2026-12-31",
+  "mrr_start": 6044.6,
+  "mrr_end": 5205.6,
+  "lost": {
+   "plans": 14,
+   "monthly": 1066.0,
+   "by_tier": {
+    "Supporter": {
+     "plans": 2,
+     "monthly": 18.0
+    },
+    "Explorer": {
+     "plans": 2,
+     "monthly": 58.0
+    },
+    "Navigator": {
+     "plans": 10,
+     "monthly": 990.0
+    }
+   },
+   "reasons": {
+    "payment_failed": 2,
+    "cancellation_requested": 12
+   },
+   "days_as_member": {
+    "Supporter": [
+     49,
+     205
+    ],
+    "Explorer": [
+     34,
+     155
+    ],
+    "Navigator": [
+     27,
+     44,
+     46,
+     49,
+     53,
+     61,
+     94,
+     99,
+     122,
+     129
+    ]
+   }
+  },
+  "won": {
+   "plans": 3,
+   "monthly": 227.0,
+   "by_tier": {
+    "Navigator": {
+     "plans": 2,
+     "monthly": 198.0
+    },
+    "Explorer": {
+     "plans": 1,
+     "monthly": 29.0
+    }
+   }
+  },
+  "navigators": [
+   {
+    "to": "2026-08-31",
+    "start": 30,
+    "joined": 7,
+    "left": 8,
+    "end": 29,
+    "mrr_end": 3853.4
+   },
+   {
+    "to": "2026-09-30",
+    "start": 29,
+    "joined": 8,
+    "left": 6,
+    "end": 31,
+    "mrr_end": 4060.4
+   },
+   {
+    "to": "2026-10-31",
+    "start": 31,
+    "joined": 20,
+    "left": 7,
+    "end": 44,
+    "mrr_end": 5461.5
+   },
+   {
+    "to": "2026-11-30",
+    "start": 44,
+    "joined": 12,
+    "left": 6,
+    "end": 50,
+    "mrr_end": 6044.6
+   },
+   {
+    "to": "2026-12-31",
+    "start": 50,
+    "joined": 2,
+    "left": 10,
+    "end": 42,
+    "mrr_end": 5205.6
+   }
+  ]
+ },
  "opens": {
   "avg_unique_opens": 93401,
   "editions_count": 14,

@@ -469,3 +469,132 @@ def test_opens_window_by_hand():
     # read on Dec 20, before the window has ended: nothing newer than Dec 17
     assert covered(A.opens_window(first, last, date(2026, 12, 20))) == (first, date(2026, 12, 17))
     assert (A.OPENS_FROM, A.OPENS_TO) == (first, last)
+
+
+# ---------- added 2027-01-01: what moved MRR, the three costs, revenue by month ----------
+
+def plan(tier, monthly, created, ended=None, status=None):
+    names = {"Navigator": "Clearer Thinking Plus - Navigator", "Explorer": "Clearer Thinking Plus - Explorer",
+             "Supporter": "Clearer Thinking Plus - Supporter", "old": "Clearer Thinking Supporter"}
+    return {"products": [names[tier]], "monthly": monthly, "created": created, "ended_at": ended,
+            "status": status or ("canceled" if ended else "active"), "reason": "cancellation_requested" if ended else None}
+
+
+def test_mrr_bridge_and_tier_flow_by_hand():
+    plans = [
+        plan("Navigator", 99, "2026-10-10"),                                   # stays
+        plan("Navigator", 99, "2026-10-20", "2026-11-30"),                     # counts on its last day, gone after
+        plan("Explorer", 29, "2026-09-01", "2026-12-10"),
+        plan("Navigator", 99, "2026-12-05"),                                   # new
+        plan("Supporter", 9, "2026-12-02", "2026-12-20"),                      # came and went in between: moves nothing
+        plan("Navigator", 99, "2026-11-01", status="incomplete_expired"),      # never paid
+        plan("old", 5, "2024-06-01"),
+    ]
+    assert A.plan_tier(plans[0]) == "Navigator" and A.plan_tier(plans[4]) == "Supporter"
+    assert A.plan_tier(plans[6]) == "Earlier Supporter plan"
+    assert A.mrr_on(plans, "2026-11-30") == 99 + 99 + 29 + 5 == 232
+    assert A.mrr_on(plans, "2026-12-31") == 99 + 99 + 5 == 203
+    bridge = A.mrr_bridge(plans, "2026-11-30", "2026-12-31")
+    assert (bridge["mrr_start"], bridge["mrr_end"]) == (232, 203)
+    assert bridge["lost"]["plans"] == 2 and bridge["lost"]["monthly"] == 128
+    assert bridge["lost"]["by_tier"] == {"Navigator": {"plans": 1, "monthly": 99}, "Explorer": {"plans": 1, "monthly": 29}}
+    assert bridge["won"] == {"plans": 1, "monthly": 99, "by_tier": {"Navigator": {"plans": 1, "monthly": 99}}}
+    assert bridge["mrr_start"] - bridge["lost"]["monthly"] + bridge["won"]["monthly"] == bridge["mrr_end"]
+    assert bridge["lost"]["days_as_member"] == {"Navigator": [41], "Explorer": [100]}   # Oct 20 to Nov 30, Sep 1 to Dec 10
+    assert bridge["lost"]["reasons"] == {"cancellation_requested": 2}
+    flow = A.tier_flow(plans, "Navigator", ["2026-10-31", "2026-11-30", "2026-12-31"])
+    assert [(r["start"], r["joined"], r["left"], r["end"]) for r in flow] == [(2, 0, 0, 2), (2, 1, 1, 2)]
+    # a team test plan, cancelled the day it started, is nobody joining or leaving
+    assert A.tier_flow(plans + [plan("Navigator", 99, "2026-12-08", "2026-12-08")], "Navigator", ["2026-11-30", "2026-12-31"])[0]["joined"] == 1
+
+
+def steady_navigators(months_with_joins):
+    """Five Navigators join on the 1st of each month from July on and each stays through the last day
+    of the month after (two monthly payments), so five leave every month from September on."""
+    out = []
+    for m in months_with_joins:
+        end_month = m + 1
+        last_day = {8: 31, 9: 30, 10: 31, 11: 30, 12: 31}[end_month]
+        out += [plan("Navigator", 99, f"2026-{m:02d}-01", f"2026-{end_month:02d}-{last_day}") for _ in range(5)]
+    return out
+
+
+def test_mrr_change_null_and_positive():
+    days = ["2026-09-30", "2026-10-31", "2026-11-30", "2026-12-31"]
+    # null: joins keep coming, so leaving at the same pace moves nothing
+    flow = A.tier_flow(steady_navigators([7, 8, 9, 10, 11]), "Navigator", days)
+    assert [(r["joined"], r["left"], r["end"]) for r in flow] == [(5, 5, 10), (5, 5, 10), (0, 5, 5)]      # no December cohort yet
+    december = [plan("Navigator", 99, "2026-12-01") for _ in range(5)]
+    steady = steady_navigators([7, 8, 9, 10, 11]) + december
+    assert [(r["joined"], r["left"], r["end"]) for r in A.tier_flow(steady, "Navigator", days)] == [(5, 5, 10)] * 3
+    bridge = A.mrr_bridge(steady, "2026-11-30", "2026-12-31")
+    assert bridge["mrr_start"] == bridge["mrr_end"] == 990 and bridge["lost"]["monthly"] == bridge["won"]["monthly"] == 495
+    # positive: the same people leave, nobody joins in December, and MRR falls by exactly the leavers
+    stopped = A.mrr_bridge(steady_navigators([7, 8, 9, 10, 11]), "2026-11-30", "2026-12-31")
+    assert (stopped["mrr_start"], stopped["mrr_end"]) == (990, 495)
+    assert stopped["lost"]["plans"] == 5 and stopped["won"]["plans"] == 0
+
+
+def test_coaching_cost_by_hand():
+    # Feb 1 to Jul 2 is 152 days = 5 months of 30.4 days; two Navigators make 10 Navigator-months
+    two = [plan("Navigator", 99, "2025-12-01"), plan("Navigator", 99, "2026-01-01")]
+    assert A.tier_months(two, "Navigator", "2026-02-01", "2026-07-02") == pytest.approx(10.0)
+    assert A.tier_months(two, "Explorer", "2026-02-01", "2026-07-02") == 0
+    ledger = {"rate_usd": 15, "navigator_sessions": [{"from": "2026-02-01", "to": "2026-07-02", "sessions": 20}],
+              "trial_sessions": [{"sessions": 4}], "estimate_from": "2026-07-03", "estimate_to": "2026-12-01"}   # also 152 days
+    cost = A.coaching_cost(ledger, two)
+    assert cost["sessions_per_navigator_month"] == 2.0 and cost["estimated_sessions"] == 20
+    assert (cost["reported_usd"], cost["estimated_usd"], cost["total_usd"]) == (360, 300, 660)       # (20 + 4) x 15, 20 x 15
+    # one of the two leaves on Sep 16: 76 of the 152 days, so 7.5 Navigator-months and 15 sessions
+    one_leaves = [two[0], plan("Navigator", 99, "2026-01-01", "2026-09-16")]
+    cost = A.coaching_cost(ledger, one_leaves)
+    assert cost["unreported_navigator_months"] == 7.5 and cost["estimated_usd"] == 225 and cost["total_usd"] == 585
+    # two reported periods with different paces give the range of the estimate
+    split = {**ledger, "navigator_sessions": [{"from": "2026-02-01", "to": "2026-04-17", "sessions": 5},      # 76 days, 5 months, pace 1
+                                              {"from": "2026-04-18", "to": "2026-07-02", "sessions": 15}]}     # 76 days, 5 months, pace 3
+    cost = A.coaching_cost(split, two)
+    assert (cost["estimate_low_usd"], cost["estimated_usd"], cost["estimate_high_usd"]) == (150, 300, 450)
+
+
+def perk_row(finished=None, subscriptions=(), costs=(), shipment="N/A"):
+    return {"finished": finished, "subscriptions": list(subscriptions), "costs": list(costs), "shipment_cost": shipment}
+
+
+def test_perks_cost_by_hand():
+    rows = [
+        perk_row(finished="2024-06-11", costs=[20.0, 8.0]),                                  # 2024
+        perk_row(subscriptions=["2025-09-01"], costs=[30.0]),                                # 2025
+        perk_row(costs=[27.0, "N/A"]),                                                       # no date, between Sep 2025 and Feb 2026
+        perk_row(subscriptions=["2024-07-01", "2026-02-10"], costs=[28.0], shipment=5.0),    # came back in 2026
+        perk_row(subscriptions=["2025-12-29"], costs=[26.0], shipment=6.0),                  # subscribed earlier, asked in 2026
+        perk_row(subscriptions=["2026-05-01"], costs=["N/A"], shipment=17.5),
+        perk_row(costs=[25.0]),                                                              # last row, nothing below it
+    ]
+    assert A.perk_bounds(rows) == [("2024-06-11", "2024-06-11"), ("2025-09-01", "2025-09-01"), ("2025-09-01", "2026-02-10"),
+                                   ("2026-02-10", "2026-02-10"), ("2026-02-10", "2026-05-01"), ("2026-05-01", "2026-05-01"),
+                                   ("2026-05-01", None)]
+    cost = A.perks_cost(rows, 2026)
+    assert cost["inside"] == {"requests": 4, "perks": 79.0, "shipping": 28.5, "total": 107.5}     # 28 + 26 + 25; 5 + 6 + 17.5
+    assert cost["maybe"] == {"requests": 1, "perks": 27.0, "shipping": 0.0, "total": 27.0}
+    assert A.perks_cost(rows, 2025)["inside"] == {"requests": 1, "perks": 30.0, "shipping": 0.0, "total": 30.0}
+    assert A.perks_cost(rows, 2025)["maybe"]["requests"] == 1 and A.perks_cost(rows, 2024)["inside"]["total"] == 28.0
+    # a sheet with a date on every row leaves nothing in doubt
+    dated = [perk_row(finished="2025-12-30", costs=[10.0]), perk_row(finished="2026-01-02", costs=[12.0], shipment=3.0)]
+    assert A.perks_cost(dated, 2026) == {"inside": {"requests": 1, "perks": 12.0, "shipping": 3.0, "total": 15.0},
+                                         "maybe": {"requests": 0, "perks": 0.0, "shipping": 0.0, "total": 0.0}}
+
+
+def test_revenue_by_month_by_hand():
+    stripe_monthly = {"2026-11": {"subscriptions": 100.0, "pdf": 20.0, "other": 5.0}, "2026-12": {"subscriptions": 110.0, "pdf": 0.0}}
+    dated = {"Content sponsorships": [["2026-11", 50.0, "a flat fee"]], "Affiliates": [["2026-12", 30.0, ""]]}
+    # a deal whose weeks add up to 100 and whose cap holds it to 90: each week is scaled by 0.9; January stays in December
+    deals = [{"amount": 90.0, "weeks": [{"label": "Nov 14", "amount": 60.0}, {"label": "Dec 8", "amount": 30.0},
+                                        {"label": "Jan 7 (podcast only)", "amount": 10.0}]}]
+    rows = A.revenue_by_month(stripe_monthly, dated, deals, {"Content sponsorships": 140.0, "Affiliates": 30.0})
+    assert rows == [
+        {"month": "2026-11", "memberships": 100.0, "other_stripe": 25.0, "sponsorships": 104.0, "other": 0.0, "total": 229.0},
+        {"month": "2026-12", "memberships": 110.0, "other_stripe": 0.0, "sponsorships": 36.0, "other": 30.0, "total": 176.0}]
+    assert sum(r["total"] for r in rows) == 100 + 25 + 110 + 140 + 30
+    assert A.week_month("Nov 14") == "2026-11" and A.week_month("Jan 14 (podcast only)") == "2026-12"
+    with pytest.raises(ValueError, match="Affiliates"):                                  # a line that does not add up is an error
+        A.revenue_by_month(stripe_monthly, dated, deals, {"Content sponsorships": 140.0, "Affiliates": 31.0})
