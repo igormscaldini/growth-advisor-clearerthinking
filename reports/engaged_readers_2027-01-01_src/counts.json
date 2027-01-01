@@ -155,5 +155,36 @@
  "now": {
   "active_two_months_plus": 633814,
   "active_two_months_plus_lifetime_open_rate_25_plus": 185247
+ },
+ "other_definitions": {
+  "read_at": "2027-01-01, 13:48 to 13:51 UTC",
+  "active_in_90_days": {
+   "rule": "Subscribed two months or more at the window's end and opened at least one of the 19 widest sends (100,000+ recipients) of the 90 days; 19 is what one segment can hold.",
+   "to_2026_01_31": 242268,
+   "to_2026_12_31": 346132,
+   "to_2026_12_31_beehiiv_counter_every_post": 351634,
+   "sends_left_out": {
+    "to_2026_01_31": 3,
+    "to_2026_12_31": 9
+   },
+   "whole_list_recipients": {
+    "2026_01": 437401,
+    "2026_12": 646472
+   }
+  },
+  "original_goal_rule": {
+   "rule": "open_rate >= 40 AND status = 'active' (all-time open rate; the segment behind the former 200,000 goal)",
+   "target": 200000,
+   "today": 116824,
+   "today_two_months_plus": 113248,
+   "dashboard_history": {
+    "2026-05-26": 113337,
+    "2026-06-08": 109703,
+    "2026-10-14": 125822,
+    "2026-10-31": 132246,
+    "2026-11-05": 133383
+   },
+   "note": "The dashboard history is the segment's member count as recorded in snapshot.json; the segment is paused in beehiiv and was last calculated on 2026-11-05, so the dashboard still shows 133,383."
+  }
  }
 }
