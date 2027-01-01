@@ -97,7 +97,6 @@ export function OverviewTab({ snapshot, period }: Props) {
   const revDaily = (cur.stripe_m.daily || []).map((d) => ({ date: d.date, value: d.revenue }));
   const grossRev = cur.stripe_m.gross_usd;
   const monetization = monetizationTotals(snapshot, period);
-  const manualRevenueTotal = monetization.manual;
 
   // 6. MRR
   const mrrDaily = (cur.mrr_history || []).map((d) => ({ date: d.date, value: d.mrr }));
@@ -294,10 +293,9 @@ export function OverviewTab({ snapshot, period }: Props) {
           </a>
           . Update that file to change targets.
         </p>
-        <GoalsTable snapshot={snapshot} stripeGrossUsd={grossRev} manualRevenueUsd={manualRevenueTotal} />
+        <GoalsTable snapshot={snapshot} />
         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-2">
-          Ranking % uses the formula <code>1 / current_position × 100</code> (position 1 → 100%, position 2 →
-          50%). Other metrics use <code>current / target × 100</code>.
+          Each bar is <code>current / target × 100</code>.
         </p>
       </section>
     </div>

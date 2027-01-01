@@ -7,6 +7,9 @@ Every Friday this:
      cancellations with reasons) and beehiiv (new/unsubscribed subscribers, unsub rate).
   2. Takes a goals snapshot (gross revenue YTD, active subscribers, MRR, Google position for
      "personality test", average unique opens per campaign) against the targets in GOALS.md.
+     Since 2027-01-01 the goals are the 2027 ones (goals.py): total revenue, MRR, newsletter
+     subscribers, average unique opens per campaign and engaged subscribers; active paying
+     subscribers and the "personality test" position are still reported, without a target.
   3. Runs automatic data-quality checks so a broken data source reads as "probably a data
      problem", not as a business collapse.
   4. Loads the advisor's memory (advisor_memory.py): durable facts/preferences Igor has given,
@@ -80,12 +83,14 @@ import email_transport  # noqa: E402
 
 # Imports that touch credentials happen after materialization.
 # Manual (non-Stripe) revenue lines live in fetch_snapshot.py, the dashboard's source of
-# truth; the $120k goal counts them too (Igor's correction, 2026-08-30).
-from fetch_snapshot import MANUAL_REVENUE, MANUAL_REVENUE_LAST_UPDATED  # noqa: E402
+# truth; the revenue goal counts the year's lines too (Igor's correction, 2026-08-30).
+from fetch_snapshot import MANUAL_REVENUE_LAST_UPDATED, manual_revenue_total  # noqa: E402
+from goals import GOAL_TARGETS, GOAL_YEAR, GOALS_MD_MAX_CHARS, TRACKED_WITHOUT_TARGET  # noqa: E402
 from data_layer import (  # noqa: E402
     NEW_SUBS_CACHE,
     beehiiv_avg_unique_opens_per_campaign,
     beehiiv_daily_new_subscribers,
+    beehiiv_engaged_readers,
     beehiiv_metrics,
     ga4_audience_metrics,
     ga4_funnel_events,
@@ -111,15 +116,7 @@ DASHBOARD_URL = "https://growth-advisor-clearerthinking.vercel.app/"
 SNAPSHOT_FILE = ROOT / "frontend" / "public" / "snapshot.json"
 GOALS_FILE = ROOT / "GOALS.md"
 
-# Numeric targets behind GOALS.md (GOALS.md stays the source of truth for definitions and
-# wording; keep these numbers in sync with it and with frontend/components/goals-table.tsx).
-GOAL_TARGETS = {
-    "gross_revenue_ytd_usd": 120_000,
-    "active_subscribers": 100,
-    "personality_test_google_position": 1,
-    "avg_unique_opens_per_campaign": 100_000,
-    "mrr_usd": 5_000,
-}
+# The numeric targets behind GOALS.md are GOAL_TARGETS in goals.py.
 PERSONALITY_KEYWORD = "personality test"
 
 # Metrics checked by flag_data_anomalies (label -> week-dict key).
@@ -156,6 +153,9 @@ FIX_INSTRUCTIONS = {
     "goals_mrr_usd": "Stripe MRR snapshot failed. Check STRIPE_SECRET_KEY.",
     "goals_personality_test_google_position": "Search Console query failed. Check GSC_SITE_URL and the Google token.",
     "goals_avg_unique_opens_per_campaign": "beehiiv posts listing failed. Check BEEHIIV_API_KEY.",
+    "goals_newsletter_subscribers": "beehiiv publication stats failed. Check BEEHIIV_API_KEY.",
+    "goals_engaged_subscribers": "The beehiiv segment of engaged subscribers could not be read. Check BEEHIIV_API_KEY and "
+                                 "that the segment named in data_layer.ENGAGED_SEGMENT still exists under that name.",
     "memory": "The advisor memory couldn't be decrypted. Make sure the GitHub secret "
               "ADVISOR_MEMORY_KEY matches ADVISOR_MEMORY_KEY in .env.",
     "conversations": "Conversation digests couldn't be read (see memory).",
@@ -319,26 +319,18 @@ def gather_history(num_weeks: int, ref: date) -> list[dict]:
     return weeks
 
 
-def compute_goal_progress(current: dict, targets: dict = GOAL_TARGETS) -> dict:
-    """Per goal: current value, target, and progress. For the Google position goal
-    (lower is better) progress is expressed as the gap to #1 instead of a percentage."""
+def compute_goal_progress(current: dict, targets: dict = GOAL_TARGETS,
+                          tracked: tuple = TRACKED_WITHOUT_TARGET) -> dict:
+    """Per goal: current value, target and progress in percent (None when the value is missing).
+    The figures followed without a target (`tracked`) come back with their current value only."""
     out = {}
     for key, target in targets.items():
         cur = _num(current.get(key))
-        row = {"current": cur, "target": target}
-        if cur is None:
-            row["progress_pct"] = None
-        elif key == "personality_test_google_position":
-            row["positions_from_target"] = round(cur - target, 1)
-        else:
-            row["progress_pct"] = round(100 * cur / target, 1) if target else None
-        out[key] = row
+        out[key] = {"current": cur, "target": target,
+                    "progress_pct": round(100 * cur / target, 1) if cur is not None and target else None}
+    for key in tracked:
+        out[key] = {"current": _num(current.get(key)), "target": None}
     return out
-
-
-def manual_revenue_total() -> float:
-    """Non-Stripe revenue entered by hand on the dashboard (sponsorships, affiliates...)."""
-    return round(sum(amt for items in MANUAL_REVENUE.values() for _, amt in items), 2)
 
 
 def gather_goals(ref: date) -> tuple[dict, dict]:
@@ -355,7 +347,7 @@ def gather_goals(ref: date) -> tuple[dict, dict]:
 
     ytd = grab("gross_revenue_ytd_usd", stripe_metrics, date(ref.year, 1, 1), ref)
     stripe_ytd = (ytd or {}).get("gross_usd")
-    manual = manual_revenue_total()
+    manual = manual_revenue_total(ref.year)
     current["gross_revenue_ytd_usd"] = round(stripe_ytd + manual, 2) if isinstance(stripe_ytd, (int, float)) else None
     current["active_subscribers"] = grab("active_subscribers", stripe_active_subscriber_count)
     current["mrr_usd"] = grab("mrr_usd", stripe_current_mrr)
@@ -366,19 +358,33 @@ def gather_goals(ref: date) -> tuple[dict, dict]:
         errors["goals_avg_unique_opens_per_campaign"] = opens["error"]
         opens = None
     current["avg_unique_opens_per_campaign"] = (opens or {}).get("avg_unique_opens")
+    # beehiiv_metrics and beehiiv_engaged_readers return {"error": ...} instead of raising.
+    for key, fn, field in (("newsletter_subscribers", lambda: beehiiv_metrics(ref, ref), "total_subscribers"),
+                           ("engaged_subscribers", beehiiv_engaged_readers, "engaged")):
+        block = grab(key, fn)
+        if isinstance(block, dict) and block.get("error"):
+            errors[f"goals_{key}"] = block["error"]
+            block = None
+        current[key] = (block or {}).get(field)
 
     goals = compute_goal_progress(current)
     goals["gross_revenue_ytd_usd"]["note"] = (
         f"Stripe gross charges {ref.year}-01-01 to {ref.isoformat()} plus ${manual:,.2f} of manually "
-        f"tracked non-Stripe revenue (sponsorships, affiliates; last updated {MANUAL_REVENUE_LAST_UPDATED}). "
+        f"tracked non-Stripe revenue of {ref.year} (sponsorships, affiliates; last updated {MANUAL_REVENUE_LAST_UPDATED}). "
         f"Matches the dashboard's Total Revenue card; flag the manual lines as possibly stale if that "
         f"last-updated date is more than ~6 weeks old."
     )
-    goals["personality_test_google_position"]["note"] = "GSC average position, last 28 days (lower is better)"
+    goals["personality_test_google_position"]["note"] = (
+        "GSC average position, last 28 days (lower is better); a 2026 goal (#1), no 2027 target")
     if isinstance(opens, dict):
         goals["avg_unique_opens_per_campaign"]["note"] = (
             f"average over {opens.get('campaigns_count')} regular editions (One Helpful Idea + main newsletter, "
             f"splits summed, promos excluded) sent {opens.get('since')} to {opens.get('until')}")
+    goals["newsletter_subscribers"]["note"] = "active subscribers in beehiiv today"
+    goals["engaged_subscribers"]["note"] = (
+        "beehiiv segment: active, on the list for 60 days or more, opened two or more newsletter emails in the "
+        "past 60 days (Igor's definition of 2027-01-01; beehiiv recounts it once a day)")
+    goals["active_subscribers"]["note"] = "active Stripe subscriptions; a 2026 goal (100), no 2027 target"
     return goals, errors
 
 
@@ -432,7 +438,7 @@ LETTER_SYSTEM = (
     "copy of his Notion: his own planner pages (a brain dump of ideas by area, a to-do page per "
     "weekday, a list for next week) and the titles of the team documentation pages edited this "
     "week. Nobody else sees the raw numbers: you are the entire email.\n\n"
-    "Igor's stated priority for 2026 is hitting the targets in GOALS.md. Judge every result, "
+    f"Igor's stated priority for {GOAL_YEAR} is hitting the targets in GOALS.md. Judge every result, "
     "every hour he spent and every recommendation against those goals, and say when something "
     "does not serve them.\n\n"
     "Write one letter of plain prose in three movements, without headers:\n"
@@ -567,10 +573,15 @@ SUMMARY_ROWS = [
 # (label, GOAL_TARGETS key, is money)
 GOAL_ROWS = [
     ("Total revenue this year", "gross_revenue_ytd_usd", True),
-    ("Active subscribers", "active_subscribers", False),
     ("MRR", "mrr_usd", True),
+    ("Newsletter subscribers", "newsletter_subscribers", False),
     ("Average unique opens per campaign", "avg_unique_opens_per_campaign", False),
-    (f'Google position for "{PERSONALITY_KEYWORD}"', "personality_test_google_position", False),
+    ("Engaged subscribers", "engaged_subscribers", False),
+]
+# (label, TRACKED_WITHOUT_TARGET key, decimals)
+TRACKED_ROWS = [
+    ("Active paying subscribers", "active_subscribers", 0),
+    (f'Google position for "{PERSONALITY_KEYWORD}"', "personality_test_google_position", 1),
 ]
 
 
@@ -602,12 +613,13 @@ def numbers_summary(history: list[dict], goals: dict | None = None) -> str:
         for label, key, money in GOAL_ROWS:
             row = goals.get(key) or {}
             value, target = _num(row.get("current")), row.get("target", GOAL_TARGETS.get(key))
-            if key == "personality_test_google_position":
-                lines.append(f"  {label}: {'n/a' if value is None else f'{value:,.1f}'} (target {target})")
-            else:
-                pct = row.get("progress_pct")
-                lines.append(f"  {label}: {_fmt(value, money)} of {_fmt(target, money)}"
-                             + (f" ({pct}%)" if pct is not None else ""))
+            pct = row.get("progress_pct")
+            lines.append(f"  {label}: {_fmt(value, money)} of {_fmt(target, money)}"
+                         + (f" ({pct}%)" if pct is not None else ""))
+        lines += ["", f"Also followed (no {GOAL_YEAR} target):"]
+        for label, key, decimals in TRACKED_ROWS:
+            value = _num((goals.get(key) or {}).get("current"))
+            lines.append(f"  {label}: {'n/a' if value is None else f'{value:,.{decimals}f}'}")
 
     flags = flag_data_anomalies(history)
     if flags:
@@ -746,7 +758,7 @@ def gather_inputs(weeks: int, ref: date) -> dict:
     for f in flags:
         print(f"[advisor] flag: {f}", file=sys.stderr)
 
-    goals_text = GOALS_FILE.read_text()[:4000] if GOALS_FILE.exists() else ""
+    goals_text = GOALS_FILE.read_text()[:GOALS_MD_MAX_CHARS] if GOALS_FILE.exists() else ""
     mem_errors: dict[str, str] = {}
     memory_text = knowledge_text = conversations_text = ""
     try:

@@ -13,6 +13,8 @@ import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
 from data_layer import (
+    ENGAGED_SEGMENT,
+    beehiiv_avg_unique_opens_per_campaign,
     beehiiv_daily_new_subscribers,
     beehiiv_daily_rates,
     beehiiv_engaged_readers,
@@ -101,7 +103,8 @@ PERSONALITY_AMOUNTS = (900,)
 
 # Manually-tracked revenue lines for the Monetization Summary table.
 # Single source of truth is fetch_snapshot.py (shared with the Vercel dashboard and the advisor).
-from fetch_snapshot import MANUAL_REVENUE, MANUAL_REVENUE_LAST_UPDATED  # noqa: E402
+from fetch_snapshot import MANUAL_REVENUE, MANUAL_REVENUE_LAST_UPDATED, revenue_year_to_date  # noqa: E402
+from goals import GOAL_TARGETS, GOAL_YEAR  # noqa: E402
 
 # Compute the prior comparison window: same length, immediately before `start`
 period_days = (end - start).days + 1
@@ -294,9 +297,10 @@ with tab_overview:
     )
 
     # 3. Engaged Readers (snapshot — no variance)
-    seg_name = engaged.get("segment_name") or "Engaged Reades - Open > 40%"
+    seg_name = engaged.get("segment_name") or ENGAGED_SEGMENT
     last_calc = engaged.get("last_calculated", "?")
-    tooltip_engaged = f'beehiiv • subscriber count from segment "{seg_name}" (open rate > 40%). Last recalculated by beehiiv: {last_calc}.'
+    tooltip_engaged = (f'beehiiv • subscriber count from segment "{seg_name}" (on the list 60+ days, 2+ newsletter emails '
+                       f'opened in the past 60 days). Last recalculated by beehiiv: {last_calc}.')
     st.markdown("### 💚 Engaged Readers", help=tooltip_engaged)
     c_left, c_right = st.columns([1, 4])
     c_left.markdown(f"<div style='font-size: 2.4em; font-weight: 700; line-height: 1.1;'>{fmt_int(engaged.get('engaged'))}</div>", unsafe_allow_html=True)
@@ -455,57 +459,25 @@ with tab_overview:
     st.markdown("## 🎯 Progress against goals")
     st.caption("Goals defined in [GOALS.md](https://github.com/igormscaldini/growth-advisor-clearerthinking/blob/main/GOALS.md). Update that file to change targets.")
 
-    # Build the rows
-    rev_current = stripe_m.get("gross_usd", 0)
-    rev_target = 120_000
-    rev_pct = (rev_current / rev_target * 100) if rev_target else 0
-
-    subs_current = active_subs
-    subs_target = 100
-    subs_pct = (subs_current / subs_target * 100) if subs_target else 0
-
-    rank_pos = keyword_pos.get("position")
-    rank_target = 1
-    if rank_pos and rank_pos > 0:
-        rank_pct = min(100, (rank_target / rank_pos) * 100)  # 1/pos: pos=1 → 100%, pos=2 → 50%
-        rank_current_str = f"Position {rank_pos:.1f}"
-    else:
-        rank_pct = 0
-        rank_current_str = "(no impressions)"
-
-    engaged_current = engaged.get("engaged", 0)
-    engaged_target = 200_000
-    engaged_pct = (engaged_current / engaged_target * 100) if engaged_target else 0
-
+    # Build the rows: the year's goals (goals.py), each as current / target.
+    ytd = revenue_year_to_date(date.today())
+    opens_goal = beehiiv_avg_unique_opens_per_campaign()
+    goal_rows = [
+        (f"💵 Total revenue in {GOAL_YEAR}", "gross_revenue_ytd_usd", ytd["stripe_gross_usd"] + ytd["manual_usd"], True),
+        ("🔁 Monthly recurring revenue (MRR)", "mrr_usd", current_mrr, True),
+        ("📬 Newsletter subscribers", "newsletter_subscribers", bh.get("total_subscribers", 0), False),
+        ("📈 Average unique opens per campaign", "avg_unique_opens_per_campaign", opens_goal.get("avg_unique_opens", 0), False),
+        ("💚 Engaged subscribers (2+ opens in 60 days)", "engaged_subscribers", engaged.get("engaged", 0), False),
+    ]
     goals_df = pd.DataFrame([
         {
-            "Goal": "💵 Gross revenue",
-            "Current Result": fmt_money(rev_current),
-            "Target": "$120,000",
-            "% of Target Achieved": f"{rev_pct:.1f}%",
-            "_pct": rev_pct,
-        },
-        {
-            "Goal": "👥 Active Stripe subscribers",
-            "Current Result": fmt_int(subs_current),
-            "Target": "100",
-            "% of Target Achieved": f"{subs_pct:.1f}%",
-            "_pct": subs_pct,
-        },
-        {
-            "Goal": '🔍 #1 ranking for "personality test"',
-            "Current Result": rank_current_str,
-            "Target": "Position #1",
-            "% of Target Achieved": f"{rank_pct:.1f}%",
-            "_pct": rank_pct,
-        },
-        {
-            "Goal": "💚 Engaged subscribers (>40% open rate)",
-            "Current Result": fmt_int(engaged_current),
-            "Target": "200,000",
-            "% of Target Achieved": f"{engaged_pct:.1f}%",
-            "_pct": engaged_pct,
-        },
+            "Goal": label,
+            "Current Result": fmt_money(value) if money else fmt_int(value),
+            "Target": fmt_money(GOAL_TARGETS[key]) if money else fmt_int(GOAL_TARGETS[key]),
+            "% of Target Achieved": f"{(value or 0) / GOAL_TARGETS[key] * 100:.1f}%",
+            "_pct": (value or 0) / GOAL_TARGETS[key] * 100,
+        }
+        for label, key, value, money in goal_rows
     ])
 
     # Render with progress bars
@@ -522,10 +494,7 @@ with tab_overview:
         use_container_width=True,
     )
 
-    st.caption(
-        "ℹ️ Ranking % uses the formula `1 / current_position × 100` (position 1 → 100%, position 2 → 50%, etc.). "
-        "Other metrics use `current / target × 100`."
-    )
+    st.caption("ℹ️ Each bar is `current / target × 100`. Revenue counts from January 1; the other four are today's values.")
 
 
 # ============================================================================

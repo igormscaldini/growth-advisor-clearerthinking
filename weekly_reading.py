@@ -56,6 +56,7 @@ materialize_ci_secrets()   # on GitHub Actions the Google credentials arrive as 
 
 import advisor_memory as mem  # noqa: E402
 import email_transport  # noqa: E402
+from goals import GOALS_MD_MAX_CHARS  # noqa: E402
 
 # --- config -----------------------------------------------------------------
 SUBJECT_PREFIX = "Weekly read"       # advisor_reply.py answers replies to subjects that carry it
@@ -142,7 +143,7 @@ def goal_figures(path: Path | None = None) -> str:
 # label -> loader of one piece of context. Each may fail without stopping the edition.
 def _sources(today: date) -> dict:
     return {
-        "goals": lambda: GOALS_FILE.read_text()[:6000],
+        "goals": lambda: GOALS_FILE.read_text()[:GOALS_MD_MAX_CHARS],
         "figures": goal_figures,
         "memory": mem.load_durable_memory,
         "knowledge": lambda: mem.load_knowledge(max_chars=20_000),

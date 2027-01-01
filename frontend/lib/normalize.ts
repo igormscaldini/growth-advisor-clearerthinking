@@ -113,6 +113,16 @@ export function normalizeSnapshot(snapshot: Snapshot): Snapshot {
     errors["snapshots.avg_unique_opens_per_campaign"] = snaps.avg_unique_opens_per_campaign.error;
     snaps.avg_unique_opens_per_campaign = undefined;
   }
+  // The two goal figures read straight from `snapshots`: a failed source leaves the row without a value.
+  if (isErrorBlock(snaps.revenue_ytd)) {
+    if (snaps.revenue_ytd.error) errors["snapshots.revenue_ytd"] = snaps.revenue_ytd.error;
+    snaps.revenue_ytd = undefined;
+  }
+  if (isErrorBlock(snaps.engaged_readers)) {
+    const error = snaps.engaged_readers.error || null;
+    if (error) errors["snapshots.engaged_readers"] = error;
+    snaps.engaged_readers = { engaged: 0, segment_name: null, error };
+  }
   if (!Array.isArray(snaps.new_subscribers_monthly_alltime)) snaps.new_subscribers_monthly_alltime = [];
   return { ...snapshot, periods, daily_window, snapshots: snaps, errors };
 }

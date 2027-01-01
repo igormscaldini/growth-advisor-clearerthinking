@@ -50,6 +50,7 @@ load_dotenv()
 _materialize_ci_secrets()
 
 import email_transport  # noqa: E402
+from goals import GOALS_MD_MAX_CHARS  # noqa: E402
 from seo_data import gather_seo_snapshot  # noqa: E402
 
 ADVISOR_MODEL = os.getenv("ADVISOR_MODEL") or os.getenv("ANTHROPIC_MODEL") or "claude-opus-4-8"
@@ -206,7 +207,7 @@ def main() -> int:
     goals_text = ""
     gp = ROOT / "GOALS.md"
     if gp.exists():
-        goals_text = gp.read_text()[:4000]
+        goals_text = gp.read_text()[:GOALS_MD_MAX_CHARS]
 
     tools_text = ""
     tp = ROOT / "CT_TOOLS.md"

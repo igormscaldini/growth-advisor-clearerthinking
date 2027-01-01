@@ -40,14 +40,29 @@ def test_flag_data_anomalies_needs_track_record():
 
 def test_compute_goal_progress():
     out = wa.compute_goal_progress({
-        "gross_revenue_ytd_usd": 60_000, "active_subscribers": 25, "mrr_usd": None,
+        "gross_revenue_ytd_usd": 45_000, "active_subscribers": 25, "mrr_usd": None,
         "personality_test_google_position": 3.4, "avg_unique_opens_per_campaign": 86_000,
+        "newsletter_subscribers": 650_000, "engaged_subscribers": 206_437,
     })
-    assert out["gross_revenue_ytd_usd"] == {"current": 60_000, "target": 120_000, "progress_pct": 50.0}
-    assert out["active_subscribers"]["progress_pct"] == 25.0
-    assert out["mrr_usd"] == {"current": None, "target": 5_000, "progress_pct": None}
-    assert out["personality_test_google_position"] == {"current": 3.4, "target": 1, "positions_from_target": 2.4}
-    assert out["avg_unique_opens_per_campaign"]["progress_pct"] == 86.0
+    # by hand: 45,000 / 180,000 = 25%; 86,000 / 200,000 = 43%; 650,000 / 1,000,000 = 65%; 206,437 / 310,000 = 66.6%
+    assert out["gross_revenue_ytd_usd"] == {"current": 45_000, "target": 180_000, "progress_pct": 25.0}
+    assert out["mrr_usd"] == {"current": None, "target": 10_000, "progress_pct": None}
+    assert out["avg_unique_opens_per_campaign"]["progress_pct"] == 43.0
+    assert out["newsletter_subscribers"]["progress_pct"] == 65.0
+    assert out["engaged_subscribers"] == {"current": 206_437, "target": 310_000, "progress_pct": 66.6}
+    # the two 2026 goals without a 2027 target: the value only
+    assert out["active_subscribers"] == {"current": 25, "target": None}
+    assert out["personality_test_google_position"] == {"current": 3.4, "target": None}
+    assert set(out) == set(wa.GOAL_TARGETS) | set(wa.TRACKED_WITHOUT_TARGET)
+
+
+def test_compute_goal_progress_with_nothing_read():
+    out = wa.compute_goal_progress({})
+    assert all(row["current"] is None for row in out.values())
+    assert all(out[key]["progress_pct"] is None for key in wa.GOAL_TARGETS)
+    # explicit targets: 50 of 200 = 25%, and a figure followed without a target
+    assert wa.compute_goal_progress({"a": 50, "b": 7}, {"a": 200}, ("b",)) == {
+        "a": {"current": 50, "target": 200, "progress_pct": 25.0}, "b": {"current": 7, "target": None}}
 
 
 def test_parse_json_array():
@@ -84,7 +99,7 @@ def test_build_email_without_letter_leads_with_the_fix_and_carries_numbers():
     # reason and fix come first, then the numbers, then the footer
     assert (body.index("couldn't write this week's letter") < body.index("narrative: RuntimeError: Not logged in")
             < body.index(wa.FIX_INSTRUCTIONS["narrative"]) < body.index("The week of 2026-08-24 to 2026-08-30:")
-            < body.index("Total revenue: $1,500") < body.index("Active subscribers: 25 of 100 (25.0%)")
+            < body.index("Total revenue: $1,500") < body.index("Active paying subscribers: 25")
             < body.index(wa.DASHBOARD_URL))
     assert "didn't come through" not in body
 
@@ -97,8 +112,9 @@ def test_numbers_summary_hand_cases():
         _week("2026-09-04", revenue_total=3000, new_subscribers=2500, pdf_sales=6),
     ]
     goals = wa.compute_goal_progress({
-        "gross_revenue_ytd_usd": 60_000, "active_subscribers": 25, "mrr_usd": None,
+        "gross_revenue_ytd_usd": 45_000, "active_subscribers": 25, "mrr_usd": None,
         "personality_test_google_position": 3.44, "avg_unique_opens_per_campaign": 86_000,
+        "newsletter_subscribers": 650_000, "engaged_subscribers": 206_437,
     })
     lines = wa.numbers_summary(history, goals).split("\n")
     assert lines[0] == "The week of 2026-09-25 to 2026-10-01:"
@@ -111,11 +127,15 @@ def test_numbers_summary_hand_cases():
     # never reported at all
     assert "  GA4 users: n/a (week before n/a, median of the prior 3 weeks n/a)" in lines
     assert len([l for l in lines if "week before" in l]) == len(wa.SUMMARY_ROWS)
-    assert "  Total revenue this year: $60,000 of $120,000 (50.0%)" in lines
-    assert "  Active subscribers: 25 of 100 (25.0%)" in lines
-    assert "  MRR: n/a of $5,000" in lines
-    assert "  Average unique opens per campaign: 86,000 of 100,000 (86.0%)" in lines
-    assert '  Google position for "personality test": 3.4 (target 1)' in lines
+    assert "  Total revenue this year: $45,000 of $180,000 (25.0%)" in lines
+    assert "  MRR: n/a of $10,000" in lines
+    assert "  Newsletter subscribers: 650,000 of 1,000,000 (65.0%)" in lines
+    assert "  Average unique opens per campaign: 86,000 of 200,000 (43.0%)" in lines
+    assert "  Engaged subscribers: 206,437 of 310,000 (66.6%)" in lines
+    # the two 2026 goals without a 2027 target follow the goals, each with its value only
+    also = lines.index("Also followed (no 2027 target):")
+    assert lines[also + 1:also + 3] == ["  Active paying subscribers: 25", '  Google position for "personality test": 3.4']
+    assert lines.index("Goals:") < also
     assert "Data-quality flags:" not in lines   # nothing here is 0, missing-after-data or >3x
 
 
@@ -127,6 +147,7 @@ def test_numbers_summary_edge_cases():
     assert "week before" not in text and "Goals:" not in text
     # every summary and goal key exists where the letter's data comes from
     assert {key for _, key, _ in wa.GOAL_ROWS} == set(wa.GOAL_TARGETS)
+    assert {key for _, key, _ in wa.TRACKED_ROWS} == set(wa.TRACKED_WITHOUT_TARGET)
     # an anomaly (revenue 0 against a prior median of 1,000) is repeated under the numbers
     history = [_week("w4", revenue_total=0), _week("w3", revenue_total=1000),
                _week("w2", revenue_total=1000), _week("w1", revenue_total=1000)]
@@ -216,8 +237,106 @@ def test_collect_errors_merges_and_drops_empty():
     assert out == {"ga4": "expired", "goals_mrr_usd": "bad"}
 
 
-def test_manual_revenue_total_matches_dashboard_lines():
+def _fake_goal_sources(monkeypatch, **override):
+    """Stand-ins for every live source gather_goals reads; returns the Stripe ranges asked for."""
+    asked = []
+
+    def stripe(start, end):
+        asked.append((start, end))
+        return {"gross_usd": 2_000.0}
+
+    sources = {
+        "stripe_metrics": stripe,
+        "manual_revenue_total": lambda year: {2026: 40_000.0, 2027: 500.0}.get(year, 0),
+        "stripe_active_subscriber_count": lambda: 90,
+        "stripe_current_mrr": lambda: 5_000.0,
+        "gsc_keyword_position": lambda keyword: {"position": 6.5},
+        "beehiiv_avg_unique_opens_per_campaign": lambda: {"avg_unique_opens": 90_000, "campaigns_count": 12,
+                                                          "since": "2026-12-14", "until": "2027-03-12"},
+        "beehiiv_metrics": lambda start, end: {"total_subscribers": 650_000},
+        "beehiiv_engaged_readers": lambda: {"engaged": 155_000, "error": None},
+        **override,
+    }
+    for name, fn in sources.items():
+        monkeypatch.setattr(wa, name, fn)
+    return asked
+
+
+def test_gather_goals_by_hand(monkeypatch):
+    from datetime import date
+    asked = _fake_goal_sources(monkeypatch)
+    goals, errors = wa.gather_goals(date(2027, 3, 15))
+    assert errors == {}
+    assert asked == [(date(2027, 1, 1), date(2027, 3, 15))]
+    # revenue: 2,000 of Stripe since January 1 + 500 of 2027's manual lines (2026's 40,000 stay out) = 2,500 of 180,000 = 1.4%
+    assert goals["gross_revenue_ytd_usd"]["current"] == 2_500.0 and goals["gross_revenue_ytd_usd"]["progress_pct"] == 1.4
+    assert "$500.00" in goals["gross_revenue_ytd_usd"]["note"]
+    # 5,000 / 10,000, 650,000 / 1,000,000, 90,000 / 200,000, 155,000 / 310,000
+    assert [goals[k]["progress_pct"] for k in ("mrr_usd", "newsletter_subscribers", "avg_unique_opens_per_campaign",
+                                               "engaged_subscribers")] == [50.0, 65.0, 45.0, 50.0]
+    assert goals["active_subscribers"]["current"] == 90 and goals["active_subscribers"]["target"] is None
+    assert goals["personality_test_google_position"]["current"] == 6.5
+    assert set(goals) == set(wa.GOAL_TARGETS) | set(wa.TRACKED_WITHOUT_TARGET)
+    assert all(row.get("note") for key, row in goals.items() if key != "mrr_usd")
+
+
+def test_gather_goals_names_each_failed_source(monkeypatch):
+    from datetime import date
+
+    def down(*args):
+        raise RuntimeError("beehiiv is down")
+
+    _fake_goal_sources(monkeypatch, beehiiv_metrics=down,
+                       beehiiv_engaged_readers=lambda: {"engaged": 0, "error": "Segment 'x' not found"})
+    goals, errors = wa.gather_goals(date(2027, 3, 15))
+    assert errors == {"goals_newsletter_subscribers": "RuntimeError: beehiiv is down",
+                      "goals_engaged_subscribers": "Segment 'x' not found"}
+    assert all(label in wa.FIX_INSTRUCTIONS for label in errors)
+    # a failed source leaves the goal without a value: a 0 would read as a collapse
+    assert goals["newsletter_subscribers"] == {"current": None, "target": 1_000_000, "progress_pct": None,
+                                               "note": goals["newsletter_subscribers"]["note"]}
+    assert goals["engaged_subscribers"]["current"] is None and goals["engaged_subscribers"]["progress_pct"] is None
+    assert goals["mrr_usd"]["progress_pct"] == 50.0
+
+
+def test_manual_revenue_total_is_per_year():
+    """The revenue goal of a year counts that year's manual lines only: 2026's sponsorships must not
+    count toward the 2027 goal."""
     import fetch_snapshot as fs
     expected = round(sum(amt for items in fs.MANUAL_REVENUE.values() for _, amt in items), 2)
-    assert wa.manual_revenue_total() == expected
-    assert expected > 0
+    assert wa.manual_revenue_total is fs.manual_revenue_total
+    assert fs.manual_revenue_total(2026) == expected and expected > 0
+    assert fs.manual_revenue_total(2027) == round(sum(a for items in fs.MANUAL_REVENUE_2027.values() for _, a in items), 2)
+    assert fs.manual_revenue_total(1999) == 0
+    assert set(fs.MANUAL_REVENUE_2027) == set(fs.MANUAL_REVENUE)
+    block = fs.manual_revenue_block()
+    assert block["totals_by_year"] == {"2026": expected, "2027": fs.manual_revenue_total(2027)}
+    # the Monetization table's lines are still those of 2026
+    assert round(sum(i["amount"] for items in block["lines"].values() for i in items), 2) == expected
+
+
+def test_manual_revenue_total_by_hand(monkeypatch):
+    import fetch_snapshot as fs
+    monkeypatch.setattr(fs, "MANUAL_REVENUE_BY_YEAR", {2030: {"A": [("x", 100.0), ("y", 50.5)], "B": []},
+                                                       2031: {"A": [("z", 7.0)]}})
+    assert fs.manual_revenue_total(2030) == 150.5
+    assert fs.manual_revenue_total(2031) == 7.0
+    assert fs.manual_revenue_total(2032) == 0
+
+
+def test_revenue_year_to_date_by_hand(monkeypatch):
+    """Stripe gross since January 1 plus that year's manual lines, and nothing from the year before."""
+    from datetime import date
+    import fetch_snapshot as fs
+    asked = []
+
+    def fake_stripe(start, end):
+        asked.append((start, end))
+        return {"gross_usd": 1234.567}
+
+    monkeypatch.setattr(fs, "stripe_metrics", fake_stripe)
+    monkeypatch.setattr(fs, "MANUAL_REVENUE_BY_YEAR", {2026: {"A": [("old", 40_000.0)]}, 2027: {"A": [("new", 500.0)]}})
+    assert fs.revenue_year_to_date(date(2027, 3, 15)) == {
+        "year": 2027, "stripe_gross_usd": 1234.57, "manual_usd": 500.0, "error": None}
+    assert asked == [(date(2027, 1, 1), date(2027, 3, 15))]
+    assert fs.revenue_year_to_date(date(2028, 1, 1))["manual_usd"] == 0

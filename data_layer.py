@@ -1420,17 +1420,23 @@ def beehiiv_daily_new_subscribers(start: date, end: date) -> dict:
     return {"total": total, "daily": rows, "error": full.get("error"), "capped": capped}
 
 
+# Engaged subscribers, Igor's definition of 2027-01-01: active, on the list for 60 days or more, and
+# two or more newsletter emails opened in the past 60 days. It is a dynamic segment in beehiiv with
+# this exact name (rule: status = 'active' AND signup_date <= NOW() - INTERVAL '2 months' AND
+# unique_opens(within: '2 months', sendable_type: 'post') >= 2); renaming it there breaks the lookup.
+# It replaced "Engaged Reades - Open > 40%" (all-time open rate above 40%), which is paused in beehiiv.
+ENGAGED_SEGMENT = "Engaged subscribers: 2+ opens in 60 days"
+
+
 @st.cache_data(ttl=3600, show_spinner=False)  # segments don't change minute-to-minute
 def beehiiv_engaged_readers() -> dict:
-    """Subscriber count from the beehiiv segment 'Engaged Reades - Open > 40%' (their existing segment)."""
+    """Member count of the beehiiv segment ENGAGED_SEGMENT, with the time beehiiv last counted it."""
     api_key = os.getenv("BEEHIIV_API_KEY", "").strip()
     pub_id = os.getenv("BEEHIIV_PUB_CLEARER_THINKING", "").strip()
     if not api_key or not pub_id:
         return {"engaged": 0, "segment_name": None, "error": "BEEHIIV_API_KEY missing"}
 
     headers = {"Authorization": f"Bearer {api_key}"}
-    target = "engaged reades - open > 40%"  # note: existing segment has typo "Reades"
-
     page = 1
     while True:
         r = _beehiiv_get(
@@ -1441,19 +1447,28 @@ def beehiiv_engaged_readers() -> dict:
         if r.status_code != 200:
             return {"engaged": 0, "segment_name": None, "error": f"HTTP {r.status_code}"}
         data = r.json()
-        for seg in data.get("data", []):
-            if seg.get("name", "").strip().lower() == target:
-                return {
-                    "engaged": int(seg.get("total_results", 0) or 0),
-                    "segment_name": seg.get("name"),
-                    "last_calculated": seg.get("last_calculated"),
-                    "error": None,
-                }
+        found = engaged_segment_row(data.get("data", []))
+        if found:
+            return found
         if page >= data.get("total_pages", 1):
             break
         page += 1
 
-    return {"engaged": 0, "segment_name": None, "error": "Segment 'Engaged Reades - Open > 40%' not found"}
+    return {"engaged": 0, "segment_name": None, "error": f"Segment '{ENGAGED_SEGMENT}' not found"}
+
+
+def engaged_segment_row(segments: list, name: str = ENGAGED_SEGMENT) -> Optional[dict]:
+    """The engaged-readers block for the segment called `name` in one page of beehiiv's segment
+    list (case and outer spaces ignored), or None when the page does not hold it."""
+    for seg in segments:
+        if (seg.get("name") or "").strip().lower() == name.strip().lower():
+            return {
+                "engaged": int(seg.get("total_results", 0) or 0),
+                "segment_name": seg.get("name"),
+                "last_calculated": seg.get("last_calculated"),
+                "error": None,
+            }
+    return None
 
 
 @st.cache_data(ttl=CACHE_TTL, show_spinner=False)

@@ -77,6 +77,9 @@ PERSONALITY_AMOUNTS = (900,)
 # weekly_advisor.py import these. After editing, the snapshot cron picks the change up on its
 # next run; to publish immediately, rewrite the manual_revenue block in snapshot.json via
 # manual_revenue_block() and push.
+# MANUAL_REVENUE holds the lines of 2026 and is what the Monetization table shows. Money earned in
+# 2027 goes in MANUAL_REVENUE_2027: the revenue goal of a year counts that year's lines only
+# (manual_revenue_total).
 # A sponsor or an affiliate partner that pays through Stripe must also be listed in
 # data_layer.MANUAL_REVENUE_CHARGE_IDS, or the payment is counted twice (here and in the Stripe
 # "Other" line / gross revenue).
@@ -118,6 +121,15 @@ MANUAL_REVENUE: dict[str, list[tuple[str, float]]] = {
     "Beehiiv Ad Network": [("Beehiiv, paid out", 2_168.93), ("Beehiiv, pending payout", 347.28)],
 }
 
+# The same lines for money earned in 2027 (none yet on 2027-01-01).
+MANUAL_REVENUE_2027: dict[str, list[tuple[str, float]]] = {label: [] for label in MANUAL_REVENUE}
+MANUAL_REVENUE_BY_YEAR = {2026: MANUAL_REVENUE, 2027: MANUAL_REVENUE_2027}
+
+
+def manual_revenue_total(year: int) -> float:
+    """Non-Stripe revenue entered by hand for one year (0 for a year with no lines)."""
+    return round(sum(amount for items in MANUAL_REVENUE_BY_YEAR.get(year, {}).values() for _, amount in items), 2)
+
 
 def manual_revenue_block() -> dict:
     """The snapshot's manual_revenue section, built from MANUAL_REVENUE."""
@@ -127,7 +139,16 @@ def manual_revenue_block() -> dict:
             label: [{"source": src, "amount": amt} for src, amt in items]
             for label, items in MANUAL_REVENUE.items()
         },
+        "totals_by_year": {str(year): manual_revenue_total(year) for year in MANUAL_REVENUE_BY_YEAR},
     }
+
+
+def revenue_year_to_date(today: date) -> dict:
+    """What counts toward the year's revenue goal: Stripe gross charges since January 1 (without the
+    payments a manual line already counts) plus that year's manual lines."""
+    stripe = stripe_metrics(date(today.year, 1, 1), today)
+    return {"year": today.year, "stripe_gross_usd": round(float(stripe["gross_usd"]), 2),
+            "manual_usd": manual_revenue_total(today.year), "error": None}
 
 
 def _safe(fn, *args, **kwargs):
@@ -177,12 +198,14 @@ def main() -> None:
         f_active_subs = ex.submit(_safe, stripe_active_subscriber_count)
         f_new_subs_monthly = ex.submit(_safe, stripe_new_subscribers_monthly)
         f_engaged = ex.submit(_safe, beehiiv_engaged_readers)
+        f_revenue_ytd = ex.submit(_safe, revenue_year_to_date, today)
         f_avg_opens = ex.submit(_safe, beehiiv_avg_unique_opens_per_campaign)
         f_keyword_overall = ex.submit(_safe, gsc_keyword_position, "personality test")
         current_mrr = _scalar_or_default(f_current_mrr.result(), 0.0)
         active_subs = _scalar_or_default(f_active_subs.result(), 0)
         new_subs_monthly = _scalar_or_default(f_new_subs_monthly.result(), [])
         engaged = f_engaged.result()
+        revenue_ytd = f_revenue_ytd.result()
         avg_unique_opens = f_avg_opens.result()
         keyword_overall = f_keyword_overall.result()
 
@@ -258,6 +281,7 @@ def main() -> None:
             "active_subscribers": active_subs,
             "total_subscribers": total_subscribers,
             "engaged_readers": engaged,
+            "revenue_ytd": revenue_ytd,
             "avg_unique_opens_per_campaign": avg_unique_opens,
             "keyword_overall": keyword_overall,
             "new_subscribers_monthly_alltime": new_subs_monthly if isinstance(new_subs_monthly, list) else [],

@@ -141,10 +141,18 @@ export interface Snapshot {
     current_mrr: number;
     active_subscribers: number;
     total_subscribers: number;
+    // Engaged subscribers: the beehiiv segment data_layer.ENGAGED_SEGMENT (2+ opens in 60 days since 2027-01-01).
     engaged_readers: {
       engaged: number;
       segment_name: string | null;
-      last_calculated?: number;
+      last_calculated?: number; // unix seconds: when beehiiv last counted the segment
+      error: string | null;
+    };
+    // Optional: present since 2027-01-01. What counts toward the year's revenue goal.
+    revenue_ytd?: {
+      year: number;
+      stripe_gross_usd: number;
+      manual_usd: number;
       error: string | null;
     };
     // Optional: only present in snapshots generated after the goal switch (2026-07).
