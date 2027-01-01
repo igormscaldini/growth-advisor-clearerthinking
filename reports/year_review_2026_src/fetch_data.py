@@ -229,8 +229,8 @@ def perks() -> None:
 
 
 def opens() -> None:
-    """Average unique opens per regular edition of November and December 2026, by the goal's own
-    edition rules (newsletter_editions.py); the two months are set in analysis.py."""
+    """Average unique opens per regular edition over the window set in analysis.py (OPENS_FROM to
+    OPENS_TO: November 2026), by the goal's own edition rules (newsletter_editions.py)."""
     spec = importlib.util.spec_from_file_location("year_review_2026_analysis", HERE / "analysis.py")
     analysis = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(analysis)

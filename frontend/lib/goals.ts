@@ -14,7 +14,7 @@ export const GOAL_TARGETS = {
   gross_revenue_ytd_usd: 180_000,
   mrr_usd: 10_000,
   newsletter_subscribers: 1_000_000,
-  avg_unique_opens_per_campaign: 200_000,
+  avg_unique_opens_per_campaign: 150_000,
   engaged_subscribers: 310_000,
 };
 

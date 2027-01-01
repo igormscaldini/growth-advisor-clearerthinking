@@ -44,10 +44,10 @@ def test_compute_goal_progress():
         "personality_test_google_position": 3.4, "avg_unique_opens_per_campaign": 86_000,
         "newsletter_subscribers": 650_000, "engaged_subscribers": 206_437,
     })
-    # by hand: 45,000 / 180,000 = 25%; 86,000 / 200,000 = 43%; 650,000 / 1,000,000 = 65%; 206,437 / 310,000 = 66.6%
+    # by hand: 45,000 / 180,000 = 25%; 86,000 / 150,000 = 57.3%; 650,000 / 1,000,000 = 65%; 206,437 / 310,000 = 66.6%
     assert out["gross_revenue_ytd_usd"] == {"current": 45_000, "target": 180_000, "progress_pct": 25.0}
     assert out["mrr_usd"] == {"current": None, "target": 10_000, "progress_pct": None}
-    assert out["avg_unique_opens_per_campaign"]["progress_pct"] == 43.0
+    assert out["avg_unique_opens_per_campaign"]["progress_pct"] == 57.3
     assert out["newsletter_subscribers"]["progress_pct"] == 65.0
     assert out["engaged_subscribers"] == {"current": 206_437, "target": 310_000, "progress_pct": 66.6}
     # the two 2026 goals without a 2027 target: the value only
@@ -130,7 +130,7 @@ def test_numbers_summary_hand_cases():
     assert "  Total revenue this year: $45,000 of $180,000 (25.0%)" in lines
     assert "  MRR: n/a of $10,000" in lines
     assert "  Newsletter subscribers: 650,000 of 1,000,000 (65.0%)" in lines
-    assert "  Average unique opens per campaign: 86,000 of 200,000 (43.0%)" in lines
+    assert "  Average unique opens per campaign: 86,000 of 150,000 (57.3%)" in lines
     assert "  Engaged subscribers: 206,437 of 310,000 (66.6%)" in lines
     # the two 2026 goals without a 2027 target follow the goals, each with its value only
     also = lines.index("Also followed (no 2027 target):")
@@ -271,9 +271,9 @@ def test_gather_goals_by_hand(monkeypatch):
     # revenue: 2,000 of Stripe since January 1 + 500 of 2027's manual lines (2026's 40,000 stay out) = 2,500 of 180,000 = 1.4%
     assert goals["gross_revenue_ytd_usd"]["current"] == 2_500.0 and goals["gross_revenue_ytd_usd"]["progress_pct"] == 1.4
     assert "$500.00" in goals["gross_revenue_ytd_usd"]["note"]
-    # 5,000 / 10,000, 650,000 / 1,000,000, 90,000 / 200,000, 155,000 / 310,000
+    # 5,000 / 10,000, 650,000 / 1,000,000, 90,000 / 150,000, 155,000 / 310,000
     assert [goals[k]["progress_pct"] for k in ("mrr_usd", "newsletter_subscribers", "avg_unique_opens_per_campaign",
-                                               "engaged_subscribers")] == [50.0, 65.0, 45.0, 50.0]
+                                               "engaged_subscribers")] == [50.0, 65.0, 60.0, 50.0]
     assert goals["active_subscribers"]["current"] == 90 and goals["active_subscribers"]["target"] is None
     assert goals["personality_test_google_position"]["current"] == 6.5
     assert set(goals) == set(wa.GOAL_TARGETS) | set(wa.TRACKED_WITHOUT_TARGET)

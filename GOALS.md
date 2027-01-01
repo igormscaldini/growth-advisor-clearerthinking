@@ -8,7 +8,7 @@ The 2027 numbers also live in `goals.py` (weekly letter) and `frontend/lib/goals
 
 ## 2027 targets
 
-Set by Igor in the 2026 review for the team (2026-12-31); engaged subscribers added on 2027-01-01. All five are for the end of 2027.
+Set by Igor in the 2026 review for the team (2026-12-31). On 2027-01-01 he added engaged subscribers and lowered the opens goal from 200,000 to 150,000. All five are for the end of 2027.
 
 1. **$180,000 total revenue**
    - What counts: Stripe gross volume of 2027 (successful charges, before refunds, without the payments a manual line already counts) plus the non-Stripe revenue of 2027 entered by hand: sponsorships, MailList Accelerator, affiliates, beehiiv ad network (`MANUAL_REVENUE_2027` in `fetch_snapshot.py`). Revenue of 2026 that is invoiced in 2027 stays in 2026.
@@ -23,11 +23,11 @@ Set by Igor in the 2026 review for the team (2026-12-31); engaged subscribers ad
    - Source: beehiiv active subscribers.
    - 2026 result: 658,852, so +52%. The plan and its model: `reports/one_million_plan_2026-12-26_src/`.
 
-4. **200,000 average unique opens per campaign**
+4. **150,000 average unique opens per campaign**
    - Definition (Igor, 2026-11-13): average `unique_opens` per **regular edition** over the **last 90 days**: One Helpful Idea and the main article newsletter only. No promo emails, tool launches, workshop invitations or reminders, coaching blasts, the Monthly Debrief or test sends.
    - An edition = every send on one US Eastern day summed (segment, A/B and sending-domain splits are one campaign); it counts when it reached 100,000+ readers, opened at 15%+ (re-sends to dormant readers open under 10%) and is at least 3 days old (opens still accruing). Rules in `newsletter_editions.py`.
    - Source: beehiiv posts API (`stats.email.unique_opens` / `recipients`), computed in `beehiiv_avg_unique_opens_per_campaign()` in `data_layer.py`.
-   - 2026 result: 83,100 in December (7 regular editions), the figure used in the 2026 review, so +141%. November and December together: 93,401.
+   - 2026 result: 103,737 in November (7 regular editions), the month Igor chose for the 2026 review, so +45%. The other readings of the same goal on January 1: December 83,100 (from which 150,000 is +81%), November and December together 93,401, the rolling 90 days above 91,015. November had four editions sent to the whole list, December three.
 
 5. **310,000 engaged subscribers**
    - Definition (Igor, 2027-01-01): an engaged subscriber is active, has been on the list for 60 days or more, and opened **two or more newsletter emails in the past 60 days**. One open is not enough, which is why he chose it over "opened at least one email in 90 days" and over an open-rate threshold (a third of the people passing "20% open rate in 30 days" had opened a single email).
@@ -59,7 +59,7 @@ Closed. The 2026 review deck reads its targets from this section (`reports/year_
    - Result: not reached. Average position 4.2 in the US in December.
 
 4. **100,000 average unique opens per campaign**
-   - Result: 83,100 (83%), the average of December's 7 regular editions, the month Igor chose for the review. November and December together: 93,401 (93%).
+   - Result: 103,737 (104%), the average of November's 7 regular editions, the month Igor chose for the review; met by that measure. December's 7 regular editions averaged 83,100 (83%), the two months together 93,401 (93%), and the goal's own rolling 90 days read 91,015 on January 1 (91%).
    - This goal replaced "200,000 engaged subscribers" in July 2026 (see 6).
 
 5. **$5,000 MRR**

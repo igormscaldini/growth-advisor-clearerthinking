@@ -209,7 +209,7 @@ def test_goal_targets_of_the_real_goals_file():
     heads = [h for h, _ in A.goal_targets(A.goals_section(text, 2026))]
     assert "revenue" in heads[0] and "subscribers" in heads[1] and "personality test" in heads[2]
     assert "opens" in heads[3] and "MRR" in heads[4] and "engaged" in heads[5]
-    assert [n for _, n in A.goal_targets(A.goals_section(text, 2027))] == [180_000.0, 10_000.0, 1_000_000.0, 200_000.0, 310_000.0]
+    assert [n for _, n in A.goal_targets(A.goals_section(text, 2027))] == [180_000.0, 10_000.0, 1_000_000.0, 150_000.0, 310_000.0]
 
 
 def test_goal_row_by_hand():
@@ -490,15 +490,19 @@ def test_opens_window_by_hand():
     """The goal function counts back window_days - 1 days from the `today` it is given and drops its
     last fresh_days, so these arguments must make it cover Nov 1 to Dec 31 and nothing else."""
     from datetime import date, timedelta
-    # the deck's own window is December (Igor, 2027-01-01: "opens per campaign in the past month")
-    assert (A.OPENS_FROM, A.OPENS_TO) == (date(2026, 12, 1), date(2026, 12, 31))
-    december = A.opens_window(A.OPENS_FROM, A.OPENS_TO, date(2027, 1, 1))
-    # 31 days, counted back from Jan 1 = 32; read on Jan 1 the editions of Dec 30 and 31 are too fresh
-    assert december == {"today": date(2027, 1, 1), "window_days": 32, "fresh_days": 3}
-    first, last = date(2026, 11, 1), date(2026, 12, 31)
-
     def covered(kw):      # (oldest, newest) edition dates the goal function would keep
         return kw["today"] - timedelta(days=kw["window_days"] - 1), kw["today"] - timedelta(days=kw["fresh_days"])
+
+    # the deck's own window is November (Igor, 2027-01-01: "use the average of November")
+    assert (A.OPENS_FROM, A.OPENS_TO) == (date(2026, 11, 1), date(2026, 11, 30))
+    november = A.opens_window(A.OPENS_FROM, A.OPENS_TO, date(2027, 1, 1))
+    # 30 days, counted back from Dec 1 = 31; every November edition is a month old, so only Dec 1 is dropped
+    assert november == {"today": date(2026, 12, 1), "window_days": 31, "fresh_days": 1}
+    assert covered(november) == (date(2026, 11, 1), date(2026, 11, 30))
+    # December, the window of his second instruction: read on Jan 1 the editions of Dec 30 and 31 are too fresh
+    december = A.opens_window(date(2026, 12, 1), date(2026, 12, 31), date(2027, 1, 1))
+    assert december == {"today": date(2027, 1, 1), "window_days": 32, "fresh_days": 3}
+    first, last = date(2026, 11, 1), date(2026, 12, 31)
 
     # read on Jan 1: November has 30 days and December 31, so 61 days, counted back from Jan 1 = 62;
     # editions of Dec 30 and 31 are under 3 days old and stay out

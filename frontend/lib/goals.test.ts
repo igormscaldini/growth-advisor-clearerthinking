@@ -30,10 +30,10 @@ test("each goal is its current value against its target, by hand", () => {
   assert.equal(byKey.gross_revenue_ytd_usd.current, 45_000);
   assert.deepEqual(byKey.gross_revenue_ytd_usd.parts, { stripe: 40_000, manual: 5_000 });
   assert.equal(progressPct(byKey.gross_revenue_ytd_usd.current, byKey.gross_revenue_ytd_usd.target), 25);
-  // 5,200 of 10,000 = 52%; 650,000 of 1,000,000 = 65%; 90,000 of 200,000 = 45%; 155,000 of 310,000 = 50%
+  // 5,200 of 10,000 = 52%; 650,000 of 1,000,000 = 65%; 90,000 of 150,000 = 60%; 155,000 of 310,000 = 50%
   assert.equal(progressPct(byKey.mrr_usd.current, byKey.mrr_usd.target), 52);
   assert.equal(progressPct(byKey.newsletter_subscribers.current, byKey.newsletter_subscribers.target), 65);
-  assert.equal(progressPct(byKey.avg_unique_opens_per_campaign.current, byKey.avg_unique_opens_per_campaign.target), 45);
+  assert.equal(progressPct(byKey.avg_unique_opens_per_campaign.current, byKey.avg_unique_opens_per_campaign.target), 60);
   assert.equal(progressPct(byKey.engaged_subscribers.current, byKey.engaged_subscribers.target), 50);
   assert.match(byKey.avg_unique_opens_per_campaign.note ?? "", /average of 12 regular editions .* in the last 90 days/);
   assert.match(byKey.engaged_subscribers.note ?? "", /; counted 2027-01-01$/);
@@ -44,7 +44,7 @@ test("the targets are the 2027 goals", () => {
   assert.equal(GOAL_YEAR, 2027);
   assert.deepEqual(GOAL_TARGETS, {
     gross_revenue_ytd_usd: 180_000, mrr_usd: 10_000, newsletter_subscribers: 1_000_000,
-    avg_unique_opens_per_campaign: 200_000, engaged_subscribers: 310_000,
+    avg_unique_opens_per_campaign: 150_000, engaged_subscribers: 310_000,
   });
 });
 

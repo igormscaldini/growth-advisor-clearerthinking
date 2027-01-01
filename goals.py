@@ -8,12 +8,12 @@ import re
 
 GOAL_YEAR = 2027
 
-# Igor's 2027 goals (set in the 2026 review deck, 2026-12-31; engaged subscribers added 2027-01-01).
+# Igor's 2027 goals (set in the 2026 review deck, 2026-12-31; engaged subscribers added 2027-01-01, opens lowered the same day).
 GOAL_TARGETS = {
     "gross_revenue_ytd_usd": 180_000,        # the year's total revenue: Stripe gross + that year's manual lines
     "mrr_usd": 10_000,
     "newsletter_subscribers": 1_000_000,     # active subscribers in beehiiv
-    "avg_unique_opens_per_campaign": 200_000,
+    "avg_unique_opens_per_campaign": 150_000,   # 200,000 in the first version of the 2026 review; lowered by Igor on 2027-01-01
     "engaged_subscribers": 310_000,          # the 2026 result + 50%, rounded to the nearest 10,000
 }
 

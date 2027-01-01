@@ -320,10 +320,10 @@ def by_month(recs: list) -> dict:
 
 # ---------- goals ----------
 
-# Igor, 2027-01-01: the 2026 result for opens per campaign is the past month (December), not the
-# dashboard's rolling 90 days. His first instruction that day was "the average of the past two months"
-# (November and December, 93,401); a few hours later: "consider opens per campaign in the past month".
-OPENS_FROM, OPENS_TO = date(2026, 12, 1), date(2026, 12, 31)
+# Igor, 2027-01-01, third and last instruction of the day: "For the open per campaigns in 2026, use the
+# average of November". Before it: "the average of the past two months" (November and December, 93,401),
+# then "opens per campaign in the past month" (December, 83,100). None is the dashboard's rolling 90 days.
+OPENS_FROM, OPENS_TO = date(2026, 11, 1), date(2026, 11, 30)
 FRESH_DAYS = 3  # an edition younger than this is still collecting opens (the goal's own rule)
 
 
