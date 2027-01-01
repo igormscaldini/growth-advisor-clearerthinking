@@ -56,8 +56,58 @@ def january(j: dict) -> dict:
             "one_open_enough": sure, "unsettled": unsettled, "floor": floor, "ceiling": floor + unsettled}
 
 
+def january_one_in_five(j: dict) -> dict:
+    """January at one open in five (an open rate of 20% or more): a single opener passes when sent five or fewer.
+
+    Sent at most two narrow editions: at most five in all, passes. Sent all four: six or seven in all, fails,
+    unless two whole-list editions were missed, and any two of them include one whose "not sent" pool was counted.
+    Sent exactly three: passes only when a whole-list edition was missed, which is not counted, so that group is
+    the band between floor and ceiling.
+    """
+    three_plus, all_four = sum(j["only_narrow3plus"].values()), sum(j["only_all_narrow"].values())
+    floor = two_or_more(j) + sum(j["only"].values()) - three_plus
+    unsettled = (three_plus - all_four) + min(sum(j["narrow2plus_not_sent"].values()), all_four)
+    return {"two_or_more": two_or_more(j), "one_open_enough": floor - two_or_more(j), "unsettled": unsettled,
+            "floor": floor, "ceiling": floor + unsettled}
+
+
+def both(first: int, second: int, either: int) -> int:
+    """People in both of two groups, from the size of each and of their union."""
+    return first + second - either
+
+
+def two_of_three(first_second: int, first_third: int, second_third: int, all_three: int) -> int:
+    """People in at least two of three groups, from the pairwise and the three-way overlaps."""
+    return first_second + first_third + second_third - 2 * all_three
+
+
 def change(before: float, after: float) -> float:
     return (after / before - 1) * 100
+
+
+def follow_up(c: dict) -> None:
+    """The definitions Igor asked about next: one open in five, and two that a single open cannot meet."""
+    f, kept = c["follow_up_definitions"], c["calibration"]["jan08_opened_now"] / c["calibration"]["jan08_opened_stat"]
+    jan, dec = january_one_in_five(c["jan"]), f["one_in_five"]["dec_beehiiv_31_days"]
+    dec_single = dec - two_or_more(c["dec"])
+    print(f"\nOne open in five (20%)   January {jan['floor']:,} to {jan['ceiling']:,} (up to {jan['ceiling'] / kept:,.0f}),"
+          f" December {dec:,}: {change(jan['ceiling'], dec):+.1f}% to {change(jan['floor'], dec):+.1f}%")
+    print(f"                         of whom opened exactly one edition: January {jan['one_open_enough']:,} to"
+          f" {jan['one_open_enough'] + jan['unsettled']:,}, December about {dec_single:,} ({dec_single / dec:.0%})")
+    sixty = f["sixty_days"]
+    j2, d2 = two_or_more(sixty["jan"]), sixty["dec"]["beehiiv_61_days"]["opens_2_plus"]
+    print(f"Two or more opens in 60 days   January {j2:,} (up to {j2 / kept:,.0f}), December {d2:,}:"
+          f" {change(j2 / kept, d2):+.1f}% to {change(j2, d2):+.1f}%")
+    jb, db = sixty["jan"]["both_months"], sixty["dec"]["both_months"]
+    print(f"Opened in each of the two months   January {jb:,} (up to {jb / kept:,.0f}), December {db:,}:"
+          f" {change(jb / kept, db):+.1f}% to {change(jb, db):+.1f}%")
+    for month in ("jan", "dec"):
+        m = sixty[month]
+        print(f"                         check {month}: {m['first_month']:,} + {m['second_month']:,} - {m['any']:,}"
+              f" = {both(m['first_month'], m['second_month'], m['any']):,} against {m['both_months']:,} counted")
+    six = f["six_widest_sends_a_month"]
+    print(f"Six widest sends a month (approximate)   in two of three months {two_of_three(**six['jan']):,} to"
+          f" {two_of_three(**six['dec']):,}, in all three {six['jan']['all_three']:,} to {six['dec']['all_three']:,}")
 
 
 def main() -> None:
@@ -78,6 +128,7 @@ def main() -> None:
     print(f"               2+ editions opened {change(jan['two_or_more'], dec['two_or_more']):+.1f}%,"
           f" any edition opened {change(jan['opened_any'], dec['opened_any']):+.1f}%,"
           f" exactly one {change(jan['exactly_one'], dec['exactly_one']):+.1f}%")
+    follow_up(c)
 
 
 if __name__ == "__main__":

@@ -36,8 +36,8 @@ def person(sent, opened=""):
     return set(sent), set(opened)
 
 
-def engaged_directly(people):
-    return sum(1 for sent, opened in people if sent and len(opened) / len(sent) >= 0.25)
+def engaged_directly(people, bar=0.25):
+    return sum(1 for sent, opened in people if sent and len(opened) / len(sent) >= bar)
 
 
 def segment_counts(people, shape):
@@ -53,6 +53,7 @@ def segment_counts(people, shape):
         "only_no_narrow": {p: sum(1 for s, _ in single[p] if n_narrow(s) == 0) for p in wide},
         "only_all_narrow": {p: sum(1 for s, _ in single[p] if n_narrow(s) == 4) for p in posts},
         "only_narrow2plus": {p: sum(1 for s, _ in single[p] if n_narrow(s) >= 2) for p in wide},
+        "only_narrow3plus": {p: sum(1 for s, _ in single[p] if n_narrow(s) >= 3) for p in posts},
         # January's probes: edition 4 per opener, editions 2 and 5 as pools of everyone
         "only_narrow2plus_not_sent": {"4": {p: sum(1 for s, _ in single[p] if n_narrow(s) >= 2 and "4" not in s)
                                             for p in wide if p != "4"}},
@@ -182,6 +183,72 @@ def test_rule_shapes_and_the_condition_limit():
     assert rules.conditions(only) == 1 + 1 + 6 + 12 == rules.MAX_CONDITIONS
 
 
+# ---- the follow-up definitions: one open in five, and two that a single open cannot meet -------------------
+
+def test_january_at_one_in_five_by_hand():
+    everything = "1234567"
+    people = [
+        person(everything, "12"),   # two opens: engaged
+        person("245", "2"),         # one open of three sent: engaged
+        person("13245", "4"),       # one of five, exactly 20%: engaged
+        person("136245", "5"),      # three narrow and every whole-list edition, one of six: not engaged
+        person("13624", "2"),       # three narrow, missed edition 5, one of five: engaged
+        person(everything, "7"),    # one of seven: not engaged
+        person("13672", "1"),       # four narrow, missed editions 4 and 5, one of five: engaged
+        person(everything),         # opened nothing
+    ]
+    assert engaged_directly(people, 0.2) == 5
+    got = answer.january_one_in_five(segment_counts(people, JAN))
+    # sure: the two-opens reader and the two single openers sent at most two narrow editions
+    assert got["two_or_more"] == 1 and got["one_open_enough"] == 2 and got["floor"] == 3
+    # unsettled: the two sent exactly three narrow editions, and the two in the "not sent edition 5" pool
+    assert got["unsettled"] == 4 and got["ceiling"] == 7
+
+
+def test_january_at_one_in_five_with_nobody_opening():
+    got = answer.january_one_in_five(segment_counts([person("1234567")] * 5 + [person("13")], JAN))
+    assert got["floor"] == got["ceiling"] == 0
+
+
+@pytest.mark.parametrize("seed", range(8))
+@pytest.mark.parametrize("open_chance", [0.05, 0.2, 0.5])
+def test_january_at_one_in_five_bounds_hold_on_any_population(seed, open_chance):
+    people = random_people(JAN, 400, seed, open_chance)
+    got = answer.january_one_in_five(segment_counts(people, JAN))
+    assert got["floor"] <= engaged_directly(people, 0.2) <= got["ceiling"]
+    # a lower bar can only add people
+    assert got["floor"] >= answer.january(segment_counts(people, JAN))["floor"]
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_overlaps_against_a_count_person_by_person(seed):
+    rng = random.Random(seed)
+    people = [{m for m in "abc" if rng.random() < 0.4} for _ in range(300)]
+    size = lambda *months: sum(1 for p in people if set(months) <= p)
+    either = sum(1 for p in people if p & {"a", "b"})
+    assert answer.both(size("a"), size("b"), either) == size("a", "b")
+    assert (answer.two_of_three(size("a", "b"), size("a", "c"), size("b", "c"), size("a", "b", "c"))
+            == sum(1 for p in people if len(p) >= 2))
+
+
+def test_overlaps_by_hand():
+    # 10 read in the first month, 8 in the second, 12 in either: 6 read in both
+    assert answer.both(10, 8, 12) == 6
+    # pairs 5, 4 and 6 with 3 people in all three: 2 + 1 + 3 only in one pair, plus the 3
+    assert answer.two_of_three(5, 4, 6, 3) == 9
+
+
+def test_opened_in_each_month_rule():
+    months = [["post_a", "post_b"], ["post_c"], ["post_d", "post_e", "post_f"]]
+    rule = rules.opened_in_each(months, "2026-11-01")
+    assert rule == ("signup_date < DATE '2026-11-01'"
+                    " AND (post_email_event('post_a') = 'opened' OR post_email_event('post_b') = 'opened')"
+                    " AND post_email_event('post_c') = 'opened'"
+                    " AND (post_email_event('post_d') = 'opened' OR post_email_event('post_e') = 'opened'"
+                    " OR post_email_event('post_f') = 'opened')")
+    assert rules.conditions(rule) == 7
+
+
 # ---- the real counts -------------------------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
@@ -210,6 +277,38 @@ def test_real_answer(counts):
     # and its parts sit under beehiiv's counters, which also count the month's smaller sends
     assert dec["two_or_more"] <= counts["dec"]["beehiiv_31_days"]["opens_2_plus"]
     assert dec["opened_any"] <= counts["dec"]["beehiiv_31_days"]["opens_1_plus"]
+
+
+def test_real_follow_up_counts(counts):
+    jan25, jan20 = answer.january(counts["jan"]), answer.january_one_in_five(counts["jan"])
+    assert jan25["floor"] <= jan20["floor"] <= jan20["ceiling"] and jan20["unsettled"] / jan20["floor"] < 0.03
+    for post, n in counts["jan"]["only_narrow3plus"].items():
+        assert counts["jan"]["only_all_narrow"][post] <= n <= counts["jan"]["only"][post]
+    follow = counts["follow_up_definitions"]
+    own = counts["dec"]["beehiiv_31_days"]
+    assert own["open_rate_25_plus"] <= follow["one_in_five"]["dec_beehiiv_31_days"] <= own["opens_1_plus"]
+
+    sixty = follow["sixty_days"]
+    for month in (sixty["jan"], sixty["dec"]):
+        # the direct count of "opened in both months" against first + second - either: within 0.1%
+        check = answer.both(month["first_month"], month["second_month"], month["any"])
+        assert abs(check - month["both_months"]) / month["both_months"] < 0.001
+        assert max(month["first_month"], month["second_month"]) <= month["any"]
+    jan = sixty["jan"]
+    assert len(jan["only"]) == sum(jan["sends"].values())
+    # the only open in 17 sends is also the only open among January's seven editions
+    for index, edition in jan["january_editions"].items():
+        assert jan["only"][index] <= counts["jan"]["only"][edition]
+    # reading in both months takes two opens, so that group sits inside "two or more opens"
+    assert jan["both_months"] <= answer.two_or_more(jan) <= jan["any"]
+    dec, own61 = sixty["dec"], sixty["dec"]["beehiiv_61_days"]
+    assert dec["both_months"] <= own61["opens_2_plus"] <= own61["opens_1_plus"]
+    assert dec["any"] <= own61["opens_1_plus"] <= dec["any"] * 1.02  # the counter also counts the small sends
+    assert own61["opens_2_plus_still_active"] <= own61["opens_2_plus"]
+
+    for period in (follow["six_widest_sends_a_month"][m] for m in ("jan", "dec")):
+        assert period["all_three"] <= min(period["first_second"], period["first_third"], period["second_third"])
+        assert answer.two_of_three(**period) >= period["second_third"]
 
 
 def test_public_counts_hold_no_personal_data(counts):

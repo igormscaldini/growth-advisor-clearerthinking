@@ -39,6 +39,11 @@ def opened_any(posts: list[str], before: str) -> str:
     return " AND ".join([tenure(before), any_of([opened(p) for p in posts])])
 
 
+def opened_in_each(months: list[list[str]], before: str) -> str:
+    """Opened at least one post of EVERY month given (each month is a list of posts)."""
+    return " AND ".join([tenure(before)] + [any_of([opened(p) for p in posts]) for posts in months])
+
+
 def opened_only(post: str, posts: list[str], before: str, extra: list[str] | None = None) -> str:
     rest = [p for p in posts if p != post]
     return " AND ".join([tenure(before), opened(post)] + none_of([opened(p) for p in rest]) + (extra or []))

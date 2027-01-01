@@ -88,6 +88,15 @@
     "5": 323
    },
    "narrow2plus_not_sent_5": 969
+  },
+  "only_narrow3plus": {
+   "1": 4968,
+   "2": 7245,
+   "3": 3720,
+   "4": 4345,
+   "5": 1251,
+   "6": 5386,
+   "7": 6128
   }
  },
  "dec": {
@@ -185,6 +194,87 @@
     "2026-11-05": 133383
    },
    "note": "The dashboard history is the segment's member count as recorded in snapshot.json; the segment is paused in beehiiv and was last calculated on 2026-11-05, so the dashboard still shows 133,383."
+  }
+ },
+ "follow_up_definitions": {
+  "read_at": "2027-01-01, 14:00 to 14:14 UTC",
+  "one_in_five": {
+   "rule": "Igor's proposal: subscribed two months or more and an open rate of 20% or more over the month. A single opener passes when sent five editions or fewer. January: jan.only_narrow3plus (opened one edition, was sent three or four of the narrow ones) settles it. December: beehiiv's own open-rate counter, every post.",
+   "dec_beehiiv_31_days": 192870,
+   "dec_beehiiv_30_days": 192455
+  },
+  "sixty_days": {
+   "rule": "Subscribed two months or more at the end of the second month; sends = every post of the two months with 15,000+ recipients (December 2026 without the reply-to-stay email and the introduction request, to fit 20 conditions). any = opened at least one, only = opened exactly that one, so two or more opens = any - sum(only). both_months = opened at least one in each month, counted directly; first + second - any is its check.",
+   "jan": {
+    "sends": {
+     "2025-12": 9,
+     "2026-01": 8
+    },
+    "first_month": 183213,
+    "second_month": 185094,
+    "any": 220367,
+    "both_months": 147940,
+    "only": {
+     "1": 5350,
+     "2": 2608,
+     "3": 1070,
+     "4": 1513,
+     "5": 1532,
+     "6": 1196,
+     "7": 1548,
+     "8": 791,
+     "9": 1447,
+     "10": 1385,
+     "11": 98,
+     "12": 7007,
+     "13": 1122,
+     "14": 5079,
+     "15": 2501,
+     "16": 1791,
+     "17": 1775
+    },
+    "january_editions": {
+     "10": "1",
+     "12": "2",
+     "13": "3",
+     "14": "4",
+     "15": "5",
+     "16": "6",
+     "17": "7"
+    }
+   },
+   "dec": {
+    "sends": {
+     "2026-11": 11,
+     "2026-12": 8
+    },
+    "first_month": 267390,
+    "second_month": 219996,
+    "any": 310495,
+    "both_months": 177011,
+    "note": "second_month is dec.any, read 80 minutes earlier; late opens of the Dec 30 edition explain the 120 between the direct count and the check.",
+    "beehiiv_61_days": {
+     "opens_2_plus": 218643,
+     "opens_2_plus_still_active": 206402,
+     "opens_1_plus": 314074,
+     "note": "beehiiv's own counters over the 61 days to 2027-01-01 14:10 UTC, every post, same tenure rule."
+    }
+   }
+  },
+  "six_widest_sends_a_month": {
+   "note": "Approximate: three months fit one segment only with six sends each, which leaves out three One Helpful Idea sends of December 2025 and one of January 2026 (worth 9,827 people in January's two-month count and 2,264 in December's), so these run low for the January period. Months: first, second, third = Nov 2025, Dec 2025, Jan 2026 and Oct, Nov, Dec 2026.",
+   "jan": {
+    "first_second": 151092,
+    "first_third": 146158,
+    "second_third": 138113,
+    "all_three": 126618
+   },
+   "dec": {
+    "first_second": 147025,
+    "first_third": 130141,
+    "second_third": 174747,
+    "all_three": 117599
+   }
   }
  }
 }
