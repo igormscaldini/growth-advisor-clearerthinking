@@ -592,13 +592,14 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   `startTimer`: never clear it), as `calendar::now + 5.seconds > timerEnds`, and NOT from a flag set on "Time's up": the
   first live version did that and lost the code when the page was reloaded right after "Time's up" (fixed the same day,
   see the late-save fact below). `Unstuck.gt` only sets `proofAi` on either answer to an AI suggestion and `proofAiTried`
-  when the AI could not answer; it calls the subprogram on the first, step, round-done and last screens and sets nothing
-  on "Time's up" (tests guard both). THE CODE BELONGS ON "TIME'S UP" TOO: Igor's own test (2026-12-31, run 23796219) took
-  the AI's step, sat the round out and stopped on "Time's up. How did it go?" with no code, because the first live
-  version only showed it on the screens after that question. A fifth call, above that question and below the page's
-  first content (so the page still restarts at the style block and has no back arrow), was built and passed five walks
-  on a copy the same day; it is in the repo but NOT LIVE until he says push ("Unstuck" only; the subprogram's change is
-  a comment). After the push, check the Copy code button on that screen on the live page. The code (`proofCode`,
+  when the AI could not answer; it calls the subprogram on FIVE screens (first, step, "Time's up", round-done, last) and
+  sets nothing on "Time's up" (tests guard both). THE CODE HAS TO BE ON "TIME'S UP": Igor's own test (2026-12-31, run
+  23796219) took the AI's step, sat the round out and stopped on "Time's up. How did it go?" with no code, because the
+  first live version only showed it on the screens after that question. The fifth call sits above that question and
+  below the page's first content (so the page still restarts at the style block and has no back arrow); live since
+  2027-01-01 on his "push", checked on the live page at desktop and 390px (code before any answer, Copy code button,
+  same code after a reload and on the next screens, nothing without an AI suggestion). Lesson: show the code on the
+  screen where the last condition is met, and walk the path a person takes, stopping where they would. The code (`proofCode`,
   `proofAt`) is picked once and survives a reload, a new task and Reset. THE SURVEY IS TRAVIS'S: he builds the Positly survey
   and run himself and was given the codes, so his program holds a second copy of the list (a change to `proofCodes` must
   reach him), and our own tester survey (GT 39575) has no code question. Copying: GuidedTrack lets nothing in a program copy
