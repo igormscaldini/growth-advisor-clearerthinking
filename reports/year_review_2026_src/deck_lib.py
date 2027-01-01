@@ -10,9 +10,14 @@ geometry) are tested in tests/test_year_review_2026.py; the Deck class only asse
     deck.text("s01", "s01_title", 0.5, 0.4, 9, 1.0, "A title with **bold** words", size=28)
     ...
     deck.publish(slides_service, "Deck title")   # -> presentation id
+
+Once someone has edited the deck by hand (moved a slide, restyled one), publish() would undo it, since it
+replaces every slide. deck.update_slides(slides_service, presentation_id, ["s03"]) replaces only the
+named slides, each where it stands in the live deck, and leaves the rest alone.
 """
 from __future__ import annotations
 
+import copy
 import re
 
 EMU_PER_INCH = 914400
@@ -84,6 +89,45 @@ def stack_heights(columns: list, tallest: float) -> list:
 
 
 # ---------- the deck ----------
+
+def requests_by_slide(requests: list) -> dict:
+    """{slide id: its requests, in order}. A Deck writes one slide after the other, so everything
+    between two createSlide requests belongs to the first of them."""
+    parts, current = {}, None
+    for request in requests:
+        (kind, body), = request.items()
+        if kind == "createSlide":
+            current = body["objectId"]
+            parts[current] = []
+        if current is None:
+            raise ValueError("a request comes before the first slide")
+        parts[current].append(request)
+    return parts
+
+
+def replace_in_place(live_order: list, requests: list, slide_ids: list) -> tuple:
+    """(deletes, creates): the requests that replace only slide_ids, each at the position it has in
+    the live deck (live_order = the deck's slide ids as they stand), so a slide order set by hand and
+    every other slide stay as they are. The slides come back lowest position first: with the others
+    in place and the earlier ones already back, each position is final when it is used."""
+    parts = requests_by_slide(requests)
+    wanted = list(dict.fromkeys(slide_ids))
+    unknown = [sid for sid in wanted if sid not in parts or sid not in live_order]
+    if unknown:
+        raise ValueError(f"not a slide of both the builder and the deck: {unknown}")
+    if not wanted:
+        raise ValueError("no slide named")
+    if len(wanted) >= len(live_order):
+        raise ValueError("this would empty the deck: rebuild it with publish() instead")
+    position = {sid: index for index, sid in enumerate(live_order)}
+    wanted.sort(key=position.get)
+    creates = []
+    for sid in wanted:
+        part = copy.deepcopy(parts[sid])
+        part[0]["createSlide"]["insertionIndex"] = position[sid]
+        creates += part
+    return [{"deleteObject": {"objectId": sid}} for sid in wanted], creates
+
 
 class Deck:
     def __init__(self, font="Inter", ink="#233B47", muted="#5B6770", background="#FFFFFF"):
@@ -359,12 +403,33 @@ class Deck:
                 {"createSlide": {"objectId": "tmp_holding_slide"}}] + stale}).execute()
             stale = [{"deleteObject": {"objectId": "tmp_holding_slide"}}]
         slides_api.presentations().batchUpdate(presentationId=presentation_id, body={"requests": self.requests + stale}).execute()
-        if self.notes:
-            pages = slides_api.presentations().get(
-                presentationId=presentation_id,
-                fields="slides(objectId,slideProperties.notesPage.notesProperties.speakerNotesObjectId)").execute()["slides"]
-            notes = [{"insertText": {"objectId": p["slideProperties"]["notesPage"]["notesProperties"]["speakerNotesObjectId"],
-                                     "text": self.notes[p["objectId"]], "insertionIndex": 0}}
-                     for p in pages if self.notes.get(p["objectId"])]
-            slides_api.presentations().batchUpdate(presentationId=presentation_id, body={"requests": notes}).execute()
+        self._write_notes(slides_api, presentation_id, set(self.notes))
         return presentation_id
+
+    def update_slides(self, slides_api, presentation_id: str, slide_ids: list) -> list:
+        """Replace only the named slides of an existing deck, each where it stands, and write their
+        speaker notes. Hand edits on those slides are lost; the other slides and the slide order are
+        not touched. Google refuses the first write if the deck changed since it was read. Returns the
+        deck's slide order."""
+        live = slides_api.presentations().get(presentationId=presentation_id, fields="revisionId,slides.objectId").execute()
+        order = [s["objectId"] for s in live["slides"]]
+        deletes, creates = replace_in_place(order, self.requests, slide_ids)
+        # two batches: a slide's id is reused by its replacement, so the old one has to be gone first
+        slides_api.presentations().batchUpdate(presentationId=presentation_id, body={
+            "requests": deletes, "writeControl": {"requiredRevisionId": live["revisionId"]}}).execute()
+        slides_api.presentations().batchUpdate(presentationId=presentation_id, body={"requests": creates}).execute()
+        self._write_notes(slides_api, presentation_id, set(slide_ids))
+        return order
+
+    def _write_notes(self, slides_api, presentation_id: str, slide_ids: set) -> None:
+        """Speaker notes of the given slides, which must be new (their notes empty)."""
+        wanted = {sid for sid in slide_ids if self.notes.get(sid)}
+        if not wanted:
+            return
+        pages = slides_api.presentations().get(
+            presentationId=presentation_id,
+            fields="slides(objectId,slideProperties.notesPage.notesProperties.speakerNotesObjectId)").execute()["slides"]
+        notes = [{"insertText": {"objectId": p["slideProperties"]["notesPage"]["notesProperties"]["speakerNotesObjectId"],
+                                 "text": self.notes[p["objectId"]], "insertionIndex": 0}}
+                 for p in pages if p["objectId"] in wanted]
+        slides_api.presentations().batchUpdate(presentationId=presentation_id, body={"requests": notes}).execute()

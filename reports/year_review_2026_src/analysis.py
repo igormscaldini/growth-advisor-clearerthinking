@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import re
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -26,12 +25,18 @@ from pathlib import Path
 HERE = Path(__file__).parent
 ROOT = HERE.parent.parent
 DATA = HERE / "data"
+ENGAGED_COUNTS = ROOT / "reports" / "engaged_readers_2027-01-01_src" / "counts.json"   # the engaged-subscribers count
 RULES_FILE = ROOT / "reports" / "subscribers_by_month_2026-11-18_src" / "analysis.py"
 EARLIER_WALK = ROOT / "reports" / "net_growth_diagnosis_2026-11-27_src" / "data" / "subscriptions_now.jsonl"
 
 _spec = importlib.util.spec_from_file_location("subscribers_by_month_rules", RULES_FILE)
 rules = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(rules)
+
+_spec = importlib.util.spec_from_file_location("growth_goals", ROOT / "goals.py")
+_goals = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_goals)
+goals_section, goal_targets = _goals.goals_section, _goals.goal_targets   # how GOALS.md is read: goals.py
 
 # ---------- sponsorships ----------
 
@@ -315,9 +320,10 @@ def by_month(recs: list) -> dict:
 
 # ---------- goals ----------
 
-# Igor, 2027-01-01: the 2026 result for opens per campaign is "the average of the past two months",
-# not the dashboard's rolling 90 days.
-OPENS_FROM, OPENS_TO = date(2026, 11, 1), date(2026, 12, 31)
+# Igor, 2027-01-01: the 2026 result for opens per campaign is the past month (December), not the
+# dashboard's rolling 90 days. His first instruction that day was "the average of the past two months"
+# (November and December, 93,401); a few hours later: "consider opens per campaign in the past month".
+OPENS_FROM, OPENS_TO = date(2026, 12, 1), date(2026, 12, 31)
 FRESH_DAYS = 3  # an edition younger than this is still collecting opens (the goal's own rule)
 
 
@@ -514,15 +520,6 @@ MRR_FROM, MRR_TO = "2026-11-30", "2026-12-31"                            # the m
 NAVIGATOR_DAYS = ["2026-07-31", "2026-08-31", "2026-09-30", "2026-10-31", "2026-11-30", "2026-12-31"]
 
 
-def goal_targets(goals_md: str) -> list:
-    """The numbered targets of GOALS.md, in order: [(headline text, first number in it)]."""
-    out = []
-    for headline in re.findall(r"^\d+\.\s+\*\*(.+?)\*\*", goals_md, flags=re.M):
-        number = re.search(r"\d[\d,]*(?:\.\d+)?", headline)
-        out.append((headline, float(number.group().replace(",", "")) if number else None))
-    return out
-
-
 def goal_row(name: str, target: float, actual: float, unit: str = "", lower_is_better: bool = False) -> dict:
     """One line of results against goals. progress is actual / target (target / actual for a rank),
     met is whether the target was reached."""
@@ -579,7 +576,8 @@ def main() -> None:
     total = round(sum(r["amount"] for r in lines), 2)
 
     misc = read_json(DATA / "misc.json")
-    targets = [number for _, number in goal_targets((ROOT / "GOALS.md").read_text())]
+    targets = [number for _, number in goal_targets(goals_section((ROOT / "GOALS.md").read_text(), 2026))]
+    engaged = read_json(ENGAGED_COUNTS)["chosen_definition"]
     december = misc["gsc_monthly"]["2026-12"]
     opens = read_json(DATA / "opens.json")
     goals = [
@@ -589,6 +587,7 @@ def main() -> None:
                  lower_is_better=True),
         goal_row("Average unique opens per campaign", targets[3], opens["avg_unique_opens"]),
         goal_row("Monthly recurring revenue", targets[4], stripe["current_mrr"], "$"),
+        goal_row("Engaged subscribers", targets[5], engaged["members"]),
     ]
 
     # the three additions of 2027-01-01: revenue by month, what moved MRR in December, the three costs
@@ -627,7 +626,9 @@ def main() -> None:
         "search": {m: {k: (round(v["position"], 2) if v else None) for k, v in row.items()} for m, row in misc["gsc_monthly"].items()},
         "ads_spend": round(misc["ads"]["spend_usd"], 2),
         "list": {"active_now": snapshot["snapshots"]["total_subscribers"],
-                 "engaged_segment": snapshot["snapshots"]["engaged_readers"]["engaged"]},
+                 # two or more opens in 60 days, on the list 60 days or more (Igor's definition of 2027-01-01)
+                 "engaged_subscribers": engaged["members"], "engaged_read": engaged["read"],
+                 "engaged_goal_2027": engaged["goal_2027"]["target"]},
     }
     walk = DATA / "subscriptions_2026.jsonl"
     if walk.exists():

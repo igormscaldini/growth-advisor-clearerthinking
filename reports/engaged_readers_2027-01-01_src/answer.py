@@ -85,6 +85,22 @@ def change(before: float, after: float) -> float:
     return (after / before - 1) * 100
 
 
+def next_year_goal(result: float, growth: float = 0.5, step: int = 10_000) -> int:
+    """Igor's rule of 2027-01-01 for the 2027 goal: the year's result plus 50%, rounded to the nearest
+    10,000 (a half rounds up)."""
+    return int((result * (1 + growth) + step / 2) // step * step)
+
+
+def chosen(c: dict) -> None:
+    """The definition Igor chose (two or more opens in 60 days), as the live beehiiv segment counts it."""
+    d = c["chosen_definition"]
+    members, goal = d["members"], next_year_goal(d["members"], d["goal_2027"]["growth"])
+    print(f"\nChosen: two or more opens in 60 days   {members:,} current subscribers ({d['read'][:20]}),"
+          f" {members / d['goal_2026']:.0%} of the 2026 goal of {d['goal_2026']:,}")
+    print(f"                         2027 goal: {members:,} + {d['goal_2027']['growth']:.0%} ="
+          f" {members * (1 + d['goal_2027']['growth']):,.1f}, rounded to {goal:,} ({change(members, goal):+.1f}%)")
+
+
 def follow_up(c: dict) -> None:
     """The definitions Igor asked about next: one open in five, and two that a single open cannot meet."""
     f, kept = c["follow_up_definitions"], c["calibration"]["jan08_opened_now"] / c["calibration"]["jan08_opened_stat"]
@@ -129,6 +145,7 @@ def main() -> None:
           f" any edition opened {change(jan['opened_any'], dec['opened_any']):+.1f}%,"
           f" exactly one {change(jan['exactly_one'], dec['exactly_one']):+.1f}%")
     follow_up(c)
+    chosen(c)
 
 
 if __name__ == "__main__":

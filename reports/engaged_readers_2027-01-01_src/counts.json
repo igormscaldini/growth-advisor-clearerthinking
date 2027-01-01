@@ -276,5 +276,22 @@
     "all_three": 117599
    }
   }
+ },
+ "chosen_definition": {
+  "chosen": "Igor, 2027-01-01: \"Let's go with 'Two or more opens in the past 60 days' as an engaged subscribers\"",
+  "rule": "active, on the list for 60 days or more, two or more newsletter emails (posts) opened in the past 60 days",
+  "segment_name": "Engaged subscribers: 2+ opens in 60 days",
+  "segment_type": "dynamic (beehiiv recounts it; created 2027-01-01 14:53 UTC through the connector)",
+  "where": "status = 'active' AND signup_date <= NOW() - INTERVAL '2 months' AND unique_opens(within: '2 months', sendable_type: 'post') >= 2",
+  "note": "beehiiv stores '60 days' as '2 months'. The count is of current subscribers, which is what the segment and the dashboard show; the 218,643 under follow_up_definitions also holds people who have unsubscribed since and was read for the like-for-like comparison with January.",
+  "members": 206437,
+  "read": "2027-01-01 14:53 UTC (first count of the segment; the growth dashboard read the same figure through the API at 14:59 UTC)",
+  "goal_2026": 200000,
+  "goal_2027": {
+   "rule": "the 2026 result plus 50%, rounded to the nearest 10,000",
+   "growth": 0.5,
+   "exact": 309655.5,
+   "target": 310000
+  }
  }
 }

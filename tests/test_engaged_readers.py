@@ -311,6 +311,34 @@ def test_real_follow_up_counts(counts):
         assert answer.two_of_three(**period) >= period["second_third"]
 
 
+def test_next_year_goal_by_hand():
+    # 206,437 + 50% = 309,655.5, and the nearest 10,000 is 310,000
+    assert answer.next_year_goal(206_437) == 310_000
+    assert answer.next_year_goal(200_000) == 300_000           # 300,000 exactly
+    assert answer.next_year_goal(203_333) == 300_000           # 304,999.5 rounds down
+    assert answer.next_year_goal(210_000) == 320_000           # 315,000: a half rounds up
+    assert answer.next_year_goal(100, growth=0.2, step=50) == 100   # 120 is nearer 100 than 150
+    assert answer.next_year_goal(100, growth=0.3, step=50) == 150   # 130 is nearer 150
+    assert answer.next_year_goal(1_000, growth=0, step=10) == 1_000
+    assert answer.next_year_goal(0) == 0
+    assert isinstance(answer.next_year_goal(206_437), int)
+
+
+def test_real_chosen_definition(counts):
+    chosen = counts["chosen_definition"]
+    # the live segment against the one-off count made 40 minutes earlier with the same rule: within 1%
+    earlier = counts["follow_up_definitions"]["sixty_days"]["dec"]["beehiiv_61_days"]["opens_2_plus_still_active"]
+    assert abs(chosen["members"] - earlier) / earlier < 0.01
+    # current subscribers only, so under the count that also holds people who left since
+    assert chosen["members"] <= counts["follow_up_definitions"]["sixty_days"]["dec"]["beehiiv_61_days"]["opens_2_plus"]
+    goal = chosen["goal_2027"]
+    assert goal["exact"] == chosen["members"] * (1 + goal["growth"])
+    assert goal["target"] == answer.next_year_goal(chosen["members"], goal["growth"]) == 310_000
+    assert chosen["members"] >= chosen["goal_2026"] == 200_000
+    for part in ("status = 'active'", "signup_date <=", "unique_opens(", ">= 2"):
+        assert part in chosen["where"]
+
+
 def test_public_counts_hold_no_personal_data(counts):
     text = json.dumps(counts)
     assert "@" not in text and "sub_" not in text

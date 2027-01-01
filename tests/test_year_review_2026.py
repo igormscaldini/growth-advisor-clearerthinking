@@ -171,9 +171,45 @@ def test_goal_targets_reads_the_numbered_headlines():
     assert A.goal_targets("no targets here") == []
 
 
+def test_goals_section_by_hand():
+    text = """# Goals
+
+## 2027 targets
+
+1. **$180,000 total revenue**
+2. **$10,000 MRR**
+
+### A sub-heading stays inside its section
+
+- not a target
+
+## 2026 targets and how the year ended
+
+1. **$120,000 gross revenue**
+   - Result: $106,653
+2. **100 active Stripe subscribers**
+
+## Notes
+
+3. **999 of something else**
+"""
+    assert [n for _, n in A.goal_targets(A.goals_section(text, 2026))] == [120_000.0, 100.0]
+    assert [n for _, n in A.goal_targets(A.goals_section(text, 2027))] == [180_000.0, 10_000.0]
+    assert "sub-heading" in A.goals_section(text, 2027) and "999" not in A.goals_section(text, 2026)
+    assert A.goals_section(text, 2025) == "" and A.goals_section("", 2026) == ""
+    # a section that closes the file runs to its end
+    assert [n for _, n in A.goal_targets(A.goals_section("## 2026 goals\n1. **7 things**\n", 2026))] == [7.0]
+
+
 def test_goal_targets_of_the_real_goals_file():
-    targets = [n for _, n in A.goal_targets((A.ROOT / "GOALS.md").read_text())]
-    assert len(targets) == 5 and all(t and t > 0 for t in targets)
+    """The deck reads the 2026 targets from their own section of GOALS.md, in this order; the working
+    goals of 2027 above them must not leak in."""
+    text = (A.ROOT / "GOALS.md").read_text()
+    assert [n for _, n in A.goal_targets(A.goals_section(text, 2026))] == [120_000.0, 100.0, 1.0, 100_000.0, 5_000.0, 200_000.0]
+    heads = [h for h, _ in A.goal_targets(A.goals_section(text, 2026))]
+    assert "revenue" in heads[0] and "subscribers" in heads[1] and "personality test" in heads[2]
+    assert "opens" in heads[3] and "MRR" in heads[4] and "engaged" in heads[5]
+    assert [n for _, n in A.goal_targets(A.goals_section(text, 2027))] == [180_000.0, 10_000.0, 1_000_000.0, 200_000.0, 310_000.0]
 
 
 def test_goal_row_by_hand():
@@ -454,6 +490,11 @@ def test_opens_window_by_hand():
     """The goal function counts back window_days - 1 days from the `today` it is given and drops its
     last fresh_days, so these arguments must make it cover Nov 1 to Dec 31 and nothing else."""
     from datetime import date, timedelta
+    # the deck's own window is December (Igor, 2027-01-01: "opens per campaign in the past month")
+    assert (A.OPENS_FROM, A.OPENS_TO) == (date(2026, 12, 1), date(2026, 12, 31))
+    december = A.opens_window(A.OPENS_FROM, A.OPENS_TO, date(2027, 1, 1))
+    # 31 days, counted back from Jan 1 = 32; read on Jan 1 the editions of Dec 30 and 31 are too fresh
+    assert december == {"today": date(2027, 1, 1), "window_days": 32, "fresh_days": 3}
     first, last = date(2026, 11, 1), date(2026, 12, 31)
 
     def covered(kw):      # (oldest, newest) edition dates the goal function would keep
@@ -468,7 +509,7 @@ def test_opens_window_by_hand():
     assert covered(A.opens_window(first, last, date(2027, 1, 10))) == (first, last)
     # read on Dec 20, before the window has ended: nothing newer than Dec 17
     assert covered(A.opens_window(first, last, date(2026, 12, 20))) == (first, date(2026, 12, 17))
-    assert (A.OPENS_FROM, A.OPENS_TO) == (first, last)
+    assert covered(december) == (date(2026, 12, 1), date(2026, 12, 29))
 
 
 # ---------- added 2027-01-01: what moved MRR, the three costs, revenue by month ----------
@@ -606,3 +647,77 @@ def test_no_google_file_id_in_the_public_sources():
     for path in sorted(SRC.glob("*.py")) + sorted(SRC.glob("*.json")) + [Path(__file__)]:
         found = re.findall(r"(?<![A-Za-z0-9_-])1[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])", path.read_text())
         assert not found, f"{path.name} holds what looks like a Google file id"
+
+
+# ---- updating a deck that was edited by hand: only the named slides, each where it stands ----
+
+def _slide_requests(*slide_ids):
+    """What a Deck would hold for slides with one text box each."""
+    out = []
+    for sid in slide_ids:
+        out.append({"createSlide": {"objectId": sid, "slideLayoutReference": {"predefinedLayout": "BLANK"}}})
+        out.append({"createShape": {"objectId": f"{sid}_box", "elementProperties": {"pageObjectId": sid}}})
+        out.append({"insertText": {"objectId": f"{sid}_box", "text": sid.upper()}})
+    return out
+
+
+def test_requests_by_slide_by_hand():
+    L = load_deck_lib()
+    parts = L.requests_by_slide(_slide_requests("a", "b"))
+    assert list(parts) == ["a", "b"]
+    assert [list(r)[0] for r in parts["a"]] == ["createSlide", "createShape", "insertText"]
+    assert parts["b"][2]["insertText"]["text"] == "B"
+    assert L.requests_by_slide([]) == {}
+    with pytest.raises(ValueError):
+        L.requests_by_slide([{"insertText": {"objectId": "x", "text": "no slide yet"}}])
+
+
+def _apply(order, deletes, creates):
+    """What the deck's slide order becomes: the Slides API removes, then inserts at insertionIndex."""
+    order = [sid for sid in order if sid not in {d["deleteObject"]["objectId"] for d in deletes}]
+    for request in creates:
+        if "createSlide" in request:
+            order.insert(request["createSlide"]["insertionIndex"], request["createSlide"]["objectId"])
+    return order
+
+
+def test_replace_in_place_by_hand():
+    L = load_deck_lib()
+    requests = _slide_requests("a", "b", "c", "d")      # the builder's order
+    live = ["a", "c", "d", "b"]                           # someone moved b to the end
+    deletes, creates = L.replace_in_place(live, requests, ["b", "c"])
+    assert deletes == [{"deleteObject": {"objectId": "c"}}, {"deleteObject": {"objectId": "b"}}]
+    made = [r["createSlide"] for r in creates if "createSlide" in r]
+    assert [(m["objectId"], m["insertionIndex"]) for m in made] == [("c", 1), ("b", 3)]
+    assert len(creates) == 6 and creates[2]["insertText"]["text"] == "C"
+    assert _apply(live, deletes, creates) == live        # the hand-set order survives
+    # the builder's own requests are not changed by it
+    assert "insertionIndex" not in requests[3]["createSlide"]
+    # a slide named twice is replaced once
+    assert L.replace_in_place(live, requests, ["d", "d"])[0] == [{"deleteObject": {"objectId": "d"}}]
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_replace_in_place_keeps_any_order(seed):
+    L = load_deck_lib()
+    rng = random.Random(seed)
+    ids = [f"s{i}" for i in range(9)]
+    live = ids[:]
+    rng.shuffle(live)
+    chosen = rng.sample(ids, rng.randint(1, 8))
+    deletes, creates = L.replace_in_place(live, _slide_requests(*ids), chosen)
+    assert _apply(live, deletes, creates) == live
+    assert {d["deleteObject"]["objectId"] for d in deletes} == set(chosen)
+
+
+def test_replace_in_place_refuses_what_it_cannot_do():
+    L = load_deck_lib()
+    requests = _slide_requests("a", "b")
+    with pytest.raises(ValueError):
+        L.replace_in_place(["a", "b"], requests, ["z"])            # not a slide of the builder
+    with pytest.raises(ValueError):
+        L.replace_in_place(["a", "x"], requests, ["b"])            # not in the live deck
+    with pytest.raises(ValueError):
+        L.replace_in_place(["a", "b"], requests, ["a", "b"])       # a deck cannot be left empty
+    with pytest.raises(ValueError):
+        L.replace_in_place(["a", "b"], requests, [])

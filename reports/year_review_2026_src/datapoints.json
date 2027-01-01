@@ -1,5 +1,5 @@
 {
- "as_of": "2027-01-01 12:07 UTC",
+ "as_of": "2027-01-01 15:33 UTC",
  "revenue": {
   "total": 106653.17,
   "lines": [
@@ -199,9 +199,9 @@
   {
    "goal": "Average unique opens per campaign",
    "target": 100000.0,
-   "actual": 93401,
+   "actual": 83100,
    "unit": "",
-   "progress": 0.934,
+   "progress": 0.831,
    "met": false
   },
   {
@@ -210,6 +210,14 @@
    "actual": 5205.6,
    "unit": "$",
    "progress": 1.0411,
+   "met": true
+  },
+  {
+   "goal": "Engaged subscribers",
+   "target": 200000.0,
+   "actual": 206437,
+   "unit": "",
+   "progress": 1.0322,
    "met": true
   }
  ],
@@ -348,80 +356,45 @@
   ]
  },
  "opens": {
-  "avg_unique_opens": 93401,
-  "editions_count": 14,
-  "since": "2026-11-01",
+  "avg_unique_opens": 83100,
+  "editions_count": 7,
+  "since": "2026-12-01",
   "until": "2026-12-29",
   "editions": [
    {
-    "date": "2026-11-05",
-    "recipients": 648826,
-    "unique_opens": 142905
-   },
-   {
-    "date": "2026-11-11",
-    "recipients": 156484,
-    "unique_opens": 54738
-   },
-   {
-    "date": "2026-11-16",
-    "recipients": 617294,
-    "unique_opens": 119480
-   },
-   {
-    "date": "2026-11-18",
-    "recipients": 152323,
-    "unique_opens": 58555
-   },
-   {
-    "date": "2026-11-19",
-    "recipients": 646474,
-    "unique_opens": 162091
-   },
-   {
-    "date": "2026-11-25",
-    "recipients": 158232,
-    "unique_opens": 58999
-   },
-   {
-    "date": "2026-11-27",
-    "recipients": 646553,
-    "unique_opens": 129358
-   },
-   {
     "date": "2026-12-01",
     "recipients": 156760,
-    "unique_opens": 58778
+    "unique_opens": 58779
    },
    {
     "date": "2026-12-03",
     "recipients": 645726,
-    "unique_opens": 125209
+    "unique_opens": 125215
    },
    {
     "date": "2026-12-10",
     "recipients": 644904,
-    "unique_opens": 118187
+    "unique_opens": 118203
    },
    {
     "date": "2026-12-15",
     "recipients": 154661,
-    "unique_opens": 58265
+    "unique_opens": 58272
    },
    {
     "date": "2026-12-23",
     "recipients": 148382,
-    "unique_opens": 55286
+    "unique_opens": 55300
    },
    {
     "date": "2026-12-24",
     "recipients": 646472,
-    "unique_opens": 113191
+    "unique_opens": 113281
    },
    {
     "date": "2026-12-28",
     "recipients": 147892,
-    "unique_opens": 52576
+    "unique_opens": 52649
    }
   ],
   "dashboard_rolling_90_days": 91015
@@ -479,7 +452,9 @@
  "ads_spend": 25239.09,
  "list": {
   "active_now": 658852,
-  "engaged_segment": 133383
+  "engaged_subscribers": 206437,
+  "engaged_read": "2027-01-01 14:53 UTC (first count of the segment; the growth dashboard read the same figure through the API at 14:59 UTC)",
+  "engaged_goal_2027": 310000
  },
  "subscribers": {
   "by_source": [
