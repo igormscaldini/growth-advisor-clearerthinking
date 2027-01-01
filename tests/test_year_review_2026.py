@@ -540,20 +540,20 @@ def test_coaching_cost_by_hand():
     two = [plan("Navigator", 99, "2025-12-01"), plan("Navigator", 99, "2026-01-01")]
     assert A.tier_months(two, "Navigator", "2026-02-01", "2026-07-02") == pytest.approx(10.0)
     assert A.tier_months(two, "Explorer", "2026-02-01", "2026-07-02") == 0
-    ledger = {"rate_usd": 15, "navigator_sessions": [{"from": "2026-02-01", "to": "2026-07-02", "sessions": 20}],
+    ledger = {"rate_usd": 10, "navigator_sessions": [{"from": "2026-02-01", "to": "2026-07-02", "sessions": 20}],
               "trial_sessions": [{"sessions": 4}], "estimate_from": "2026-07-03", "estimate_to": "2026-12-01"}   # also 152 days
     cost = A.coaching_cost(ledger, two)
     assert cost["sessions_per_navigator_month"] == 2.0 and cost["estimated_sessions"] == 20
-    assert (cost["reported_usd"], cost["estimated_usd"], cost["total_usd"]) == (360, 300, 660)       # (20 + 4) x 15, 20 x 15
+    assert (cost["reported_usd"], cost["estimated_usd"], cost["total_usd"]) == (240, 200, 440)       # (20 + 4) x 10, 20 x 10
     # one of the two leaves on Sep 16: 76 of the 152 days, so 7.5 Navigator-months and 15 sessions
     one_leaves = [two[0], plan("Navigator", 99, "2026-01-01", "2026-09-16")]
     cost = A.coaching_cost(ledger, one_leaves)
-    assert cost["unreported_navigator_months"] == 7.5 and cost["estimated_usd"] == 225 and cost["total_usd"] == 585
+    assert cost["unreported_navigator_months"] == 7.5 and cost["estimated_usd"] == 150 and cost["total_usd"] == 390
     # two reported periods with different paces give the range of the estimate
     split = {**ledger, "navigator_sessions": [{"from": "2026-02-01", "to": "2026-04-17", "sessions": 5},      # 76 days, 5 months, pace 1
                                               {"from": "2026-04-18", "to": "2026-07-02", "sessions": 15}]}     # 76 days, 5 months, pace 3
     cost = A.coaching_cost(split, two)
-    assert (cost["estimate_low_usd"], cost["estimated_usd"], cost["estimate_high_usd"]) == (150, 300, 450)
+    assert (cost["estimate_low_usd"], cost["estimated_usd"], cost["estimate_high_usd"]) == (100, 200, 300)
 
 
 def perk_row(finished=None, subscriptions=(), costs=(), shipment="N/A"):
@@ -598,3 +598,11 @@ def test_revenue_by_month_by_hand():
     assert A.week_month("Nov 14") == "2026-11" and A.week_month("Jan 14 (podcast only)") == "2026-12"
     with pytest.raises(ValueError, match="Affiliates"):                                  # a line that does not add up is an error
         A.revenue_by_month(stripe_monthly, dated, deals, {"Content sponsorships": 140.0, "Affiliates": 31.0})
+
+
+def test_no_google_file_id_in_the_public_sources():
+    """This repo is public: ids of Google files belong in the ignored data/ folder."""
+    import re
+    for path in sorted(SRC.glob("*.py")) + sorted(SRC.glob("*.json")) + [Path(__file__)]:
+        found = re.findall(r"(?<![A-Za-z0-9_-])1[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])", path.read_text())
+        assert not found, f"{path.name} holds what looks like a Google file id"

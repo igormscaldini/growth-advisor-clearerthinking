@@ -618,7 +618,8 @@ def main() -> None:
                          "impressions_by_channel": {c: sum(d["by_channel"][c] for d in deals) for c in CHANNELS}},
         "goals": goals,
         "revenue_by_month": [{"month": r["month"], "total": r["total"]} for r in months],
-        "mrr_change": {**bridge, "navigators": navigators},
+        "mrr_change": {**bridge, "lost": {k: v for k, v in bridge["lost"].items() if k != "days_as_member"},
+                       "navigators": navigators},
         "opens": {"avg_unique_opens": opens["avg_unique_opens"], "editions_count": opens["campaigns_count"],
                   "since": opens["since"], "until": opens["until"],
                   "editions": [{k: e[k] for k in ("date", "recipients", "unique_opens")} for e in opens["editions"]],
@@ -641,7 +642,8 @@ def main() -> None:
                                            "settled_days": SETTLED_DAYS}}
     (HERE / "datapoints.json").write_text(json.dumps(public, indent=1))
     (DATA / "deck_numbers.json").write_text(json.dumps(
-        {**public, "deals": deals, "terms_note": terms["note"], "months": months, "costs": costs}, indent=1))
+        {**public, "deals": deals, "terms_note": terms["note"], "months": months, "costs": costs,
+         "mrr_change": {**bridge, "navigators": navigators}}, indent=1))
 
     print(f"total revenue {total:,.0f} of {targets[0]:,.0f} ({total / targets[0]:.1%}); sponsorships {sponsorships:,.0f}")
     for r in public["revenue"]["groups"]:

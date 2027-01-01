@@ -193,8 +193,9 @@ def plans() -> None:
     save("plans.json", sorted(rows, key=lambda r: r["created"]))
 
 
-PERKS_SHEET = "17xKqDpxj7k7vYcM39Ypcf7aJHJHxz0FUlznNDkSk_Ag"      # "CT Supporters - Perks Control" (Igor's link, 2027-01-01)
-PERKS_TAB = "ct-supporters-perks-request"
+def perks_source() -> dict:
+    """Which sheet and tab to read: kept in the ignored data/sheets.json, like every Google file id here."""
+    return json.loads((DATA / "sheets.json").read_text())
 
 
 def perks() -> None:
@@ -206,8 +207,8 @@ def perks() -> None:
         email = ((sub.get("customer") or {}).get("email") or "").strip().lower()
         if email and sub["status"] != "incomplete_expired":
             started[email].append(_month(sub["created"]))
-    values = sheets().spreadsheets().values()
-    grid = values.get(spreadsheetId=PERKS_SHEET, range=f"'{PERKS_TAB}'", valueRenderOption="UNFORMATTED_VALUE",
+    source, values = perks_source(), sheets().spreadsheets().values()
+    grid = values.get(spreadsheetId=source["perks_sheet"], range=f"'{source['perks_tab']}'", valueRenderOption="UNFORMATTED_VALUE",
                       dateTimeRenderOption="FORMATTED_STRING").execute()["values"]
     head = [str(h).strip() for h in grid[0]]
     col = {name: head.index(name) for name in ("Time Finished (UTC)", "user_size", "shipment_cost", "perk_first_month",
