@@ -1,0 +1,159 @@
+{
+ "read_at": "2027-01-01, 12:20 to 12:53 UTC",
+ "how": "Every figure is the member count of a temporary static beehiiv segment (rules in rules.py), read through the connector and deleted afterwards. Aggregates only.",
+ "definition": "Engaged reader of a month: on the list for two months or more at the month's end, and opened at least one of every four regular editions sent to them that month (25% or more). Regular edition = a One Helpful Idea or article send to 100,000+ people.",
+ "calibration": {
+  "jan08_opened_now": 127257,
+  "jan08_opened_stat": 130460,
+  "jan08_sent_now": 418569,
+  "jan08_recipients_stat": 435300,
+  "dec30_opened_now": 94198,
+  "dec30_sent_not_opened": 551922,
+  "dec30_recipients_stat": 646205
+ },
+ "jan": {
+  "tenure_before": "2025-12-01",
+  "editions": 7,
+  "narrow": [
+   "1",
+   "3",
+   "6",
+   "7"
+  ],
+  "wide": [
+   "2",
+   "4",
+   "5"
+  ],
+  "any": 184870,
+  "any_unsubscribed_since": 32786,
+  "any_left_during_the_month": 4798,
+  "only": {
+   "1": 5551,
+   "2": 10817,
+   "3": 3840,
+   "4": 8294,
+   "5": 3446,
+   "6": 5397,
+   "7": 6696
+  },
+  "only_no_narrow": {
+   "2": 2156,
+   "4": 728,
+   "5": 967
+  },
+  "only_all_narrow": {
+   "1": 4897,
+   "2": 4317,
+   "3": 3640,
+   "4": 4254,
+   "5": 1195,
+   "6": 5158,
+   "7": 6115
+  },
+  "only_narrow2plus": {
+   "2": 7822,
+   "4": 6489,
+   "5": 1923
+  },
+  "only_narrow2plus_not_sent": {
+   "4": {
+    "2": 124,
+    "5": 398
+   }
+  },
+  "narrow2plus_not_sent": {
+   "2": 0,
+   "5": 973
+  },
+  "all_narrow_no_wide": 0,
+  "unsubscribed_since": {
+   "only": {
+    "1": 1290,
+    "2": 2352,
+    "3": 692,
+    "4": 1162,
+    "5": 845,
+    "6": 799,
+    "7": 991
+   },
+   "only_no_narrow": {
+    "2": 1011,
+    "4": 178,
+    "5": 413
+   },
+   "only_narrow2plus": {
+    "2": 1014,
+    "4": 885,
+    "5": 323
+   },
+   "narrow2plus_not_sent_5": 969
+  }
+ },
+ "dec": {
+  "tenure_before": "2026-11-01",
+  "editions": 8,
+  "narrow": [
+   "1",
+   "4",
+   "5",
+   "7"
+  ],
+  "wide": [
+   "2",
+   "3",
+   "6",
+   "8"
+  ],
+  "any": 219996,
+  "any_unsubscribed_since": 7643,
+  "only": {
+   "1": 1318,
+   "2": 25850,
+   "3": 22703,
+   "4": 570,
+   "5": 226,
+   "6": 23695,
+   "7": 191,
+   "8": 15995
+  },
+  "only_no_narrow": {
+   "2": 17300,
+   "3": 14866,
+   "6": 16306,
+   "8": 10829
+  },
+  "sent_a_narrow_not_sent_2_openers": 1018,
+  "unsubscribed_since": {
+   "only": {
+    "1": 570,
+    "2": 1631,
+    "3": 1074,
+    "4": 31,
+    "5": 4,
+    "6": 711,
+    "7": 8,
+    "8": 341
+   },
+   "only_no_narrow": {
+    "2": 1283,
+    "3": 918,
+    "6": 630,
+    "8": 311
+   }
+  },
+  "beehiiv_31_days": {
+   "note": "beehiiv's own counters over the 31 days to 2027-01-01 12:46 UTC, all posts, same tenure rule: the independent check of the December count.",
+   "open_rate_25_plus": 188767,
+   "open_rate_25_plus_unsubscribed_since": 7539,
+   "open_rate_25_plus_still_active": 181230,
+   "open_rate_25_plus_any_tenure": 195822,
+   "opens_2_plus": 136106,
+   "opens_1_plus": 227603
+  }
+ },
+ "now": {
+  "active_two_months_plus": 633814,
+  "active_two_months_plus_lifetime_open_rate_25_plus": 185247
+ }
+}
