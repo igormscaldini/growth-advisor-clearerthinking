@@ -19,7 +19,7 @@ import importlib.util
 import json
 import re
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -314,6 +314,21 @@ def by_month(recs: list) -> dict:
 
 # ---------- goals ----------
 
+# Igor, 2027-01-01: the 2026 result for opens per campaign is "the average of the past two months",
+# not the dashboard's rolling 90 days.
+OPENS_FROM, OPENS_TO = date(2026, 11, 1), date(2026, 12, 31)
+FRESH_DAYS = 3  # an edition younger than this is still collecting opens (the goal's own rule)
+
+
+def opens_window(first: date, last: date, today: date, fresh_days: int = FRESH_DAYS) -> dict:
+    """The arguments that make data_layer.beehiiv_avg_unique_opens_per_campaign average the regular
+    editions dated first..last, leaving out those younger than fresh_days on `today`. That function
+    counts back window_days - 1 days from the `today` it is given and drops its last fresh_days."""
+    anchor = last + timedelta(days=1)
+    newest = min(last, today - timedelta(days=fresh_days))
+    return {"today": anchor, "window_days": (anchor - first).days + 1, "fresh_days": (anchor - newest).days}
+
+
 def goal_targets(goals_md: str) -> list:
     """The numbered targets of GOALS.md, in order: [(headline text, first number in it)]."""
     out = []
@@ -381,13 +396,13 @@ def main() -> None:
     misc = read_json(DATA / "misc.json")
     targets = [number for _, number in goal_targets((ROOT / "GOALS.md").read_text())]
     december = misc["gsc_monthly"]["2026-12"]
+    opens = read_json(DATA / "opens.json")
     goals = [
         goal_row("Total revenue", targets[0], total, "$"),
         goal_row("Active paying subscribers", targets[1], stripe["active_subs"]),
         goal_row('Google position for "personality test" (US, December)', targets[2], round(december["us"]["position"], 1),
                  lower_is_better=True),
-        goal_row("Average unique opens per campaign", targets[3],
-                 snapshot["snapshots"]["avg_unique_opens_per_campaign"]["avg_unique_opens"]),
+        goal_row("Average unique opens per campaign", targets[3], opens["avg_unique_opens"]),
         goal_row("Monthly recurring revenue", targets[4], stripe["current_mrr"], "$"),
     ]
 
@@ -404,6 +419,10 @@ def main() -> None:
         "sponsorships": {"total": sponsorships, "cpm_deals": round(sum(d["amount"] for d in deals), 2),
                          "impressions_by_channel": {c: sum(d["by_channel"][c] for d in deals) for c in CHANNELS}},
         "goals": goals,
+        "opens": {"avg_unique_opens": opens["avg_unique_opens"], "editions_count": opens["campaigns_count"],
+                  "since": opens["since"], "until": opens["until"],
+                  "editions": [{k: e[k] for k in ("date", "recipients", "unique_opens")} for e in opens["editions"]],
+                  "dashboard_rolling_90_days": snapshot["snapshots"]["avg_unique_opens_per_campaign"]["avg_unique_opens"]},
         "search": {m: {k: (round(v["position"], 2) if v else None) for k, v in row.items()} for m, row in misc["gsc_monthly"].items()},
         "ads_spend": round(misc["ads"]["spend_usd"], 2),
         "list": {"active_now": snapshot["snapshots"]["total_subscribers"],

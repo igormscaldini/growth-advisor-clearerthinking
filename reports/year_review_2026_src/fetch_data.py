@@ -1,6 +1,6 @@
 """Raw pulls for the 2026 year review, all read-only, all into data/ (gitignored).
 
-    .venv/bin/python reports/year_review_2026_src/fetch_data.py [stripe posts blog youtube misc]
+    .venv/bin/python reports/year_review_2026_src/fetch_data.py [stripe posts blog youtube misc opens plans perks]
 
 With no argument it runs every pull. The subscriber walk is its own script (fetch_subscriptions.py,
 about 40 minutes). Blog slugs and video ids come from data/sponsor_terms.json, the private file with
@@ -8,6 +8,7 @@ each sponsor's weeks, rate and cap (typed in from the Gmail threads; never commi
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import sys
@@ -158,7 +159,89 @@ def misc() -> None:
                        "beehiiv_dec": {k: v for k, v in december.items() if not isinstance(v, (list, dict))}})
 
 
-PULLS = {"stripe": stripe, "posts": posts, "blog": blog, "youtube": youtube, "misc": misc}
+def _month(ts) -> str | None:
+    return datetime.fromtimestamp(ts, tz=timezone.utc).date().isoformat() if ts else None
+
+
+def _subscriptions(expand=()):
+    """Every Stripe subscription ever made, as plain dicts."""
+    from stripe_client import get_client
+    listing = get_client().Subscription.list(status="all", limit=100, expand=list(expand))
+    return (sub.to_dict() for sub in listing.auto_paging_iter())
+
+
+def plans() -> None:
+    """Every Stripe subscription without the person: dates, monthly amount, product, why it ended.
+    The cancellation comment is the customer's own words, so this file stays in data/."""
+    from stripe_client import get_client
+    stripe_api, names, rows = get_client(), {}, []
+    for sub in _subscriptions():
+        monthly, products = 0.0, []
+        for item in sub["items"]["data"]:
+            price = item["price"]
+            recurring = price.get("recurring") or {}
+            monthly += dl._to_monthly(price.get("unit_amount") or 0, recurring.get("interval", "month"),
+                                      recurring.get("interval_count", 1), item.get("quantity") or 1)
+            if price["product"] not in names:
+                names[price["product"]] = stripe_api.Product.retrieve(price["product"]).name
+            products.append(names[price["product"]])
+        why = sub.get("cancellation_details") or {}
+        rows.append({"created": _month(sub["created"]), "canceled_at": _month(sub.get("canceled_at")),
+                     "ended_at": _month(sub.get("ended_at")), "cancel_at": _month(sub.get("cancel_at")),
+                     "status": sub["status"], "monthly": round(monthly, 2), "products": products,
+                     "reason": why.get("reason"), "feedback": why.get("feedback"), "comment": why.get("comment")})
+    save("plans.json", sorted(rows, key=lambda r: r["created"]))
+
+
+PERKS_SHEET = "17xKqDpxj7k7vYcM39Ypcf7aJHJHxz0FUlznNDkSk_Ag"      # "CT Supporters - Perks Control" (Igor's link, 2027-01-01)
+PERKS_TAB = "ct-supporters-perks-request"
+
+
+def perks() -> None:
+    """The perks sheet without the people. Most rows carry no date, so each request is dated by the
+    Stripe subscriptions of its email address (matched in memory; no name, address or email is saved)."""
+    from sheets_client import get_client as sheets
+    started = defaultdict(list)
+    for sub in _subscriptions(expand=["data.customer"]):
+        email = ((sub.get("customer") or {}).get("email") or "").strip().lower()
+        if email and sub["status"] != "incomplete_expired":
+            started[email].append(_month(sub["created"]))
+    values = sheets().spreadsheets().values()
+    grid = values.get(spreadsheetId=PERKS_SHEET, range=f"'{PERKS_TAB}'", valueRenderOption="UNFORMATTED_VALUE",
+                      dateTimeRenderOption="FORMATTED_STRING").execute()["values"]
+    head = [str(h).strip() for h in grid[0]]
+    col = {name: head.index(name) for name in ("Time Finished (UTC)", "user_size", "shipment_cost", "perk_first_month",
+                                               "perk_second_month", "perk_third_month")}
+    col["email"] = next(i for i, h in enumerate(head) if h.startswith("Email Address"))
+    costs = [i for i, h in enumerate(head) if h == "cost"]          # after the first and the second perk
+    rows = []
+    for number, raw in enumerate(grid[1:], start=2):
+        cell = lambda i: raw[i] if i < len(raw) else ""            # noqa: E731
+        if not any(str(c).strip() for c in raw):
+            continue
+        rows.append({"row": number, "finished": str(cell(col["Time Finished (UTC)"]))[:10] or None,
+                     "subscriptions": sorted(started.get(str(cell(col["email"])).strip().lower(), [])),
+                     "size": str(cell(col["user_size"])).strip(), "shipment_cost": cell(col["shipment_cost"]),
+                     "perks": [str(cell(col[k])).strip() for k in ("perk_first_month", "perk_second_month", "perk_third_month")],
+                     "costs": [cell(i) for i in costs]})
+    save("perks.json", {"read_at": datetime.now(timezone.utc).isoformat(), "rows": rows})
+
+
+def opens() -> None:
+    """Average unique opens per regular edition of November and December 2026, by the goal's own
+    edition rules (newsletter_editions.py); the two months are set in analysis.py."""
+    spec = importlib.util.spec_from_file_location("year_review_2026_analysis", HERE / "analysis.py")
+    analysis = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(analysis)
+    result = dl.beehiiv_avg_unique_opens_per_campaign(
+        **analysis.opens_window(analysis.OPENS_FROM, analysis.OPENS_TO, date.today()))
+    if result.get("error") or not result["campaigns_count"]:
+        sys.exit(f"opens: no editions read ({result.get('error')})")
+    save("opens.json", result)
+
+
+PULLS = {"stripe": stripe, "posts": posts, "blog": blog, "youtube": youtube, "misc": misc, "opens": opens,
+         "plans": plans, "perks": perks}
 
 if __name__ == "__main__":
     for name in (sys.argv[1:] or list(PULLS)):

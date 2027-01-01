@@ -448,3 +448,24 @@ def test_table_highlight_and_line_chart_labels():
     assert right_edge == pytest.approx(L.emu(2 - 0.1 + L.INSET), abs=2)
     assert shapes["chart_lab2"]["transform"]["translateX"] == pytest.approx(L.emu(4 + 0.1 - L.INSET), abs=2)
     assert deck.warnings == []
+
+
+def test_opens_window_by_hand():
+    """The goal function counts back window_days - 1 days from the `today` it is given and drops its
+    last fresh_days, so these arguments must make it cover Nov 1 to Dec 31 and nothing else."""
+    from datetime import date, timedelta
+    first, last = date(2026, 11, 1), date(2026, 12, 31)
+
+    def covered(kw):      # (oldest, newest) edition dates the goal function would keep
+        return kw["today"] - timedelta(days=kw["window_days"] - 1), kw["today"] - timedelta(days=kw["fresh_days"])
+
+    # read on Jan 1: November has 30 days and December 31, so 61 days, counted back from Jan 1 = 62;
+    # editions of Dec 30 and 31 are under 3 days old and stay out
+    on_jan_1 = A.opens_window(first, last, date(2027, 1, 1))
+    assert on_jan_1 == {"today": date(2027, 1, 1), "window_days": 62, "fresh_days": 3}
+    assert covered(on_jan_1) == (date(2026, 11, 1), date(2026, 12, 29))
+    # read on Jan 10: every December edition is old enough, and no January edition gets in
+    assert covered(A.opens_window(first, last, date(2027, 1, 10))) == (first, last)
+    # read on Dec 20, before the window has ended: nothing newer than Dec 17
+    assert covered(A.opens_window(first, last, date(2026, 12, 20))) == (first, date(2026, 12, 17))
+    assert (A.OPENS_FROM, A.OPENS_TO) == (first, last)
