@@ -84,8 +84,8 @@ import email_transport  # noqa: E402
 # Imports that touch credentials happen after materialization.
 # Manual (non-Stripe) revenue lines live in fetch_snapshot.py, the dashboard's source of
 # truth; the revenue goal counts the year's lines too (Igor's correction, 2026-08-30).
-from fetch_snapshot import MANUAL_REVENUE_LAST_UPDATED, manual_revenue_total  # noqa: E402
-from goals import GOAL_TARGETS, GOAL_YEAR, GOALS_MD_MAX_CHARS, TRACKED_WITHOUT_TARGET  # noqa: E402
+from fetch_snapshot import MANUAL_REVENUE_LAST_UPDATED, revenue_year_to_date  # noqa: E402
+from goals import GOAL_TARGETS, GOAL_YEAR, GOALS_MD_MAX_CHARS, TRACKED_WITHOUT_TARGET, goal_year_days  # noqa: E402
 from data_layer import (  # noqa: E402
     NEW_SUBS_CACHE,
     beehiiv_avg_unique_opens_per_campaign,
@@ -333,6 +333,21 @@ def compute_goal_progress(current: dict, targets: dict = GOAL_TARGETS,
     return out
 
 
+def revenue_goal_note(ref: date, manual: float | None) -> str:
+    """What the revenue goal's figure covers, in words for the model: which days and which manual
+    lines, or that the goals' year had not begun on `ref` (so the 0 reads as a fact, not as a gap)."""
+    days = goal_year_days(ref)
+    if days is None:
+        return (f"{GOAL_YEAR} had not begun on {ref.isoformat()}, the last day this letter covers, so nothing counts "
+                f"toward the {GOAL_YEAR} goal yet: $0 is the true figure, not missing data and not a problem to fix. "
+                f"Revenue of earlier years is never set against the {GOAL_YEAR} target: last year's result is in GOALS.md.")
+    return (f"Revenue of {GOAL_YEAR} only: Stripe gross charges {days[0].isoformat()} to {days[1].isoformat()} plus "
+            + ("the manually tracked" if manual is None else f"${manual:,.2f} of manually tracked")
+            + f" non-Stripe revenue of {GOAL_YEAR} (sponsorships, affiliates; last updated {MANUAL_REVENUE_LAST_UPDATED}). "
+            f'Counted the same way as the "Total revenue in {GOAL_YEAR}" row of the dashboard\'s goals table, which runs '
+            f"to today; flag the manual lines as possibly stale if that last-updated date is more than ~6 weeks old.")
+
+
 def gather_goals(ref: date) -> tuple[dict, dict]:
     """Live goal values (each independently wrapped) and a per-goal error map."""
     errors: dict[str, str] = {}
@@ -345,10 +360,10 @@ def gather_goals(ref: date) -> tuple[dict, dict]:
             return None
         return v
 
-    ytd = grab("gross_revenue_ytd_usd", stripe_metrics, date(ref.year, 1, 1), ref)
-    stripe_ytd = (ytd or {}).get("gross_usd")
-    manual = manual_revenue_total(ref.year)
-    current["gross_revenue_ytd_usd"] = round(stripe_ytd + manual, 2) if isinstance(stripe_ytd, (int, float)) else None
+    # Revenue of the goals' year up to `ref`, the dashboards' own figure. Never the year of `ref`:
+    # on January 1 `ref` is December 31, and the letter of 2027-01-01 set all of 2026 against the 2027 target.
+    ytd = grab("gross_revenue_ytd_usd", revenue_year_to_date, ref)
+    current["gross_revenue_ytd_usd"] = round(ytd["stripe_gross_usd"] + ytd["manual_usd"], 2) if ytd else None
     current["active_subscribers"] = grab("active_subscribers", stripe_active_subscriber_count)
     current["mrr_usd"] = grab("mrr_usd", stripe_current_mrr)
     kw = grab("personality_test_google_position", gsc_keyword_position, PERSONALITY_KEYWORD)
@@ -368,12 +383,7 @@ def gather_goals(ref: date) -> tuple[dict, dict]:
         current[key] = (block or {}).get(field)
 
     goals = compute_goal_progress(current)
-    goals["gross_revenue_ytd_usd"]["note"] = (
-        f"Stripe gross charges {ref.year}-01-01 to {ref.isoformat()} plus ${manual:,.2f} of manually "
-        f"tracked non-Stripe revenue of {ref.year} (sponsorships, affiliates; last updated {MANUAL_REVENUE_LAST_UPDATED}). "
-        f"Matches the dashboard's Total Revenue card; flag the manual lines as possibly stale if that "
-        f"last-updated date is more than ~6 weeks old."
-    )
+    goals["gross_revenue_ytd_usd"]["note"] = revenue_goal_note(ref, (ytd or {}).get("manual_usd"))
     goals["personality_test_google_position"]["note"] = (
         "GSC average position, last 28 days (lower is better); a 2026 goal (#1), no 2027 target")
     if isinstance(opens, dict):
@@ -572,7 +582,7 @@ SUMMARY_ROWS = [
 ]
 # (label, GOAL_TARGETS key, is money)
 GOAL_ROWS = [
-    ("Total revenue this year", "gross_revenue_ytd_usd", True),
+    (f"Total revenue in {GOAL_YEAR}", "gross_revenue_ytd_usd", True),
     ("MRR", "mrr_usd", True),
     ("Newsletter subscribers", "newsletter_subscribers", False),
     ("Average unique opens per campaign", "avg_unique_opens_per_campaign", False),

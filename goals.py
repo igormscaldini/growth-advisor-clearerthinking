@@ -4,7 +4,10 @@ GOALS.md holds the definitions and the wording and stays the reference for peopl
 dashboard keeps the same numbers in frontend/lib/goals.ts. tests/test_goals_in_step.py fails when
 any of the three differs, so a target is changed in all three together.
 """
+from __future__ import annotations
+
 import re
+from datetime import date
 
 GOAL_YEAR = 2027
 
@@ -23,6 +26,17 @@ TRACKED_WITHOUT_TARGET = ("active_subscribers", "personality_test_google_positio
 # How much of GOALS.md the emails hand to the model (the letter, the weekly read, the SEO email). The
 # whole file has to fit, or a goal is cut off mid-sentence: tests/test_goals_in_step.py checks it.
 GOALS_MD_MAX_CHARS = 8_000
+
+
+def goal_year_days(day: date, year: int = GOAL_YEAR) -> tuple[date, date] | None:
+    """The days of the goal year that count on `day`, both ends included: January 1 of that year up
+    to `day`, and never past December 31. None when the year has not begun on `day`.
+
+    The year is the goals' year, not the year of `day`. The two differ every January 1, when the
+    Friday letter reports on a week that ended on December 31: counting from the January 1 of that
+    day's own year set the whole of 2026 against the 2027 target in the letter of 2027-01-01."""
+    start, end = date(year, 1, 1), min(day, date(year, 12, 31))
+    return (start, end) if end >= start else None
 
 
 def goals_section(goals_md: str, year: int) -> str:

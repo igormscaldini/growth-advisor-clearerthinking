@@ -64,6 +64,7 @@ from data_layer import (  # noqa: E402
     stripe_revenue_by_category,
     stripe_revenue_by_category_daily,
 )
+from goals import GOAL_YEAR, goal_year_days  # noqa: E402
 
 OUT = ROOT / "frontend" / "public" / "snapshot.json"
 
@@ -143,12 +144,17 @@ def manual_revenue_block() -> dict:
     }
 
 
-def revenue_year_to_date(today: date) -> dict:
-    """What counts toward the year's revenue goal: Stripe gross charges since January 1 (without the
-    payments a manual line already counts) plus that year's manual lines."""
-    stripe = stripe_metrics(date(today.year, 1, 1), today)
-    return {"year": today.year, "stripe_gross_usd": round(float(stripe["gross_usd"]), 2),
-            "manual_usd": manual_revenue_total(today.year), "error": None}
+def revenue_year_to_date(day: date, year: int = GOAL_YEAR) -> dict:
+    """What counts toward the revenue goal on `day`: Stripe gross charges of the goal year up to that
+    day (without the payments a manual line already counts) plus that year's manual lines. The one
+    source of that figure for the Vercel dashboard, the Streamlit dashboard and the Friday letter.
+
+    The year is the goals' year, never the year of `day` (goals.goal_year_days has the reason): a
+    day before it begins counts nothing, a day after it ends counts the whole year."""
+    days = goal_year_days(day, year)
+    stripe = float(stripe_metrics(*days)["gross_usd"]) if days else 0.0
+    return {"year": year, "stripe_gross_usd": round(stripe, 2),
+            "manual_usd": manual_revenue_total(year) if days else 0.0, "error": None}
 
 
 def _safe(fn, *args, **kwargs):
