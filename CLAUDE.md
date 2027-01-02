@@ -391,9 +391,14 @@ its hook registration at any depth, and `tests/test_advisor_conversations.py` fa
   numbers plus the rows of the dashboard's goals table (`goalFigures`). `tests/test_goals_in_step.py` fails when the three differ, so a
   target changes in all three together. The five goals: total revenue $180k, MRR $10k, 1,000,000 subscribers, 150,000 opens per campaign
   (200,000 until Igor lowered it on 2027-01-01), 310,000 engaged subscribers. Active paying subscribers and the "personality test" position were not carried over: the letter and the
-  dashboard still show them, without a target (my choice, told to Igor). The revenue goal counts from January 1 whatever period is
-  selected: `fetch_snapshot.revenue_year_to_date` writes `snapshots.revenue_ytd` (Stripe gross of the year + that year's manual lines,
-  `manual_revenue_total(year)`), and the letter's `gather_goals` does the same. Before that day the goal added ALL manual lines to the
+  dashboard still show them, without a target (my choice, told to Igor). The revenue goal counts from January 1 of the GOAL
+  year whatever period is selected: `fetch_snapshot.revenue_year_to_date(day)` is the one source of that figure (Stripe gross of
+  `goals.goal_year_days(day)` + `manual_revenue_total(GOAL_YEAR)`) for `snapshots.revenue_ytd`, the Streamlit dashboard and the letter's
+  `gather_goals`. The year is always `GOAL_YEAR`, never the year of the day asked about: a day before it begins counts 0, a day after it
+  ends counts the whole year. Fixed 2027-01-02: until then the letter counted the year of its reference day, which on January 1 is
+  December 31, so the letter of 2027-01-01 set all of 2026 ($103,628) against the 2027 target as "58%" and told Igor the DASHBOARD was
+  wrong (it was not: its row reads `revenue_ytd` only when its `year` equals `GOAL_YEAR`). A letter claiming that a dashboard figure is
+  wrong is a claim about the letter's own inputs first: compare with the live `snapshot.json`. Before 2027-01-01 the goal added ALL manual lines to the
   selected window's Stripe money, which on January 1 would have opened 2027 at $49k of last year's sponsorships. Engaged subscribers =
   the dynamic beehiiv segment named in `data_layer.ENGAGED_SEGMENT` (two or more newsletter emails opened in 60 days, on the list 60+
   days), found BY NAME: renaming it in beehiiv empties the dashboard row. The row shows the date of beehiiv's last count and says so when

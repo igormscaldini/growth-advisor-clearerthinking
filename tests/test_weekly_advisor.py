@@ -127,7 +127,7 @@ def test_numbers_summary_hand_cases():
     # never reported at all
     assert "  GA4 users: n/a (week before n/a, median of the prior 3 weeks n/a)" in lines
     assert len([l for l in lines if "week before" in l]) == len(wa.SUMMARY_ROWS)
-    assert "  Total revenue this year: $45,000 of $180,000 (25.0%)" in lines
+    assert f"  Total revenue in {wa.GOAL_YEAR}: $45,000 of $180,000 (25.0%)" in lines
     assert "  MRR: n/a of $10,000" in lines
     assert "  Newsletter subscribers: 650,000 of 1,000,000 (65.0%)" in lines
     assert "  Average unique opens per campaign: 86,000 of 150,000 (57.3%)" in lines
@@ -237,17 +237,22 @@ def test_collect_errors_merges_and_drops_empty():
     assert out == {"ga4": "expired", "goals_mrr_usd": "bad"}
 
 
+YEAR = wa.GOAL_YEAR   # the goals' year: the dates below are built from it, so a new year's goals do not break them
+
+
 def _fake_goal_sources(monkeypatch, **override):
     """Stand-ins for every live source gather_goals reads; returns the Stripe ranges asked for."""
+    import fetch_snapshot as fs
     asked = []
 
     def stripe(start, end):
         asked.append((start, end))
         return {"gross_usd": 2_000.0}
 
+    # the revenue goal is read through fetch_snapshot.revenue_year_to_date, the dashboards' own function
+    monkeypatch.setattr(fs, "stripe_metrics", stripe)
+    monkeypatch.setattr(fs, "manual_revenue_total", lambda year: {YEAR - 1: 40_000.0, YEAR: 500.0}.get(year, 0))
     sources = {
-        "stripe_metrics": stripe,
-        "manual_revenue_total": lambda year: {2026: 40_000.0, 2027: 500.0}.get(year, 0),
         "stripe_active_subscriber_count": lambda: 90,
         "stripe_current_mrr": lambda: 5_000.0,
         "gsc_keyword_position": lambda keyword: {"position": 6.5},
@@ -265,12 +270,13 @@ def _fake_goal_sources(monkeypatch, **override):
 def test_gather_goals_by_hand(monkeypatch):
     from datetime import date
     asked = _fake_goal_sources(monkeypatch)
-    goals, errors = wa.gather_goals(date(2027, 3, 15))
+    goals, errors = wa.gather_goals(date(YEAR, 3, 15))
     assert errors == {}
-    assert asked == [(date(2027, 1, 1), date(2027, 3, 15))]
-    # revenue: 2,000 of Stripe since January 1 + 500 of 2027's manual lines (2026's 40,000 stay out) = 2,500 of 180,000 = 1.4%
+    assert asked == [(date(YEAR, 1, 1), date(YEAR, 3, 15))]
+    # revenue: 2,000 of Stripe since January 1 + 500 of the year's manual lines (last year's 40,000 stay out) = 2,500 of 180,000 = 1.4%
     assert goals["gross_revenue_ytd_usd"]["current"] == 2_500.0 and goals["gross_revenue_ytd_usd"]["progress_pct"] == 1.4
-    assert "$500.00" in goals["gross_revenue_ytd_usd"]["note"]
+    note = goals["gross_revenue_ytd_usd"]["note"]
+    assert "$500.00" in note and f"{YEAR}-01-01 to {YEAR}-03-15" in note and f"Revenue of {YEAR} only" in note
     # 5,000 / 10,000, 650,000 / 1,000,000, 90,000 / 150,000, 155,000 / 310,000
     assert [goals[k]["progress_pct"] for k in ("mrr_usd", "newsletter_subscribers", "avg_unique_opens_per_campaign",
                                                "engaged_subscribers")] == [50.0, 65.0, 60.0, 50.0]
@@ -278,6 +284,51 @@ def test_gather_goals_by_hand(monkeypatch):
     assert goals["personality_test_google_position"]["current"] == 6.5
     assert set(goals) == set(wa.GOAL_TARGETS) | set(wa.TRACKED_WITHOUT_TARGET)
     assert all(row.get("note") for key, row in goals.items() if key != "mrr_usd")
+
+
+def test_gather_goals_on_the_last_day_of_the_year_before(monkeypatch):
+    """The letter of January 1 reports on a week that ended on December 31. Nothing of the goals' year
+    has happened by then: the figure is 0, not last year's money (the letter of 2027-01-01 showed the
+    whole of 2026, $103,628, as 58% of the 2027 target)."""
+    from datetime import date
+    asked = _fake_goal_sources(monkeypatch)
+    goals, errors = wa.gather_goals(date(YEAR - 1, 12, 31))
+    assert errors == {}
+    assert asked == []                                   # no Stripe range to ask for
+    # by hand: 0 of Stripe + 0 manual; the old rule gave 2,000 + last year's 40,000 = 42,000, "23.3%" of the target
+    assert goals["gross_revenue_ytd_usd"] == {"current": 0.0, "target": 180_000, "progress_pct": 0.0,
+                                              "note": goals["gross_revenue_ytd_usd"]["note"]}
+    note = goals["gross_revenue_ytd_usd"]["note"]
+    assert f"{YEAR} had not begun on {YEAR - 1}-12-31" in note and "$0 is the true figure" in note
+    # the other goals are today's values and are untouched
+    assert goals["mrr_usd"]["progress_pct"] == 50.0
+
+
+def test_gather_goals_after_the_goal_year_ends(monkeypatch):
+    """Goals not yet replaced in the new year: the figure is the whole goal year, still against its own target."""
+    from datetime import date
+    asked = _fake_goal_sources(monkeypatch)
+    goals, _ = wa.gather_goals(date(YEAR + 1, 1, 7))
+    assert asked == [(date(YEAR, 1, 1), date(YEAR, 12, 31))]
+    assert goals["gross_revenue_ytd_usd"]["current"] == 2_500.0
+    assert f"{YEAR}-01-01 to {YEAR}-12-31" in goals["gross_revenue_ytd_usd"]["note"]
+
+
+def test_gather_goals_revenue_source_down(monkeypatch):
+    """Stripe failing leaves the revenue goal without a value (never a 0) and names the source."""
+    from datetime import date
+    import fetch_snapshot as fs
+    _fake_goal_sources(monkeypatch)
+
+    def down(start, end):
+        raise RuntimeError("stripe is down")
+
+    monkeypatch.setattr(fs, "stripe_metrics", down)
+    goals, errors = wa.gather_goals(date(YEAR, 3, 15))
+    assert errors == {"goals_gross_revenue_ytd_usd": "RuntimeError: stripe is down"}
+    assert "goals_gross_revenue_ytd_usd" in wa.FIX_INSTRUCTIONS
+    assert goals["gross_revenue_ytd_usd"]["current"] is None and goals["gross_revenue_ytd_usd"]["progress_pct"] is None
+    assert f"Revenue of {YEAR} only" in goals["gross_revenue_ytd_usd"]["note"]
 
 
 def test_gather_goals_names_each_failed_source(monkeypatch):
@@ -288,7 +339,7 @@ def test_gather_goals_names_each_failed_source(monkeypatch):
 
     _fake_goal_sources(monkeypatch, beehiiv_metrics=down,
                        beehiiv_engaged_readers=lambda: {"engaged": 0, "error": "Segment 'x' not found"})
-    goals, errors = wa.gather_goals(date(2027, 3, 15))
+    goals, errors = wa.gather_goals(date(YEAR, 3, 15))
     assert errors == {"goals_newsletter_subscribers": "RuntimeError: beehiiv is down",
                       "goals_engaged_subscribers": "Segment 'x' not found"}
     assert all(label in wa.FIX_INSTRUCTIONS for label in errors)
@@ -304,7 +355,7 @@ def test_manual_revenue_total_is_per_year():
     count toward the 2027 goal."""
     import fetch_snapshot as fs
     expected = round(sum(amt for items in fs.MANUAL_REVENUE.values() for _, amt in items), 2)
-    assert wa.manual_revenue_total is fs.manual_revenue_total
+    assert wa.revenue_year_to_date is fs.revenue_year_to_date     # the letter reads the dashboards' figure
     assert fs.manual_revenue_total(2026) == expected and expected > 0
     assert fs.manual_revenue_total(2027) == round(sum(a for items in fs.MANUAL_REVENUE_2027.values() for _, a in items), 2)
     assert fs.manual_revenue_total(1999) == 0
@@ -325,9 +376,10 @@ def test_manual_revenue_total_by_hand(monkeypatch):
 
 
 def test_revenue_year_to_date_by_hand(monkeypatch):
-    """Stripe gross since January 1 plus that year's manual lines, and nothing from the year before."""
+    """Stripe gross of the goals' year up to the day plus that year's manual lines, whatever year the day is in."""
     from datetime import date
     import fetch_snapshot as fs
+    import goals
     asked = []
 
     def fake_stripe(start, end):
@@ -336,7 +388,33 @@ def test_revenue_year_to_date_by_hand(monkeypatch):
 
     monkeypatch.setattr(fs, "stripe_metrics", fake_stripe)
     monkeypatch.setattr(fs, "MANUAL_REVENUE_BY_YEAR", {2026: {"A": [("old", 40_000.0)]}, 2027: {"A": [("new", 500.0)]}})
-    assert fs.revenue_year_to_date(date(2027, 3, 15)) == {
-        "year": 2027, "stripe_gross_usd": 1234.57, "manual_usd": 500.0, "error": None}
+    counted = {"year": 2027, "stripe_gross_usd": 1234.57, "manual_usd": 500.0, "error": None}
+    assert fs.revenue_year_to_date(date(2027, 3, 15), 2027) == counted
     assert asked == [(date(2027, 1, 1), date(2027, 3, 15))]
-    assert fs.revenue_year_to_date(date(2028, 1, 1))["manual_usd"] == 0
+    # the day before the year begins: nothing counts, last year's 40,000 included, and Stripe is not asked
+    assert fs.revenue_year_to_date(date(2026, 12, 31), 2027) == {
+        "year": 2027, "stripe_gross_usd": 0.0, "manual_usd": 0.0, "error": None}
+    assert len(asked) == 1
+    # the first day of the year counts that one day
+    assert fs.revenue_year_to_date(date(2027, 1, 1), 2027) == counted
+    assert asked[-1] == (date(2027, 1, 1), date(2027, 1, 1))
+    # after the year ends: the whole year, and never the next year's days
+    assert fs.revenue_year_to_date(date(2028, 1, 1), 2027) == counted
+    assert asked[-1] == (date(2027, 1, 1), date(2027, 12, 31))
+    # with no year given it is the goals' year, whatever the day
+    assert fs.revenue_year_to_date(date(2026, 12, 31))["year"] == goals.GOAL_YEAR
+    assert fs.revenue_year_to_date(date(goals.GOAL_YEAR + 3, 6, 1))["year"] == goals.GOAL_YEAR
+
+
+def test_goal_year_days_by_hand():
+    from datetime import date
+    import goals
+    assert goals.goal_year_days(date(2027, 3, 15), 2027) == (date(2027, 1, 1), date(2027, 3, 15))
+    assert goals.goal_year_days(date(2027, 1, 1), 2027) == (date(2027, 1, 1), date(2027, 1, 1))
+    assert goals.goal_year_days(date(2027, 12, 31), 2027) == (date(2027, 1, 1), date(2027, 12, 31))
+    assert goals.goal_year_days(date(2026, 12, 31), 2027) is None          # the year has not begun
+    assert goals.goal_year_days(date(2028, 2, 1), 2027) == (date(2027, 1, 1), date(2027, 12, 31))
+    assert goals.goal_year_days(date(2028, 2, 29), 2028) == (date(2028, 1, 1), date(2028, 2, 29))   # a leap day
+    # with no year given it is goals.GOAL_YEAR
+    assert goals.goal_year_days(date(goals.GOAL_YEAR, 1, 2)) == (date(goals.GOAL_YEAR, 1, 1), date(goals.GOAL_YEAR, 1, 2))
+    assert goals.goal_year_days(date(goals.GOAL_YEAR - 1, 12, 31)) is None
