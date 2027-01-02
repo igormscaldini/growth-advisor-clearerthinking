@@ -1,6 +1,6 @@
 """Accountability partner introductions for the Overcoming Procrastination workshop (Nov 24, 2026).
 
-One intro a month, a new partner each time. The rounds are in ROUNDS: "Dec 1" (sent) and "Jan 4". The steps of a
+One intro a month, a new partner each time. The rounds are in ROUNDS: "Dec 1" (sent) and "Jan 4" (sent early, on Jan 2, 2027). The steps of a
 round, run by hand or by .github/workflows/accountability-pairs.yml:
 
   match  reads the round's provisional tab of the pairing sheet ("Dec 1", "Jan 1"), keeps every pair whose two people
@@ -59,7 +59,7 @@ FALLBACK_TEMPLATE = ROOT / "bots" / "accountability_intro_email.txt"
 FROM_HEADER = "Igor Scaldini <igor@clearerthinking.org>"
 IGOR = "igormscaldini@gmail.com"
 # One entry per round. send_at: when its intros go out (US Eastern is UTC-5 in winter: Dec 1 went at 9am ET, Jan 4
-# goes at 12pm ET, Igor's choice of 2026-12-26). reviewed: the
+# was set for 12pm ET, Igor's choice of 2026-12-26, and went out by hand on Jan 2 on his word). reviewed: the
 # provisional tab the matching starts from. after: the rounds whose partners must not meet again. template: the repo
 # file with the intro text (None = the Google Doc INTRO_DOC). drafts: whether the round goes through Gmail drafts.
 ROUNDS = {

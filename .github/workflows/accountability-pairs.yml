@@ -8,6 +8,8 @@ name: Accountability partner intros
 # The schedule below is only the fallback. Sending is idempotent (rows with "Sent at" are skipped) and the script
 # sends nothing outside a round's three-day window, so extra runs, and these crons firing again next year, do nothing.
 # To stop everything: gh workflow disable accountability-pairs.yml. Delete this file after the last round.
+# 2027-01-02: the "Jan 4" round went out that day from Igor's Mac, at his request (90 intros). The Jan 4 starts
+# below find every row sent and do nothing.
 on:
   schedule:
     - cron: "0 17-23 4 1 *"  # Jan 4, 12pm to 6pm ET
